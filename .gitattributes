@@ -1,0 +1,14 @@
+# Normalize line endings in the repository, keep files LF on all platforms.
+* text=auto eol=lf
+
+# Binary assets must not be normalized.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.svg text
+*.mp4 binary
+*.mov binary
+*.webm binary
+*.pdf binary
+
