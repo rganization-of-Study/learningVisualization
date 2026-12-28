@@ -1,0 +1,516 @@
+(function () {
+  "use strict";
+
+  var config = window.SITE_CONFIG || {};
+  var data = window.LEARNING_DATA || { subjects: [] };
+  var contentEl = document.getElementById("content");
+  var sidebarEl = document.getElementById("sidebar");
+
+  var STATUS_LABELS = {
+    draft: "черновик",
+    review: "на проверке",
+    published: "опубликован",
+    archived: "в архиве",
+  };
+
+  function esc(value) {
+    return String(value === null || value === undefined ? "" : value)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function plural(count, one, few, many) {
+    var remainder = Math.abs(count) % 100;
+    if (remainder >= 11 && remainder <= 19) {
+      return many;
+    }
+    remainder %= 10;
+    if (remainder === 1) {
+      return one;
+    }
+    if (remainder >= 2 && remainder <= 4) {
+      return few;
+    }
+    return many;
+  }
+
+  function encodePath(path) {
+    return String(path)
+      .split("/")
+      .map(function (part) {
+        return encodeURIComponent(part);
+      })
+      .join("/");
+  }
+
+  function repoUrl(path) {
+    return (
+      "https://github.com/" +
+      config.owner +
+      "/" +
+      config.repo +
+      "/blob/" +
+      config.branch +
+      "/" +
+      encodePath(path)
+    );
+  }
+
+  function repoTreeUrl(path) {
+    return (
+      "https://github.com/" +
+      config.owner +
+      "/" +
+      config.repo +
+      "/tree/" +
+      config.branch +
+      "/" +
+      encodePath(path)
+    );
+  }
+
+  function issueUrl(subject, conspect, scene) {
+    var title = "[comment] " + conspect.title + " / " + scene.title;
+    var body = [
+      "**Фрагмент:** `" + scene.file + "`",
+      "**Конспект:** " + conspect.title + " (" + subject.title + ")",
+      "**Страница:** " + window.location.href,
+      "",
+      "<!-- Опишите комментарий ниже этой строки -->",
+      "",
+    ].join("\n");
+
+    var params = new URLSearchParams({ title: title, body: body });
+    if (config.commentsLabel) {
+      params.set("labels", config.commentsLabel);
+    }
+    return (
+      "https://github.com/" +
+      config.owner +
+      "/" +
+      config.repo +
+      "/issues/new?" +
+      params.toString()
+    );
+  }
+
+  function safeDecode(value) {
+    try {
+      return decodeURIComponent(value);
+    } catch (error) {
+      return value;
+    }
+  }
+
+  function parseHash() {
+    return (window.location.hash || "")
+      .replace(/^#\/?/, "")
+      .split("/")
+      .filter(Boolean)
+      .map(safeDecode);
+  }
+
+  function setTitle(text) {
+    document.title = text ? text + " — learningVisualization" : "learningVisualization";
+  }
+
+  function findSubject(id) {
+    return data.subjects.find(function (subject) {
+      return subject.id === id;
+    });
+  }
+
+  function findConspect(subject, id) {
+    if (!subject) {
+      return null;
+    }
+    return subject.conspectuses.find(function (conspect) {
+      return conspect.id === id;
+    });
+  }
+
+  function findScene(conspect, id) {
+    if (!conspect) {
+      return null;
+    }
+    return conspect.scenes.find(function (scene) {
+      return scene.id === id;
+    });
+  }
+
+  function subjectHref(subject) {
+    return "#/subject/" + encodeURIComponent(subject.id);
+  }
+
+  function conspectHref(subject, conspect) {
+    return (
+      "#/subject/" +
+      encodeURIComponent(subject.id) +
+      "/" +
+      encodeURIComponent(conspect.id)
+    );
+  }
+
+  function sceneHref(subject, conspect, scene) {
+    return conspectHref(subject, conspect) + "/" + encodeURIComponent(scene.id);
+  }
+
+  function commentCount(scene) {
+    return (scene.comments || []).length;
+  }
+
+  function totalCounts() {
+    var conspects = 0;
+    var scenes = 0;
+    var comments = 0;
+    data.subjects.forEach(function (subject) {
+      conspects += subject.conspectuses.length;
+      subject.conspectuses.forEach(function (conspect) {
+        scenes += conspect.scenes.length;
+        conspect.scenes.forEach(function (scene) {
+          comments += commentCount(scene);
+        });
+      });
+    });
+    return { subjects: data.subjects.length, conspects: conspects, scenes: scenes, comments: comments };
+  }
+
+  function renderSidebar(state) {
+    var html = '<nav aria-label="Навигация"><a class="nav-home" href="#/">Все предметы</a>';
+
+    if (!data.subjects.length) {
+      html += '<p class="muted">Пока пусто</p>';
+    } else {
+      html += '<ul class="nav-subjects">';
+      data.subjects.forEach(function (subject) {
+        var subjectActive = state.subject && state.subject.id === subject.id;
+        html += '<li class="nav-subject"><a href="' + esc(subjectHref(subject)) + '"';
+        html += subjectActive ? ' class="active"' : "";
+        html += ">" + esc(subject.title) + "</a>";
+
+        if (subjectActive) {
+          html += '<ul class="nav-conspects">';
+          subject.conspectuses.forEach(function (conspect) {
+            var conspectActive = state.conspect && state.conspect.id === conspect.id;
+            html += '<li class="nav-conspect"><a href="' + esc(conspectHref(subject, conspect)) + '"';
+            html += conspectActive ? ' class="active"' : "";
+            html += ">" + esc(conspect.title) + "</a>";
+
+            if (conspectActive) {
+              html += '<ul class="nav-scenes">';
+              conspect.scenes.forEach(function (scene) {
+                var sceneActive = state.scene && state.scene.id === scene.id;
+                html += '<li class="nav-scene"><a href="' + esc(sceneHref(subject, conspect, scene)) + '"';
+                html += sceneActive ? ' class="active"' : "";
+                html += ">" + esc(scene.title) + "</a></li>";
+              });
+              html += "</ul>";
+            }
+
+            html += "</li>";
+          });
+          html += "</ul>";
+        }
+
+        html += "</li>";
+      });
+      html += "</ul>";
+    }
+
+    html += "</nav>";
+    sidebarEl.innerHTML = html;
+  }
+
+  function renderBreadcrumbs(items) {
+    return (
+      '<p class="breadcrumbs">' +
+      items
+        .map(function (item) {
+          if (item.href) {
+            return '<a href="' + esc(item.href) + '">' + esc(item.label) + "</a>";
+          }
+          return esc(item.label);
+        })
+        .join(" / ") +
+      "</p>"
+    );
+  }
+
+  function renderHome() {
+    var counts = totalCounts();
+    var html = '<section class="hero"><h1>Видео-конспекты, которые можно править по фрагментам</h1>';
+    html += '<p>Открытая база учебных видео-конспектов на Manim. Один конспект разбит на небольшие сцены: каждую можно изменить отдельно — вручную или с помощью нейросети.</p>';
+    html += "</section>";
+    html +=
+      '<div class="stats">' +
+      '<div class="stat"><b>' + counts.subjects + "</b><span>" +
+      plural(counts.subjects, "предмет", "предмета", "предметов") + "</span></div>" +
+      '<div class="stat"><b>' + counts.conspects + "</b><span>" +
+      plural(counts.conspects, "конспект", "конспекта", "конспектов") + "</span></div>" +
+      '<div class="stat"><b>' + counts.scenes + "</b><span>" +
+      plural(counts.scenes, "фрагмент", "фрагмента", "фрагментов") + "</span></div>" +
+      '<div class="stat"><b>' + counts.comments + "</b><span>" +
+      plural(counts.comments, "комментарий", "комментария", "комментариев") + "</span></div>" +
+      "</div>";
+
+    if (!data.subjects.length) {
+      html += '<p class="notice">В базе пока нет ни одного конспекта. Добавьте первый по инструкции в <code>data/README.md</code>.</p>';
+    } else {
+      html += '<h2>Предметы</h2><div class="card-grid">';
+      data.subjects.forEach(function (subject) {
+        var scenes = 0;
+        subject.conspectuses.forEach(function (conspect) {
+          scenes += conspect.scenes.length;
+        });
+        html += '<article class="card"><h3><a href="' + esc(subjectHref(subject)) + '">' + esc(subject.title) + "</a></h3>";
+        html += "<p>" + esc(subject.description) + "</p>";
+        html += '<p class="card-meta">' + subject.conspectuses.length + " " +
+          plural(subject.conspectuses.length, "конспект", "конспекта", "конспектов") +
+          " · " + scenes + " " + plural(scenes, "фрагмент", "фрагмента", "фрагментов") +
+          "</p></article>";
+      });
+      html += "</div>";
+    }
+
+    return html;
+  }
+
+  function renderSubject(subject) {
+    var html = renderBreadcrumbs([
+      { label: "Все предметы", href: "#/" },
+      { label: subject.title },
+    ]);
+    html += "<h1>" + esc(subject.title) + "</h1>";
+    html += '<p class="muted">' + esc(subject.description) + "</p>";
+    html += '<p><a href="' + esc(repoTreeUrl(subject.dir)) + '" target="_blank" rel="noopener">Исходники предмета на GitHub</a></p>';
+
+    if (!subject.conspectuses.length) {
+      html += '<p class="notice">У предмета пока нет конспектов.</p>';
+    } else {
+      html += '<div class="card-grid">';
+      subject.conspectuses.forEach(function (conspect) {
+        html += '<article class="card"><h3><a href="' + esc(conspectHref(subject, conspect)) + '">' + esc(conspect.title) + "</a></h3>";
+        html += "<p>" + esc(conspect.description) + "</p>";
+        html += '<p class="card-meta">' + conspect.scenes.length + " " +
+          plural(conspect.scenes.length, "фрагмент", "фрагмента", "фрагментов") +
+          " · " + esc(STATUS_LABELS[conspect.status] || conspect.status) + "</p></article>";
+      });
+      html += "</div>";
+    }
+
+    return html;
+  }
+
+  function renderBadges(conspect) {
+    var html = '<div class="badges">';
+    var status = conspect.status || "draft";
+    html += '<span class="badge status-' + esc(status) + '">' + esc(STATUS_LABELS[status] || status) + "</span>";
+    (conspect.tags || []).forEach(function (tag) {
+      html += '<span class="badge">' + esc(tag) + "</span>";
+    });
+    return html + "</div>";
+  }
+
+  function renderConspect(subject, conspect) {
+    var html = renderBreadcrumbs([
+      { label: "Все предметы", href: "#/" },
+      { label: subject.title, href: subjectHref(subject) },
+      { label: conspect.title },
+    ]);
+    html += "<h1>" + esc(conspect.title) + "</h1>";
+    html += '<p class="muted">' + esc(conspect.description) + "</p>";
+    html += renderBadges(conspect);
+    html += '<p><a href="' + esc(repoTreeUrl(conspect.dir)) + '" target="_blank" rel="noopener">Исходники конспекта на GitHub</a></p>';
+
+    html += "<h2>Фрагменты (" + conspect.scenes.length + ")</h2>";
+    html += '<ul class="scene-list">';
+    conspect.scenes.forEach(function (scene, index) {
+      html += '<li class="scene-item"><h3><a href="' + esc(sceneHref(subject, conspect, scene)) + '">';
+      html += (index + 1) + ". " + esc(scene.title) + "</a></h3>";
+      html += "<p>" + esc(scene.summary) + "</p>";
+      html += '<p class="scene-meta">' + esc(scene.file) + " · комментариев: " + commentCount(scene) + "</p></li>";
+    });
+    html += "</ul>";
+
+    return html;
+  }
+
+  function renderComments(subject, conspect, scene) {
+    var comments = scene.comments || [];
+    var html = '<section class="comments" id="comments"><h2>Комментарии (' + comments.length + ")</h2>";
+
+    if (!comments.length) {
+      html += '<p class="muted">Комментариев пока нет. Оставьте первый — после обсуждения он появится здесь.</p>';
+    } else {
+      html += '<ul class="comment-list">';
+      comments.forEach(function (comment) {
+        html += '<li class="comment"><div class="comment-head"><strong>@' + esc(comment.author) + "</strong><time>" + esc(comment.date) + "</time></div>";
+        html += "<p>" + esc(comment.text) + "</p>";
+        if (comment.issue) {
+          html += '<p class="hint"><a href="' + esc(comment.issue) + '" target="_blank" rel="noopener">Обсуждение в GitHub</a></p>';
+        }
+        html += "</li>";
+      });
+      html += "</ul>";
+    }
+
+    html += '<p><a class="button" href="' + esc(issueUrl(subject, conspect, scene)) + '" target="_blank" rel="noopener">Оставить комментарий</a></p>';
+    html += '<p class="hint">Кнопка откроет новый issue на GitHub с подставленным фрагментом. После обсуждения комментарий добавляется в <code>comments.json</code> конспекта через pull request — сайт статический и сам файлы не меняет.</p>';
+    html += "</section>";
+    return html;
+  }
+
+  function renderScene(subject, conspect, scene) {
+    var index = conspect.scenes.indexOf(scene);
+    var html = renderBreadcrumbs([
+      { label: "Все предметы", href: "#/" },
+      { label: subject.title, href: subjectHref(subject) },
+      { label: conspect.title, href: conspectHref(subject, conspect) },
+      { label: scene.title },
+    ]);
+
+    html += "<h1>" + esc(scene.title) + "</h1>";
+    html += '<p class="muted">' + esc(scene.summary) + "</p>";
+    html += '<div class="badges">';
+    html += '<span class="badge">фрагмент ' + (index + 1) + " из " + conspect.scenes.length + "</span>";
+    html += '<span class="badge">комментариев: ' + commentCount(scene) + "</span>";
+    html += '<span class="badge">' + esc(scene.class || "Scene") + "</span>";
+    html += "</div>";
+    html += '<p><a class="button button-ghost" id="copy-link" href="#" role="button">Скопировать ссылку на фрагмент</a></p>';
+
+    if (scene.narration) {
+      html += "<h2>Текст озвучки</h2>";
+      html += '<blockquote class="narration">' + esc(scene.narration) + "</blockquote>";
+    }
+
+    html += '<div class="section-head"><h2>Исходники фрагмента</h2>';
+    html += '<a href="' + esc(repoUrl(scene.file)) + '" target="_blank" rel="noopener">Открыть на GitHub</a></div>';
+    html += "<p><code>" + esc(scene.file) + "</code></p>";
+    html += "<pre><code>" + esc(scene.code) + "</code></pre>";
+
+    html += renderComments(subject, conspect, scene);
+
+    var prev = index > 0 ? conspect.scenes[index - 1] : null;
+    var next = index < conspect.scenes.length - 1 ? conspect.scenes[index + 1] : null;
+    if (prev || next) {
+      html += '<nav class="scene-nav" aria-label="Соседние фрагменты">';
+      html += prev
+        ? '<a class="prev" href="' + esc(sceneHref(subject, conspect, prev)) + '">← ' + esc(prev.title) + "</a>"
+        : "<span></span>";
+      html += next
+        ? '<a class="next" href="' + esc(sceneHref(subject, conspect, next)) + '">' + esc(next.title) + " →</a>"
+        : "<span></span>";
+      html += "</nav>";
+    }
+
+    return html;
+  }
+
+  function renderNotFound(message) {
+    return (
+      '<h1>Страница не найдена</h1><p class="muted">' +
+      esc(message) +
+      '</p><p><a href="#/">Вернуться к списку предметов</a></p>'
+    );
+  }
+
+  function attachCopyLink() {
+    var button = document.getElementById("copy-link");
+    if (!button) {
+      return;
+    }
+    button.addEventListener("click", function (event) {
+      event.preventDefault();
+      var original = button.textContent;
+      function done() {
+        button.textContent = "Ссылка скопирована";
+        window.setTimeout(function () {
+          button.textContent = original;
+        }, 1500);
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(window.location.href).then(done, function () {
+          window.prompt("Скопируйте ссылку:", window.location.href);
+        });
+      } else {
+        window.prompt("Скопируйте ссылку:", window.location.href);
+      }
+    });
+  }
+
+  function render() {
+    var parts = parseHash();
+    var state = { subject: null, conspect: null, scene: null };
+
+    if (!parts.length || parts[0] !== "subject") {
+      setTitle("");
+      renderSidebar(state);
+      contentEl.innerHTML = renderHome();
+      attachCopyLink();
+      return;
+    }
+
+    var subject = findSubject(parts[1]);
+    if (!subject) {
+      setTitle("Страница не найдена");
+      renderSidebar(state);
+      contentEl.innerHTML = renderNotFound("Такого предмета нет в базе.");
+      return;
+    }
+    state.subject = subject;
+
+    if (!parts[2]) {
+      setTitle(subject.title);
+      renderSidebar(state);
+      contentEl.innerHTML = renderSubject(subject);
+      attachCopyLink();
+      return;
+    }
+
+    var conspect = findConspect(subject, parts[2]);
+    if (!conspect) {
+      setTitle("Страница не найдена");
+      renderSidebar(state);
+      contentEl.innerHTML = renderNotFound("Такого конспекта нет в предмете.");
+      return;
+    }
+    state.conspect = conspect;
+
+    if (!parts[3]) {
+      setTitle(conspect.title);
+      renderSidebar(state);
+      contentEl.innerHTML = renderConspect(subject, conspect);
+      attachCopyLink();
+      return;
+    }
+
+    var scene = findScene(conspect, parts[3]);
+    if (!scene) {
+      setTitle("Страница не найдена");
+      renderSidebar(state);
+      contentEl.innerHTML = renderNotFound("Такого фрагмента нет в конспекте.");
+      return;
+    }
+    state.scene = scene;
+    setTitle(scene.title + " — " + conspect.title);
+    renderSidebar(state);
+    contentEl.innerHTML = renderScene(subject, conspect, scene);
+    attachCopyLink();
+  }
+
+  if (!window.LEARNING_DATA) {
+    contentEl.innerHTML =
+      '<h1>Данные не собраны</h1><p class="notice">Файл <code>site/data.js</code> отсутствует. Запустите <code>python tools/build_site.py</code> в корне репозитория.</p>';
+    return;
+  }
+
+  window.addEventListener("hashchange", function () {
+    render();
+    window.scrollTo(0, 0);
+  });
+
+  render();
+})();
