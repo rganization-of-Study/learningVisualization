@@ -353,15 +353,15 @@ body.layout-resizing {
   font-weight: 600;
 }
 
-/* Ссылка на историю — под «Все предметы». Счётчик записей не входит
-   в подпись ссылки для скринридера (aria-hidden), текст ссылки остаётся
-   коротким. */
+/* Ссылка на историю — первая в дереве навигации, над «Все предметы».
+   Счётчик записей не входит в подпись ссылки для скринридера (aria-hidden),
+   текст ссылки остаётся коротким. */
 .nav-history {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
-  margin: -0.35rem 0 0.75rem;
+  margin: 0 0 0.25rem;
   padding: 0.15rem 0;
   color: var(--muted);
   font-size: 0.88rem;

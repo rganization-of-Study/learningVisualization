@@ -2999,9 +2999,9 @@
   }
 
   function renderSidebar(state) {
-    var html = '<nav aria-label="Навигация"><a class="nav-home" href="#/">Все предметы</a>';
     var historyCount = readActionHistory().length;
-    html += '<a class="nav-history' + (state.history ? " active" : "") +
+    var html = '<nav aria-label="Навигация"><a class="nav-history' +
+      (state.history ? " active" : "") +
       '" href="#/history" ' +
       'data-longhint="Локальные правки в этом браузере. Последнее действие отменяется кнопкой на странице или сочетанием Ctrl+Z.">' +
       "История действий" +
@@ -3009,6 +3009,7 @@
         ? ' <span class="nav-count" aria-hidden="true">' + historyCount + "</span>"
         : "") +
       "</a>";
+    html += '<a class="nav-home" href="#/">Все предметы</a>';
 
     if (!data.subjects.length) {
       html += '<p class="muted">Пока пусто</p>';
