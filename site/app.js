@@ -244,6 +244,131 @@
     }
   }
 
+  function fencedCode(text) {
+    var fence = "```";
+    while (text.indexOf(fence) !== -1) {
+      fence += "`";
+    }
+    return fence + "\n" + String(text).replace(/\s+$/, "") + "\n" + fence;
+  }
+
+  function buildScenePrompt(subject, conspect, scene, wish) {
+    var narration = getNarrationEdit(scene) || scene.narration || "";
+    var task =
+      wish && wish.trim()
+        ? wish.trim()
+        : "Допишите здесь пожелание к правке. Если пожелания нет — предложи улучшения фрагмента и объясни их.";
+
+    return [
+      "# Контекст для работы с фрагментом видео-конспекта",
+      "",
+      "Ты — ИИ-ассистент проекта **learningVisualization**: открытая база учебных",
+      "видео-конспектов на Manim. Один конспект разбит на независимые фрагменты,",
+      "каждый фрагмент — отдельный Python-файл с одной сценой Manim.",
+      "",
+      "## Где находится фрагмент",
+      "",
+      "- Репозиторий: " + repoHomeUrl(),
+      "- Предмет: " + subject.title + " (`" + subject.dir + "`)",
+      "- Конспект: " + conspect.title + " (`" + conspect.dir + "`)",
+      "- Фрагмент: " + scene.title + " — `" + scene.file + "`",
+      "- Класс сцены: `" + (scene.class || "Scene") + "`",
+      "- Краткое описание: " + (scene.summary || "не задано"),
+      "- Текст озвучки: " + (narration || "не задан"),
+      "",
+      "## Текущий исходник фрагмента",
+      "",
+      fencedCode(scene.code || ""),
+      "",
+      "## Правила правки",
+      "",
+      "1. Меняй только этот файл — остальные фрагменты независимы.",
+      "2. Сохрани ровно один класс-наследник `Scene` и словарь `SCENE_META`",
+      "   с литеральными строками (`title`, `summary`, `narration`).",
+      "3. Если меняется смысл фрагмента — обнови `summary` и `narration`.",
+      "4. Кириллица выводится через `Text`/`Markdown`, формулы — `MathTex`.",
+      "5. Никаких побочных эффектов на уровне модуля, сетевых запросов и",
+      "   абсолютных путей: сцена должна оставаться самодостаточной.",
+      "6. Не переименовывай файл и id фрагмента, не меняй порядок сцен.",
+      "7. Стиль: UTF-8, LF, 4 пробела, осмысленные имена объектов.",
+      "8. Не утверждай, что видео отрендерено, если рендер не запускался.",
+      "",
+      "## Проверки после правки",
+      "",
+      fencedCode("python tools/check_data.py\npython tools/build_site.py"),
+      "",
+      "## Задача",
+      "",
+      task,
+      "",
+      "## Формат ответа",
+      "",
+      "1. Кратко: что и почему изменено.",
+      "2. Полный код файла после правки.",
+      "3. Какие проверки запущены и с каким результатом.",
+      "",
+    ].join("\n");
+  }
+
+  function renderPromptTools(subject, conspect, scene) {
+    return (
+      '<section class="prompt-tools" id="prompt-tools">' +
+      "<h2>Промпт для нейросети</h2>" +
+      '<p class="hint">Кнопка копирует полный контекст фрагмента: проект, путь к файлу, метаданные, текст озвучки и текущий исходник. Внизу промпта — блок «Задача», куда попадает ваше пожелание. Вставьте скопированный текст в ИИ-ассистента.</p>' +
+      '<label class="prompt-wish-label" for="prompt-wish">Пожелание к правке (необязательно)</label>' +
+      '<textarea id="prompt-wish" class="prompt-wish" rows="2" placeholder="Например: сделай подписи крупнее и добавь пример с расходящейся последовательностью"></textarea>' +
+      '<p class="narration-actions">' +
+      '<button type="button" class="button" id="copy-prompt">Скопировать промпт для нейросети</button> ' +
+      '<span id="prompt-status" class="hint" role="status"></span>' +
+      "</p>" +
+      '<details class="prompt-preview"><summary>Показать текст промпта</summary><pre><code id="prompt-preview"></code></pre></details>' +
+      "</section>"
+    );
+  }
+
+  function attachPromptTools(subject, conspect, scene) {
+    var copyButton = document.getElementById("copy-prompt");
+    var wishInput = document.getElementById("prompt-wish");
+    var preview = document.getElementById("prompt-preview");
+    var status = document.getElementById("prompt-status");
+    if (!copyButton || !wishInput || !preview) {
+      return;
+    }
+
+    function refreshPreview() {
+      preview.textContent = buildScenePrompt(subject, conspect, scene, wishInput.value);
+    }
+
+    refreshPreview();
+    wishInput.addEventListener("input", refreshPreview);
+
+    copyButton.addEventListener("click", function () {
+      var prompt = buildScenePrompt(subject, conspect, scene, wishInput.value);
+      copyTextToClipboard(
+        prompt,
+        function () {
+          if (status) {
+            status.textContent = "Промпт скопирован — вставьте его в нейросеть.";
+          }
+          var original = copyButton.textContent;
+          copyButton.textContent = "Скопировано";
+          window.setTimeout(function () {
+            copyButton.textContent = original;
+          }, 1500);
+        },
+        function () {
+          if (status) {
+            status.textContent = "Браузер не дал доступ к буферу — текст открыт ниже, скопируйте вручную.";
+          }
+          var details = document.querySelector(".prompt-preview");
+          if (details) {
+            details.open = true;
+          }
+        }
+      );
+    });
+  }
+
   function renderNarration(scene) {
     var localText = getNarrationEdit(scene);
     var original = scene.narration || "";
@@ -497,6 +622,10 @@
       "/" +
       encodePath(path)
     );
+  }
+
+  function repoHomeUrl() {
+    return "https://github.com/" + config.owner + "/" + config.repo;
   }
 
   function issueUrl(subject, conspect, scene) {
@@ -812,6 +941,7 @@
     html += "</div>";
     html += '<p><a class="button button-ghost" id="copy-link" href="#" role="button">Скопировать ссылку на фрагмент</a></p>';
 
+    html += renderPromptTools(subject, conspect, scene);
     html += renderNarration(scene);
 
     html += '<div class="section-head"><h2>Исходники фрагмента</h2>';
@@ -928,6 +1058,7 @@
     renderSidebar(state);
     contentEl.innerHTML = renderScene(subject, conspect, scene);
     attachCopyLink();
+    attachPromptTools(subject, conspect, scene);
     attachNarrationTools(scene);
   }
 

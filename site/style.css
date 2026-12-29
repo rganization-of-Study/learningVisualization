@@ -466,6 +466,44 @@ h2 {
   font-size: 0.85rem;
 }
 
+.prompt-tools {
+  margin-top: 1.5rem;
+}
+
+.prompt-wish-label {
+  display: block;
+  margin-bottom: 0.25rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.prompt-wish {
+  width: 100%;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card-bg);
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.92rem;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.prompt-preview {
+  margin-top: 0.5rem;
+}
+
+.prompt-preview summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.prompt-preview pre {
+  max-height: 360px;
+}
+
 pre {
   margin: 0.75rem 0;
   padding: 1rem;
