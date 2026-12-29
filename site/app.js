@@ -2522,8 +2522,19 @@
         return;
       }
       var subject = createLocalSubject(title, description);
-      data.subjects.push(subject);
-      storeLocalSubject(subject);
+      performAction(
+        {
+          type: "subject-create",
+          action: "Добавлен предмет «" + title + "»",
+          object: title,
+          href: subjectHref(subject),
+          ref: subjectRef(subject),
+        },
+        function () {
+          data.subjects.push(subject);
+          storeLocalSubject(subject);
+        }
+      );
       subjectFormOpen = false;
       setSceneHash(subjectHref(subject));
       render();
@@ -2557,9 +2568,22 @@
     Array.prototype.forEach.call(buttons, function (button) {
       button.addEventListener("click", function () {
         var dir = button.getAttribute("data-restore-subject");
-        if (dir) {
-          restoreRemovedSubject(dir);
+        if (!dir) {
+          return;
         }
+        var subject = removedSubjectCache[dir];
+        performAction(
+          {
+            type: "subject-visibility",
+            action: "Предмет возвращён",
+            object: subject ? effectiveSubjectTitle(subject) : "",
+            href: subject ? subjectHref(subject) : "#/",
+            ref: subject ? subjectRef(subject) : null,
+          },
+          function () {
+            restoreRemovedSubject(dir);
+          }
+        );
       });
     });
   }
@@ -2586,9 +2610,31 @@
         return;
       }
       if (subject.local) {
-        deleteLocalSubject(subject);
+        performAction(
+          {
+            type: "subject-delete",
+            action: "Удалён локальный предмет",
+            object: effectiveSubjectTitle(subject),
+            href: "#/",
+            ref: subjectRef(subject),
+          },
+          function () {
+            deleteLocalSubject(subject);
+          }
+        );
       } else {
-        hideSubject(subject);
+        performAction(
+          {
+            type: "subject-visibility",
+            action: "Предмет скрыт",
+            object: effectiveSubjectTitle(subject),
+            href: "#/",
+            ref: subjectRef(subject),
+          },
+          function () {
+            hideSubject(subject);
+          }
+        );
       }
     });
   }
@@ -3587,28 +3633,73 @@
     attachInlineTextEditing({
       id: "subject-title",
       save: function (value) {
-        storeSubjectMeta(subject, { title: value });
+        performAction(
+          {
+            type: "subject-meta",
+            action: "Изменён заголовок предмета",
+            ref: subjectRef(subject),
+          },
+          function () {
+            storeSubjectMeta(subject, { title: value });
+          }
+        );
       },
       onEmpty: function () {
-        storeSubjectMeta(subject, { title: "" });
+        performAction(
+          {
+            type: "subject-meta",
+            action: "Возвращён исходный заголовок предмета",
+            ref: subjectRef(subject),
+          },
+          function () {
+            storeSubjectMeta(subject, { title: "" });
+          }
+        );
       },
     });
     attachInlineTextEditing({
       id: "subject-description",
       save: function (value) {
-        storeSubjectMeta(subject, { description: value });
+        performAction(
+          {
+            type: "subject-meta",
+            action: "Изменено описание предмета",
+            ref: subjectRef(subject),
+          },
+          function () {
+            storeSubjectMeta(subject, { description: value });
+          }
+        );
       },
       onEmpty: function () {
-        storeSubjectMeta(subject, { description: "" });
+        performAction(
+          {
+            type: "subject-meta",
+            action: "Возвращено исходное описание предмета",
+            ref: subjectRef(subject),
+          },
+          function () {
+            storeSubjectMeta(subject, { description: "" });
+          }
+        );
       },
     });
 
     var reset = document.getElementById("subject-meta-reset");
     if (reset) {
       reset.addEventListener("click", function () {
-        var edits = readStore(SUBJECT_META_KEY);
-        delete edits[subject.dir];
-        writeStore(SUBJECT_META_KEY, edits);
+        performAction(
+          {
+            type: "subject-meta",
+            action: "Возвращены исходные заголовок и описание предмета",
+            ref: subjectRef(subject),
+          },
+          function () {
+            var edits = readStore(SUBJECT_META_KEY);
+            delete edits[subject.dir];
+            writeStore(SUBJECT_META_KEY, edits);
+          }
+        );
         render();
       });
     }
@@ -4903,6 +4994,10 @@
     return makeActionRef(subject, conspect, null);
   }
 
+  function subjectRef(subject) {
+    return makeActionRef(subject, null, null);
+  }
+
   function sceneRef(subject, conspect, scene) {
     return makeActionRef(subject, conspect, scene);
   }
@@ -5258,7 +5353,10 @@
     }
     var subject = findSubject(parts[1]);
     if (!subject) {
-      return false;
+      // Скрытый предмет живёт по тому же адресу: вместо страницы предмета
+      // показывается «Предмет скрыт локально». Так отмена и повтор возврата
+      // не уводят пользователя с этой страницы.
+      return !parts[2] && !!findRemovedSubject(parts[1]);
     }
     if (!parts[2]) {
       return true;
@@ -5486,7 +5584,8 @@
       'aria-label="Очистить историю действий">Очистить историю</button>';
     var html =
       "<h1>История действий</h1>" +
-      '<p class="muted">Локальные правки в этом браузере: статус, заголовки, теги, ' +
+      '<p class="muted">Локальные правки в этом браузере: предметы (создание, ' +
+      "скрытие и возврат, название и описание), статус, заголовки, теги, " +
       "озвучка, код, порядок и черновики. Данные в репозитории не меняются. " +
       "Последнее действие можно отменить кнопкой или сочетанием Ctrl+Z " +
       "(Cmd+Z), повтор — Ctrl+Shift+Z.</p>";
