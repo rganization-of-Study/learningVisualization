@@ -14,7 +14,7 @@ SCENE_META = {
 class LimitDefinition(Scene):
     def construct(self):
         definition = Text(
-            "Число a — предел последовательности {aₙ}, если",
+            "Число a называют пределом последовательности, если",
             font_size=34,
         ).to_edge(UP, buff=0.6)
         formula = MathTex(
@@ -52,4 +52,3 @@ class LimitDefinition(Scene):
         self.play(LaggedStart(*[FadeIn(dot) for dot in outside], lag_ratio=0.2))
         self.play(LaggedStart(*[FadeIn(dot) for dot in inside], lag_ratio=0.2))
         self.wait(2)
-
