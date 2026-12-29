@@ -253,7 +253,8 @@ h2 {
   transition: opacity 0.15s ease, color 0.15s ease;
 }
 
-#scene-title .inline-edit-mark {
+#scene-title .inline-edit-mark,
+#conspect-title .inline-edit-mark {
   width: 18px;
   height: 18px;
 }
@@ -300,12 +301,15 @@ h2 {
   overflow-wrap: anywhere;
 }
 
-/* Страница фрагмента: одинаковый зазор после h1 и после каждого h2. */
-#scene-title {
+/* Страницы фрагмента и конспекта: одинаковый зазор после заголовка
+   и описания, как и после каждого h2. */
+#scene-title,
+#conspect-title {
   margin-bottom: var(--space-heading);
 }
 
-#scene-summary {
+#scene-summary,
+#conspect-description {
   margin: 0 0 var(--space-heading);
 }
 

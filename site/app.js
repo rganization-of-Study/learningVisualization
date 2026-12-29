@@ -23,6 +23,7 @@
   var STATUS_KEY = "learningVisualization.statusOverrides";
   var NARRATION_KEY = "learningVisualization.narrationEdits";
   var SCENE_META_KEY = "learningVisualization.sceneMetaEdits";
+  var CONSPECT_META_KEY = "learningVisualization.conspectMetaEdits";
   var SCENE_ID_RE = /^[a-z0-9]+(?:_[a-z0-9]+)*$/;
   var EDIT_MARK_SVG =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
@@ -220,6 +221,60 @@
     }
   }
 
+  function getConspectMetaEdit(conspect) {
+    var edit = readStore(CONSPECT_META_KEY)[conspect.dir];
+    return edit && typeof edit === "object" && !Array.isArray(edit) ? edit : {};
+  }
+
+  function effectiveConspectTitle(conspect) {
+    var edit = getConspectMetaEdit(conspect);
+    return typeof edit.title === "string" && edit.title.trim()
+      ? edit.title
+      : conspect.title;
+  }
+
+  function effectiveConspectDescription(conspect) {
+    var edit = getConspectMetaEdit(conspect);
+    return typeof edit.description === "string" && edit.description.trim()
+      ? edit.description
+      : conspect.description;
+  }
+
+  function hasConspectMetaEdit(conspect) {
+    var edit = getConspectMetaEdit(conspect);
+    return Object.keys(edit).some(function (key) {
+      return typeof edit[key] === "string" && edit[key].trim();
+    });
+  }
+
+  function storeConspectMeta(conspect, patch) {
+    var edits = readStore(CONSPECT_META_KEY);
+    var current =
+      edits[conspect.dir] && typeof edits[conspect.dir] === "object"
+        ? edits[conspect.dir]
+        : {};
+    Object.keys(patch).forEach(function (key) {
+      var value = patch[key];
+      if (typeof value !== "string" || !value.trim()) {
+        delete current[key];
+      } else {
+        current[key] = value.trim();
+      }
+    });
+    if (current.title === (conspect.title || "").trim()) {
+      delete current.title;
+    }
+    if (current.description === (conspect.description || "").trim()) {
+      delete current.description;
+    }
+    if (Object.keys(current).length) {
+      edits[conspect.dir] = current;
+    } else {
+      delete edits[conspect.dir];
+    }
+    writeStore(CONSPECT_META_KEY, edits);
+  }
+
   function getNarrationEdit(scene) {
     var text = readStore(NARRATION_KEY)[scene.file];
     return typeof text === "string" && text.trim() ? text : null;
@@ -365,7 +420,7 @@
       "",
       "- Репозиторий: " + repoHomeUrl(),
       "- Предмет: " + subject.title + " (`" + subject.dir + "`)",
-      "- Конспект: " + conspect.title + " (`" + conspect.dir + "`)",
+      "- Конспект: " + effectiveConspectTitle(conspect) + " (`" + conspect.dir + "`)",
       "- Фрагмент: " + sceneTitle(scene) + " — `" + scenePath(conspect, scene) + "`",
       "- Класс сцены: `" + (scene.class || "Scene") + "`",
       "- Краткое описание: " + (sceneSummary(scene) || "не задано"),
@@ -776,10 +831,10 @@
   }
 
   function issueUrl(subject, conspect, scene) {
-    var title = "[comment] " + conspect.title + " / " + sceneTitle(scene);
+    var title = "[comment] " + effectiveConspectTitle(conspect) + " / " + sceneTitle(scene);
     var body = [
       "**Фрагмент:** `" + scenePath(conspect, scene) + "`",
-      "**Конспект:** " + conspect.title + " (" + subject.title + ")",
+      "**Конспект:** " + effectiveConspectTitle(conspect) + " (" + subject.title + ")",
       "**Страница:** " + window.location.href,
       "",
       "<!-- Опишите комментарий ниже этой строки -->",
@@ -904,7 +959,7 @@
             var conspectActive = state.conspect && state.conspect.id === conspect.id;
             html += '<li class="nav-conspect"><a href="' + esc(conspectHref(subject, conspect)) + '"';
             html += conspectActive ? ' class="active"' : "";
-            html += ">" + esc(conspect.title) + "</a>";
+            html += ">" + esc(effectiveConspectTitle(conspect)) + "</a>";
 
             if (conspectActive) {
               html += '<ul class="nav-scenes">';
@@ -999,8 +1054,8 @@
     } else {
       html += '<div class="card-grid">';
       subject.conspectuses.forEach(function (conspect) {
-        html += '<article class="card"><h3><a href="' + esc(conspectHref(subject, conspect)) + '">' + esc(conspect.title) + "</a></h3>";
-        html += "<p>" + esc(conspect.description) + "</p>";
+        html += '<article class="card"><h3><a href="' + esc(conspectHref(subject, conspect)) + '">' + esc(effectiveConspectTitle(conspect)) + "</a></h3>";
+        html += "<p>" + esc(effectiveConspectDescription(conspect)) + "</p>";
         html += '<p class="card-meta">' + conspect.scenes.length + " " +
           plural(conspect.scenes.length, "фрагмент", "фрагмента", "фрагментов") +
           " · " + esc(STATUS_LABELS[effectiveStatus(conspect)] || effectiveStatus(conspect)) + "</p></article>";
@@ -1024,14 +1079,38 @@
     return html + "</div>";
   }
 
+  function renderConspectMetaHint(conspect) {
+    var html = '<p class="hint scene-edit-hint">';
+    if (hasConspectMetaEdit(conspect)) {
+      html +=
+        "Заголовок или описание изменены только в этом браузере — в репозитории остались исходные значения. " +
+        '<button type="button" class="button-link" id="conspect-meta-reset">Вернуть оригинал</button>';
+    } else {
+      html +=
+        "Двойной клик по заголовку или описанию — редактировать; клик вне текста сохраняет правку. Изменения сохранятся только в этом браузере.";
+    }
+    return html + "</p>";
+  }
+
   function renderConspect(subject, conspect) {
     var html = renderBreadcrumbs([
       { label: "Все предметы", href: "#/" },
       { label: subject.title, href: subjectHref(subject) },
-      { label: conspect.title },
+      { label: effectiveConspectTitle(conspect) },
     ]);
-    html += "<h1>" + esc(conspect.title) + "</h1>";
-    html += '<p class="muted">' + esc(conspect.description) + "</p>";
+    html += '<h1 class="inline-editable" id="conspect-title" tabindex="0" role="button" ' +
+      'title="Двойной клик — изменить заголовок конспекта" ' +
+      'aria-label="Заголовок конспекта. Двойной клик или Enter — изменить.">' +
+      '<span class="inline-editable-text">' + esc(effectiveConspectTitle(conspect)) + "</span>" +
+      '<span class="inline-edit-mark">' + EDIT_MARK_SVG + "</span>" +
+      "</h1>";
+    html += '<p class="muted inline-editable" id="conspect-description" tabindex="0" role="button" ' +
+      'title="Двойной клик — изменить описание конспекта" ' +
+      'aria-label="Описание конспекта. Двойной клик или Enter — изменить.">' +
+      '<span class="inline-editable-text">' + esc(effectiveConspectDescription(conspect)) + "</span>" +
+      '<span class="inline-edit-mark">' + EDIT_MARK_SVG + "</span>" +
+      "</p>";
+    html += renderConspectMetaHint(conspect);
     html += renderBadges(conspect);
     html += renderStatusControl(conspect);
     html += '<p><a href="' + esc(repoTreeUrl(conspect.dir)) + '" target="_blank" rel="noopener">Исходники конспекта на GitHub</a></p>';
@@ -1122,8 +1201,13 @@
     return false;
   }
 
-  function attachInlineTextEditing(scene, kind) {
-    var el = document.getElementById("scene-" + kind);
+  // Правка «прямо в строке» для заголовков и описаний. `options.id` — id
+  // элемента с разметкой `.inline-editable`, `options.save` получает новое
+  // значение и сохраняет его, `options.onEmpty` вызывается при очистке
+  // текста, если пустое значение означает больше, чем «вернуть прежний вид»
+  // (сброс правки конспекта к исходнику из data.js).
+  function attachInlineTextEditing(options) {
+    var el = document.getElementById(options.id);
     if (!el) {
       return;
     }
@@ -1168,14 +1252,20 @@
         text.removeAttribute("contenteditable");
         text.classList.remove("is-editing");
         el.classList.remove("is-editing");
-        if (cancelled || !value || value === previous) {
+        if (cancelled || value === previous) {
           text.textContent = original;
           return;
         }
+        if (!value) {
+          text.textContent = original;
+          if (options.onEmpty) {
+            options.onEmpty();
+            window.setTimeout(render, 60);
+          }
+          return;
+        }
         text.textContent = value;
-        var patch = {};
-        patch[kind] = value;
-        storeSceneMeta(scene, patch);
+        options.save(value);
         window.setTimeout(render, 60);
       }
 
@@ -1205,9 +1295,47 @@
     }
   }
 
+  function attachConspectMetaEditing(conspect) {
+    attachInlineTextEditing({
+      id: "conspect-title",
+      save: function (value) {
+        storeConspectMeta(conspect, { title: value });
+      },
+      onEmpty: function () {
+        storeConspectMeta(conspect, { title: "" });
+      },
+    });
+    attachInlineTextEditing({
+      id: "conspect-description",
+      save: function (value) {
+        storeConspectMeta(conspect, { description: value });
+      },
+      onEmpty: function () {
+        storeConspectMeta(conspect, { description: "" });
+      },
+    });
+
+    var reset = document.getElementById("conspect-meta-reset");
+    if (reset) {
+      reset.addEventListener("click", function () {
+        var edits = readStore(CONSPECT_META_KEY);
+        delete edits[conspect.dir];
+        writeStore(CONSPECT_META_KEY, edits);
+        render();
+      });
+    }
+  }
+
   function attachSceneMetaEditing(subject, conspect, scene) {
     ["title", "summary"].forEach(function (kind) {
-      attachInlineTextEditing(scene, kind);
+      attachInlineTextEditing({
+        id: "scene-" + kind,
+        save: function (value) {
+          var patch = {};
+          patch[kind] = value;
+          storeSceneMeta(scene, patch);
+        },
+      });
     });
 
     var reset = document.getElementById("scene-meta-reset");
@@ -1316,7 +1444,7 @@
     var html = renderBreadcrumbs([
       { label: "Все предметы", href: "#/" },
       { label: subject.title, href: subjectHref(subject) },
-      { label: conspect.title, href: conspectHref(subject, conspect) },
+      { label: effectiveConspectTitle(conspect), href: conspectHref(subject, conspect) },
       { label: sceneTitle(scene) },
     ]);
 
@@ -1413,10 +1541,11 @@
     state.conspect = conspect;
 
     if (!parts[3]) {
-      setTitle(conspect.title);
+      setTitle(effectiveConspectTitle(conspect));
       renderSidebar(state);
       contentEl.innerHTML = renderConspect(subject, conspect);
       attachStatusControl(conspect);
+      attachConspectMetaEditing(conspect);
       return;
     }
 
@@ -1428,7 +1557,7 @@
       return;
     }
     state.scene = scene;
-    setTitle(sceneTitle(scene) + " — " + conspect.title);
+    setTitle(sceneTitle(scene) + " — " + effectiveConspectTitle(conspect));
     renderSidebar(state);
     contentEl.innerHTML = renderScene(subject, conspect, scene);
     attachPromptTools(subject, conspect, scene);
