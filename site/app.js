@@ -24,6 +24,8 @@
   var LAYOUT_MIN = 720;
   var LAYOUT_MAX = 1800;
   var LAYOUT_DEFAULT = 1200;
+  // Совпадает с media query в style.css: там же скрыты маркеры.
+  var LAYOUT_NARROW = 860;
   var layoutWidth = LAYOUT_DEFAULT;
   var STATUS_KEY = "learningVisualization.statusOverrides";
   var NARRATION_KEY = "learningVisualization.narrationEdits";
@@ -876,8 +878,16 @@
   }
 
   function renderLayoutWidth() {
+    var root = document.documentElement;
+    if (window.innerWidth <= LAYOUT_NARROW) {
+      // Маркеры скрыты: контейнер занимает всю ширину, как до появления
+      // настройки. Сохранённое значение не трогаем — на широком экране
+      // оно вернётся.
+      root.style.removeProperty("--layout-max");
+      return Math.min(layoutWidth, window.innerWidth);
+    }
     var applied = displayedLayoutWidth();
-    document.documentElement.style.setProperty("--layout-max", applied + "px");
+    root.style.setProperty("--layout-max", applied + "px");
     var value = applied + " пикселей";
     var max = String(layoutMaxWidth());
     ["layout-resizer-left", "layout-resizer-right"].forEach(function (id) {
