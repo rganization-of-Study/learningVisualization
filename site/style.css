@@ -1062,12 +1062,19 @@ body.scene-dragging .scene-item h3 a {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
+  justify-content: space-between;
   gap: 0.5rem 0.9rem;
   margin: 0.75rem 0 0;
 }
 
 .draft-actions .hint {
   margin: 0;
+}
+
+/* Кнопка удаления прижата к правому краю контентной колонки, в том числе
+   когда подсказка занимает всю строку и кнопка переносится на новую. */
+.draft-actions .danger-action {
+  margin-left: auto;
 }
 
 .danger-action {

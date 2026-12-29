@@ -3589,13 +3589,13 @@
     html += renderSceneCode(scene);
     html += '<p class="draft-actions">';
     if (isLocalScene(scene)) {
-      html += '<button type="button" class="danger-action" id="delete-draft">Удалить черновик</button>' +
-        '<span class="hint">Черновик хранится только в этом браузере (<code>localStorage</code>).</span>' +
+      html += '<span class="hint">Черновик хранится только в этом браузере (<code>localStorage</code>).</span>' +
+        '<button type="button" class="danger-action" id="delete-draft">Удалить черновик</button>' +
         "</p>";
     } else {
-      html += '<button type="button" class="danger-action" id="delete-scene">Удалить фрагмент</button>' +
-        '<span class="hint">Скроется только в этом браузере; файл в репозитории не удаляется. ' +
+      html += '<span class="hint">Скроется только в этом браузере; файл в репозитории не удаляется. ' +
         "Вернуть можно на странице конспекта.</span>" +
+        '<button type="button" class="danger-action" id="delete-scene">Удалить фрагмент</button>' +
         "</p>";
     }
 
