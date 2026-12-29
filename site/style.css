@@ -9,6 +9,10 @@
   --code-bg: #f6f8fa;
   --card-bg: #ffffff;
   --radius: 10px;
+  /* Вертикальный ритм страницы фрагмента: зазор перед h2-секцией и после
+     любого заголовка (h1 или h2) до следующего блока. */
+  --space-section: 2rem;
+  --space-heading: 0.75rem;
   --theme-x: 50%;
   --theme-y: 50%;
   --theme-r: 150%;
@@ -212,7 +216,7 @@ h1 {
 }
 
 h2 {
-  margin: 2rem 0 0.75rem;
+  margin: var(--space-section) 0 var(--space-heading);
   font-size: 1.25rem;
 }
 
@@ -276,8 +280,17 @@ h2 {
   cursor: text;
 }
 
+/* Страница фрагмента: одинаковый зазор после h1 и после каждого h2. */
+#scene-title {
+  margin-bottom: var(--space-heading);
+}
+
+#scene-summary {
+  margin: 0 0 var(--space-heading);
+}
+
 .scene-edit-hint {
-  margin: -0.15rem 0 0.75rem;
+  margin: 0 0 var(--space-heading);
 }
 
 .breadcrumbs {
@@ -483,11 +496,14 @@ h2 {
 }
 
 .section-head h2 {
-  margin: 1.75rem 0 0.75rem;
+  margin: var(--space-section) 0 var(--space-heading);
 }
 
 .source-head {
   align-items: flex-start;
+  /* Отступы h2 внутри flex-контейнера не схлопываются с внешними,
+     поэтому ритм задаётся самим контейнером. */
+  margin: var(--space-section) 0 var(--space-heading);
 }
 
 .source-head h2 {
@@ -555,7 +571,7 @@ h2 {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.3rem;
-  margin: 0.35rem 0 0.75rem;
+  margin: 0 0 var(--space-heading);
   font-size: 0.9rem;
 }
 
@@ -709,8 +725,8 @@ h2 {
   font-size: 0.85rem;
 }
 
-.prompt-tools {
-  margin-top: 1.5rem;
+.prompt-tools h2 + .hint {
+  margin-top: 0;
 }
 
 .prompt-wish-label {
@@ -793,6 +809,10 @@ pre code {
   margin: 0.75rem 0 1rem;
   padding: 0;
   list-style: none;
+}
+
+.comments h2 + * {
+  margin-top: 0;
 }
 
 .comment {
