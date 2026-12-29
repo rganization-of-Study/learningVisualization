@@ -336,6 +336,51 @@ h2 {
   color: #8b95a5;
 }
 
+.badge-local {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px dashed currentColor;
+}
+
+:root[data-theme="dark"] .badge-local {
+  background: #34270f;
+  color: #d9a441;
+}
+
+.status-control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.5rem 0 0.25rem;
+}
+
+.status-control label {
+  font-size: 0.9rem;
+}
+
+.status-select {
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card-bg);
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.9rem;
+}
+
+.button-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .scene-list {
   margin: 1.25rem 0;
   padding: 0;

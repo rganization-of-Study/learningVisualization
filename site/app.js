@@ -20,6 +20,7 @@
   var SIDEBAR_MAX = 480;
   var SIDEBAR_DEFAULT = 280;
   var sidebarWidth = SIDEBAR_DEFAULT;
+  var STATUS_KEY = "learningVisualization.statusOverrides";
 
   function applyTheme(theme) {
     var root = document.documentElement;
@@ -128,6 +129,78 @@
       return isNaN(value) ? null : value;
     } catch (error) {
       return null;
+    }
+  }
+
+  function readStore(key) {
+    try {
+      var raw = window.localStorage.getItem(key);
+      var parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+        ? parsed
+        : {};
+    } catch (error) {
+      return {};
+    }
+  }
+
+  function writeStore(key, value) {
+    try {
+      window.localStorage.setItem(key, JSON.stringify(value));
+    } catch (error) {
+      /* приватный режим: значение применится, но не сохранится */
+    }
+  }
+
+  function effectiveStatus(conspect) {
+    var override = readStore(STATUS_KEY)[conspect.dir];
+    return override && STATUS_LABELS[override]
+      ? override
+      : conspect.status || "draft";
+  }
+
+  function renderStatusControl(conspect) {
+    var current = effectiveStatus(conspect);
+    var html = '<div class="status-control"><label for="status-select">Статус конспекта:</label> ';
+    html += '<select id="status-select" class="status-select">';
+    Object.keys(STATUS_LABELS).forEach(function (key) {
+      html +=
+        '<option value="' + esc(key) + '"' + (key === current ? " selected" : "") + ">" +
+        esc(STATUS_LABELS[key]) +
+        "</option>";
+    });
+    html += "</select>";
+    if (current !== (conspect.status || "draft")) {
+      html += ' <button type="button" class="button-link" id="status-reset">Сбросить</button>';
+    }
+    html += "</div>";
+    html += '<p class="hint">Статус меняется только в этом браузере. Чтобы изменить его для всех, обновите <code>conspect.json</code> конспекта через pull request.</p>';
+    return html;
+  }
+
+  function attachStatusControl(conspect) {
+    var select = document.getElementById("status-select");
+    if (!select) {
+      return;
+    }
+    select.addEventListener("change", function () {
+      var overrides = readStore(STATUS_KEY);
+      if (select.value === (conspect.status || "draft")) {
+        delete overrides[conspect.dir];
+      } else {
+        overrides[conspect.dir] = select.value;
+      }
+      writeStore(STATUS_KEY, overrides);
+      render();
+    });
+    var reset = document.getElementById("status-reset");
+    if (reset) {
+      reset.addEventListener("click", function () {
+        var overrides = readStore(STATUS_KEY);
+        delete overrides[conspect.dir];
+        writeStore(STATUS_KEY, overrides);
+        render();
+      });
     }
   }
 
@@ -504,7 +577,7 @@
         html += "<p>" + esc(conspect.description) + "</p>";
         html += '<p class="card-meta">' + conspect.scenes.length + " " +
           plural(conspect.scenes.length, "фрагмент", "фрагмента", "фрагментов") +
-          " · " + esc(STATUS_LABELS[conspect.status] || conspect.status) + "</p></article>";
+          " · " + esc(STATUS_LABELS[effectiveStatus(conspect)] || effectiveStatus(conspect)) + "</p></article>";
       });
       html += "</div>";
     }
@@ -514,8 +587,11 @@
 
   function renderBadges(conspect) {
     var html = '<div class="badges">';
-    var status = conspect.status || "draft";
+    var status = effectiveStatus(conspect);
     html += '<span class="badge status-' + esc(status) + '">' + esc(STATUS_LABELS[status] || status) + "</span>";
+    if (status !== (conspect.status || "draft")) {
+      html += '<span class="badge badge-local">изменён локально</span>';
+    }
     (conspect.tags || []).forEach(function (tag) {
       html += '<span class="badge">' + esc(tag) + "</span>";
     });
@@ -531,6 +607,7 @@
     html += "<h1>" + esc(conspect.title) + "</h1>";
     html += '<p class="muted">' + esc(conspect.description) + "</p>";
     html += renderBadges(conspect);
+    html += renderStatusControl(conspect);
     html += '<p><a href="' + esc(repoTreeUrl(conspect.dir)) + '" target="_blank" rel="noopener">Исходники конспекта на GitHub</a></p>';
 
     html += "<h2>Фрагменты (" + conspect.scenes.length + ")</h2>";
@@ -692,6 +769,7 @@
       renderSidebar(state);
       contentEl.innerHTML = renderConspect(subject, conspect);
       attachCopyLink();
+      attachStatusControl(conspect);
       return;
     }
 
