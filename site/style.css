@@ -448,6 +448,10 @@ h2 {
   margin: 0.5rem 0 0.25rem;
 }
 
+#narration-section .narration-actions {
+  margin-top: 1rem;
+}
+
 .narration-editor {
   width: 100%;
   min-height: 140px;
