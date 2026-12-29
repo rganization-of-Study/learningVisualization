@@ -30,6 +30,7 @@ data/                          исходники конспектов
         NN_slug.py             фрагмент = ровно одна сцена Manim
 tools/                         инструменты (Python 3.10+, stdlib)
 site/                          статический сайт; data.js генерируется
+.github/workflows/             CI, публикация сайта и перенос комментариев
 README.md                      описание для людей
 CONTRIBUTING.md                правила для контрибьюторов
 AI_PROMPT.md                   этот файл
@@ -107,6 +108,10 @@ class LimitDefinition(Scene):
 ```
 
 `author`, `date` (`ГГГГ-ММ-ДД`), `text` обязательны; `issue` — опционально.
+
+Записи обычно появляются сами: workflow `.github/workflows/comments.yml`
+переносит issue с меткой `comment` в файл и открывает PR. Править файл
+руками стоит только по явной просьбе.
 
 ## Жёсткие правила
 
