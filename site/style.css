@@ -616,6 +616,47 @@ h2 {
   border-left: 3px solid var(--accent);
   border-radius: 0 var(--radius) var(--radius) 0;
   background: var(--accent-soft);
+  white-space: pre-wrap;
+}
+
+.narration-block {
+  position: relative;
+}
+
+.narration-block .narration {
+  padding-right: 6rem;
+}
+
+.narration-copy {
+  position: absolute;
+  top: 0.35rem;
+  right: 0.6rem;
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.narration:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.narration.is-editing {
+  background: var(--card-bg);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.narration-empty:empty {
+  min-height: 3.4rem;
+}
+
+.narration-empty:empty::before {
+  content: attr(data-placeholder);
+  color: var(--muted);
+  font-style: italic;
+}
+
+.narration-hint {
+  margin: 0.35rem 0 0;
 }
 
 .local-hint {
@@ -656,24 +697,6 @@ h2 {
 #prompt-status {
   margin-right: auto;
   text-align: left;
-}
-
-#narration-section .narration-actions {
-  margin-top: 1rem;
-}
-
-.narration-editor {
-  width: 100%;
-  min-height: 140px;
-  padding: 0.75rem 1rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--card-bg);
-  color: var(--fg);
-  font: inherit;
-  font-size: 0.95rem;
-  line-height: 1.55;
-  resize: vertical;
 }
 
 .narration-original {

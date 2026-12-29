@@ -467,35 +467,113 @@
   function renderNarration(scene) {
     var localText = getNarrationEdit(scene);
     var original = scene.narration || "";
+    var text = localText || original;
     var html = '<section id="narration-section"><h2>Текст озвучки</h2>';
 
+    html += '<div class="narration-block">';
+    if (text) {
+      html += '<button type="button" class="button-link narration-copy" id="narration-copy" title="Скопировать текст озвучки">Копировать</button>';
+    }
+    html += '<blockquote class="narration' + (text ? "" : " narration-empty") + '" id="narration-text" tabindex="0" ' +
+      'title="Двойной клик — редактировать текст озвучки" ' +
+      'aria-label="Текст озвучки. Двойной клик — редактировать."' +
+      (text ? "" : ' data-placeholder="Двойной клик, чтобы добавить текст озвучки"') +
+      ">" + esc(text) + "</blockquote>";
+    html += "</div>";
+    html += '<p class="hint narration-hint">' +
+      (text
+        ? "Двойной клик по цитате — редактировать; клик вне — сохранить."
+        : "Двойной клик по пустой цитате — добавить текст; клик вне — сохранить.") +
+      "</p>";
+
     if (localText) {
-      html += '<blockquote class="narration">' + esc(localText) + "</blockquote>";
       html += '<div class="local-notice">' +
         '<p class="local-hint">Изменена локально — в репозитории остался исходный текст.</p>' +
         '<button type="button" class="button-link" id="narration-reset">Вернуть оригинал</button>' +
         "</div>";
-      html += '<p class="narration-actions">' +
-        '<button type="button" class="button button-ghost" id="narration-copy">Скопировать</button> ' +
-        '<button type="button" class="button button-ghost" id="narration-edit">Редактировать</button>' +
-        "</p>";
       if (original) {
         html += '<details class="narration-original"><summary>Оригинал из файла</summary>' +
           '<blockquote class="narration">' + esc(original) + "</blockquote></details>";
       }
-    } else if (original) {
-      html += '<blockquote class="narration">' + esc(original) + "</blockquote>";
-      html += '<p class="narration-actions">' +
-        '<button type="button" class="button button-ghost" id="narration-copy">Скопировать</button> ' +
-        '<button type="button" class="button button-ghost" id="narration-edit">Редактировать</button>' +
-        "</p>";
-    } else {
-      html += '<p class="muted">Озвучка не описана в SCENE_META фрагмента.</p>';
-      html += '<p class="narration-actions"><button type="button" class="button button-ghost" id="narration-edit">Добавить текст</button></p>';
     }
 
     html += "</section>";
     return html;
+  }
+
+  function setNarrationText(element, text) {
+    if (text) {
+      element.innerText = text;
+    } else {
+      element.textContent = "";
+    }
+  }
+
+  function attachNarrationEditing(quote, scene) {
+    function begin() {
+      if (quote.isContentEditable) {
+        return;
+      }
+      var original = (quote.innerText || "").replace(/\r\n/g, "\n").trim();
+      var cancelled = false;
+      var finished = false;
+
+      quote.setAttribute("contenteditable", "plaintext-only");
+      quote.classList.add("is-editing");
+      quote.focus({ preventScroll: true });
+
+      function onKey(event) {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          cancelled = true;
+          quote.blur();
+        } else if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+          event.preventDefault();
+          quote.blur();
+        }
+      }
+
+      function finish() {
+        if (finished) {
+          return;
+        }
+        finished = true;
+        var value = (quote.innerText || "").replace(/\r\n/g, "\n").trim();
+        quote.removeEventListener("keydown", onKey);
+        quote.removeAttribute("contenteditable");
+        quote.classList.remove("is-editing");
+        if (cancelled || !value) {
+          setNarrationText(quote, original);
+          return;
+        }
+        var edits = readStore(NARRATION_KEY);
+        if (value !== (scene.narration || "").trim()) {
+          edits[scene.file] = value;
+        } else {
+          delete edits[scene.file];
+        }
+        writeStore(NARRATION_KEY, edits);
+        setNarrationText(quote, value);
+        window.setTimeout(render, 60);
+      }
+
+      quote.addEventListener("keydown", onKey);
+      quote.addEventListener("blur", finish, { once: true });
+    }
+
+    quote.addEventListener("dblclick", function (event) {
+      event.preventDefault();
+      begin();
+    });
+    quote.addEventListener("keydown", function (event) {
+      if (
+        !quote.isContentEditable &&
+        (event.key === "Enter" || event.key === "F2")
+      ) {
+        event.preventDefault();
+        begin();
+      }
+    });
   }
 
   function attachNarrationTools(scene) {
@@ -538,37 +616,9 @@
       });
     }
 
-    var editButton = document.getElementById("narration-edit");
-    if (editButton) {
-      editButton.addEventListener("click", function () {
-        var current = getNarrationEdit(scene) || scene.narration || "";
-        section.innerHTML =
-          "<h2>Текст озвучки</h2>" +
-          '<textarea id="narration-text" class="narration-editor" rows="6" placeholder="Текст озвучки фрагмента">' +
-          esc(current) +
-          "</textarea>" +
-          '<p class="narration-actions">' +
-          '<button type="button" class="button" id="narration-save">Сохранить</button> ' +
-          '<button type="button" class="button button-ghost" id="narration-cancel">Отмена</button>' +
-          "</p>" +
-          '<p class="hint">Правка сохраняется только в этом браузере и подставляется в промпт для нейросети. Чтобы применить её для всех, обновите narration в SCENE_META файла фрагмента через pull request.</p>';
-        var area = document.getElementById("narration-text");
-        area.focus();
-        document.getElementById("narration-save").addEventListener("click", function () {
-          var edits = readStore(NARRATION_KEY);
-          var text = area.value.replace(/\r\n/g, "\n").trim();
-          if (text && text !== (scene.narration || "").trim()) {
-            edits[scene.file] = text;
-          } else {
-            delete edits[scene.file];
-          }
-          writeStore(NARRATION_KEY, edits);
-          render();
-        });
-        document.getElementById("narration-cancel").addEventListener("click", function () {
-          render();
-        });
-      });
+    var quote = document.getElementById("narration-text");
+    if (quote) {
+      attachNarrationEditing(quote, scene);
     }
   }
 
