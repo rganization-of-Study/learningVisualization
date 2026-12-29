@@ -3145,16 +3145,18 @@
         subject.conspectuses.forEach(function (conspect) {
           scenes += conspect.scenes.length;
         });
-        var edited = hasSubjectLocalEdits(subject);
-        html += '<article class="card' + (edited ? " card-pinned" : "") + '">';
-        if (edited) {
+        // У локального черновика главная метка одна — «черновик в браузере».
+        // «изменён» остаётся элементам из репозитория с локальными правками.
+        var draft = !!subject.local;
+        var edited = !draft && hasSubjectLocalEdits(subject);
+        html += '<article class="card' +
+          (draft ? " card-pinned card-pinned-wide" : edited ? " card-pinned" : "") + '">';
+        if (draft) {
+          html += '<span class="badge badge-local badge-pinned badge-pinned-wide">черновик в браузере</span>';
+        } else if (edited) {
           html += '<span class="badge badge-local badge-pinned">изменён</span>';
         }
-        html += '<h3><a href="' + esc(subjectHref(subject)) + '">' + esc(effectiveSubjectTitle(subject)) + "</a>" +
-          (subject.local
-            ? ' <span class="badge badge-local">черновик в браузере</span>'
-            : "") +
-          "</h3>";
+        html += '<h3><a href="' + esc(subjectHref(subject)) + '">' + esc(effectiveSubjectTitle(subject)) + "</a></h3>";
         html += "<p>" + esc(effectiveSubjectDescription(subject)) + "</p>";
         html += '<p class="card-meta">' + subject.conspectuses.length + " " +
           plural(subject.conspectuses.length, "конспект", "конспекта", "конспектов") +
@@ -3224,7 +3226,7 @@
     var html = '<div class="badges" id="conspect-badges">';
     var status = effectiveStatus(conspect);
     html += '<span class="badge status-' + esc(status) + '">' + esc(STATUS_LABELS[status] || status) + "</span>";
-    if (status !== (conspect.status || "draft")) {
+    if (hasConspectLocalEdits(conspect)) {
       html += '<span class="badge badge-local">изменён</span>';
     }
     effectiveConspectTags(conspect).forEach(function (tag, index) {
@@ -3294,7 +3296,9 @@
     html += '<ul class="removed-scenes-list">';
     scenes.forEach(function (scene) {
       var title = sceneTitle(scene);
-      var edited = hasSceneLocalEdits(scene);
+      // Скрытыми бывают только фрагменты репозитория, но правило то же:
+      // у черновика метка одна, «изменён» — только для правок репозитория.
+      var edited = !isLocalScene(scene) && hasSceneLocalEdits(scene);
       html += '<li class="removed-scene">' +
         '<span class="removed-scene-text">' +
         '<span class="removed-scene-title">' + esc(title) + "</span>" +
@@ -3341,26 +3345,29 @@
     html += "<h2>Фрагменты (" + conspect.scenes.length + ")</h2>";
     html += '<ul class="scene-list" data-scene-list="' + esc(conspect.dir) + '">';
     conspect.scenes.forEach(function (scene, index) {
-      var edited = hasSceneLocalEdits(scene);
-      html += '<li class="scene-item' + (isLocalScene(scene) ? " is-draft" : "") +
+      // Локальный черновик фрагмента показывает только «черновик в браузере»;
+      // «изменён» — для фрагментов из репозитория с локальными правками.
+      var draft = isLocalScene(scene);
+      var edited = !draft && hasSceneLocalEdits(scene);
+      html += '<li class="scene-item' + (draft ? " is-draft" : "") +
         '" draggable="true"' +
         ' data-scene-file="' + esc(scene.file) + '"' +
         ' data-subject-id="' + esc(subject.id) + '"' +
         ' data-conspect-id="' + esc(conspect.id) + '"' +
         ' data-longhint="Перетащите, чтобы изменить порядок фрагментов: id и пути пересчитаются только в этом браузере, файлы в репозитории не переименовываются.">' +
+        '<div class="scene-head">' +
         '<h3><a draggable="false" href="' + esc(sceneHref(subject, conspect, scene)) + '">';
-      html += (index + 1) + ". " + esc(sceneTitle(scene)) + "</a>";
-      if (edited || isLocalScene(scene)) {
+      html += (index + 1) + ". " + esc(sceneTitle(scene)) + "</a></h3>";
+      if (draft || edited) {
         html += '<span class="scene-badges">';
-        if (edited) {
-          html += '<span class="badge badge-local badge-pinned">изменён</span>';
-        }
-        if (isLocalScene(scene)) {
+        if (draft) {
           html += '<span class="badge badge-local">черновик в браузере</span>';
+        } else {
+          html += '<span class="badge badge-local badge-pinned">изменён</span>';
         }
         html += "</span>";
       }
-      html += "</h3>";
+      html += "</div>";
       html += "<p>" + esc(sceneSummary(scene)) + "</p>";
       html += '<p class="scene-meta"><span class="scene-meta-path">' + esc(scenePath(conspect, scene)) + "</span>" +
         '<span class="scene-meta-comments">комментариев: ' + commentCount(scene) + "</span></p></li>";
