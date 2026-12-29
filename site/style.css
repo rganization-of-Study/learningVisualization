@@ -16,6 +16,8 @@
   --theme-x: 50%;
   --theme-y: 50%;
   --theme-r: 150%;
+  /* Максимальная ширина контейнера страницы; меняется из app.js. */
+  --layout-max: 1200px;
   color-scheme: light;
 }
 
@@ -129,7 +131,7 @@ code {
   position: relative;
   display: grid;
   grid-template-columns: var(--sidebar-w, 280px) minmax(0, 1fr);
-  max-width: 1200px;
+  max-width: var(--layout-max, 1200px);
   margin: 0 auto;
 }
 
@@ -162,6 +164,59 @@ code {
 }
 
 body.sidebar-resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+
+/* Маркеры общей ширины страницы: невидимая в покое вертикальная линия
+   по центру высоты на левой и правой границе центрированного `.layout`.
+   Вся высота контейнера — зона захвата, видимая часть — штрих 2×48 px. */
+.layout-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 10px;
+  cursor: col-resize;
+  touch-action: none;
+  z-index: 6;
+}
+
+.layout-resizer-left {
+  left: -5px;
+}
+
+.layout-resizer-right {
+  right: -5px;
+}
+
+.layout-resizer::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 2px;
+  height: 48px;
+  margin: -24px 0 0 -1px;
+  border-radius: 2px;
+  background: var(--accent);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+.layout-resizer:hover::after,
+.layout-resizer:focus-visible::after,
+.layout-resizer.dragging::after {
+  opacity: 1;
+}
+
+/* Как у `.sidebar-resizer`: фокус обозначает сама акцентная линия, а не
+   браузерная рамка вокруг всей высоты контейнера. */
+.layout-resizer:focus-visible {
+  outline: none;
+}
+
+body.layout-resizing {
   cursor: col-resize;
   user-select: none;
 }
@@ -1259,7 +1314,8 @@ pre code {
     grid-template-columns: 1fr;
   }
 
-  .sidebar-resizer {
+  .sidebar-resizer,
+  .layout-resizer {
     display: none;
   }
 

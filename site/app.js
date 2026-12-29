@@ -20,6 +20,11 @@
   var SIDEBAR_MAX = 480;
   var SIDEBAR_DEFAULT = 280;
   var sidebarWidth = SIDEBAR_DEFAULT;
+  var LAYOUT_KEY = "learningVisualization.layoutWidth";
+  var LAYOUT_MIN = 720;
+  var LAYOUT_MAX = 1800;
+  var LAYOUT_DEFAULT = 1200;
+  var layoutWidth = LAYOUT_DEFAULT;
   var STATUS_KEY = "learningVisualization.statusOverrides";
   var NARRATION_KEY = "learningVisualization.narrationEdits";
   var SCENE_META_KEY = "learningVisualization.sceneMetaEdits";
@@ -857,6 +862,142 @@
       }
       event.preventDefault();
       applySidebarWidth(next, true);
+    });
+  }
+
+  // Максимум ширины зависит от окна: на узком экране контейнер не должен
+  // упираться в края, но сохранённое значение при этом не переписывается.
+  function layoutMaxWidth() {
+    return Math.min(LAYOUT_MAX, Math.max(LAYOUT_MIN, window.innerWidth - 48));
+  }
+
+  function displayedLayoutWidth() {
+    return Math.min(layoutWidth, layoutMaxWidth());
+  }
+
+  function renderLayoutWidth() {
+    var applied = displayedLayoutWidth();
+    document.documentElement.style.setProperty("--layout-max", applied + "px");
+    var value = applied + " пикселей";
+    var max = String(layoutMaxWidth());
+    ["layout-resizer-left", "layout-resizer-right"].forEach(function (id) {
+      var handle = document.getElementById(id);
+      if (!handle) {
+        return;
+      }
+      handle.setAttribute("aria-valuenow", String(applied));
+      handle.setAttribute("aria-valuemin", String(LAYOUT_MIN));
+      handle.setAttribute("aria-valuemax", max);
+      handle.setAttribute("aria-valuetext", value);
+    });
+    return applied;
+  }
+
+  function applyLayoutWidth(px, persist) {
+    layoutWidth = Math.round(
+      Math.min(layoutMaxWidth(), Math.max(LAYOUT_MIN, px))
+    );
+    renderLayoutWidth();
+    if (persist) {
+      try {
+        window.localStorage.setItem(LAYOUT_KEY, String(layoutWidth));
+      } catch (error) {
+        /* приватный режим: ширина применится, но не сохранится */
+      }
+    }
+    return layoutWidth;
+  }
+
+  function attachLayoutResize() {
+    var layout = document.querySelector(".layout");
+    var leftHandle = document.getElementById("layout-resizer-left");
+    var rightHandle = document.getElementById("layout-resizer-right");
+    if (!layout || !leftHandle || !rightHandle) {
+      return;
+    }
+
+    var saved = storedNumber(LAYOUT_KEY);
+    layoutWidth = Math.min(
+      LAYOUT_MAX,
+      Math.max(LAYOUT_MIN, saved === null ? LAYOUT_DEFAULT : saved)
+    );
+    renderLayoutWidth();
+
+    function attachHandle(handle, side) {
+      var active = false;
+      var startX = 0;
+      var startWidth = 0;
+
+      handle.addEventListener("pointerdown", function (event) {
+        active = true;
+        startX = event.clientX;
+        startWidth = displayedLayoutWidth();
+        try {
+          handle.setPointerCapture(event.pointerId);
+        } catch (error) {
+          /* захват указателя может не поддерживаться */
+        }
+        handle.classList.add("dragging");
+        document.body.classList.add("layout-resizing");
+        event.preventDefault();
+      });
+
+      handle.addEventListener("pointermove", function (event) {
+        if (!active) {
+          return;
+        }
+        var dx = event.clientX - startX;
+        // Ширина меняется вдвое быстрее сдвига маркера: так граница
+        // двигается ровно за указателем, а центр остаётся на месте.
+        applyLayoutWidth(
+          side === "right" ? startWidth + 2 * dx : startWidth - 2 * dx,
+          false
+        );
+      });
+
+      function stopDrag(event) {
+        if (!active) {
+          return;
+        }
+        active = false;
+        handle.classList.remove("dragging");
+        document.body.classList.remove("layout-resizing");
+        try {
+          handle.releasePointerCapture(event.pointerId);
+        } catch (error) {
+          /* указатель уже отпущен */
+        }
+        applyLayoutWidth(layoutWidth, true);
+      }
+
+      handle.addEventListener("pointerup", stopDrag);
+      handle.addEventListener("pointercancel", stopDrag);
+      handle.addEventListener("dblclick", function () {
+        applyLayoutWidth(LAYOUT_DEFAULT, true);
+      });
+
+      handle.addEventListener("keydown", function (event) {
+        var next = null;
+        if (event.key === "ArrowLeft") {
+          next = displayedLayoutWidth() - 32;
+        } else if (event.key === "ArrowRight") {
+          next = displayedLayoutWidth() + 32;
+        } else if (event.key === "Home") {
+          next = LAYOUT_DEFAULT;
+        }
+        if (next === null) {
+          return;
+        }
+        event.preventDefault();
+        applyLayoutWidth(next, true);
+      });
+    }
+
+    attachHandle(leftHandle, "left");
+    attachHandle(rightHandle, "right");
+
+    window.addEventListener("resize", function () {
+      renderLayoutWidth();
     });
   }
 
@@ -2257,6 +2398,7 @@
   applyTheme(document.documentElement.getAttribute("data-theme") || "light");
   attachThemeToggle();
   attachSidebarResize();
+  attachLayoutResize();
 
   window.addEventListener("hashchange", function () {
     render();
