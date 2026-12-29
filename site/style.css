@@ -424,6 +424,48 @@ h2 {
   background: var(--accent-soft);
 }
 
+.local-hint {
+  margin: 0.25rem 0;
+  color: #92400e;
+  font-size: 0.82rem;
+}
+
+:root[data-theme="dark"] .local-hint {
+  color: #d9a441;
+}
+
+.narration-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.5rem 0 0.25rem;
+}
+
+.narration-editor {
+  width: 100%;
+  min-height: 140px;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card-bg);
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.95rem;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.narration-original {
+  margin-top: 0.5rem;
+}
+
+.narration-original summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
 pre {
   margin: 0.75rem 0;
   padding: 1rem;

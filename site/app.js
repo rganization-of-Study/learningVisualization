@@ -21,6 +21,7 @@
   var SIDEBAR_DEFAULT = 280;
   var sidebarWidth = SIDEBAR_DEFAULT;
   var STATUS_KEY = "learningVisualization.statusOverrides";
+  var NARRATION_KEY = "learningVisualization.narrationEdits";
 
   function applyTheme(theme) {
     var root = document.documentElement;
@@ -200,6 +201,151 @@
         delete overrides[conspect.dir];
         writeStore(STATUS_KEY, overrides);
         render();
+      });
+    }
+  }
+
+  function getNarrationEdit(scene) {
+    var text = readStore(NARRATION_KEY)[scene.file];
+    return typeof text === "string" && text.trim() ? text : null;
+  }
+
+  function legacyCopyText(text) {
+    var area = document.createElement("textarea");
+    area.value = text;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.left = "-9999px";
+    document.body.appendChild(area);
+    area.select();
+    var ok = false;
+    try {
+      ok = document.execCommand("copy");
+    } catch (error) {
+      ok = false;
+    }
+    document.body.removeChild(area);
+    return ok;
+  }
+
+  function copyTextToClipboard(text, onDone, onFail) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(onDone, function () {
+        if (legacyCopyText(text)) {
+          onDone();
+        } else if (onFail) {
+          onFail();
+        }
+      });
+    } else if (legacyCopyText(text)) {
+      onDone();
+    } else if (onFail) {
+      onFail();
+    }
+  }
+
+  function renderNarration(scene) {
+    var localText = getNarrationEdit(scene);
+    var original = scene.narration || "";
+    var html = '<section id="narration-section"><h2>Текст озвучки</h2>';
+
+    if (localText) {
+      html += '<blockquote class="narration">' + esc(localText) + "</blockquote>";
+      html += '<p class="local-hint">Изменена локально — в репозитории остался исходный текст.</p>';
+      html += '<p class="narration-actions">' +
+        '<button type="button" class="button button-ghost" id="narration-edit">Редактировать</button> ' +
+        '<button type="button" class="button button-ghost" id="narration-copy">Скопировать</button> ' +
+        '<button type="button" class="button-link" id="narration-reset">Вернуть оригинал</button>' +
+        "</p>";
+      if (original) {
+        html += '<details class="narration-original"><summary>Оригинал из файла</summary>' +
+          '<blockquote class="narration">' + esc(original) + "</blockquote></details>";
+      }
+    } else if (original) {
+      html += '<blockquote class="narration">' + esc(original) + "</blockquote>";
+      html += '<p class="narration-actions">' +
+        '<button type="button" class="button button-ghost" id="narration-edit">Редактировать</button> ' +
+        '<button type="button" class="button button-ghost" id="narration-copy">Скопировать</button>' +
+        "</p>";
+    } else {
+      html += '<p class="muted">Озвучка не описана в SCENE_META фрагмента.</p>';
+      html += '<p class="narration-actions"><button type="button" class="button button-ghost" id="narration-edit">Добавить текст</button></p>';
+    }
+
+    html += "</section>";
+    return html;
+  }
+
+  function attachNarrationTools(scene) {
+    var section = document.getElementById("narration-section");
+    if (!section) {
+      return;
+    }
+
+    function flash(button, message) {
+      var original = button.textContent;
+      button.textContent = message;
+      window.setTimeout(function () {
+        button.textContent = original;
+      }, 1500);
+    }
+
+    var copyButton = document.getElementById("narration-copy");
+    if (copyButton) {
+      copyButton.addEventListener("click", function () {
+        var text = getNarrationEdit(scene) || scene.narration || "";
+        copyTextToClipboard(
+          text,
+          function () {
+            flash(copyButton, "Скопировано");
+          },
+          function () {
+            window.prompt("Скопируйте текст озвучки:", text);
+          }
+        );
+      });
+    }
+
+    var resetButton = document.getElementById("narration-reset");
+    if (resetButton) {
+      resetButton.addEventListener("click", function () {
+        var edits = readStore(NARRATION_KEY);
+        delete edits[scene.file];
+        writeStore(NARRATION_KEY, edits);
+        render();
+      });
+    }
+
+    var editButton = document.getElementById("narration-edit");
+    if (editButton) {
+      editButton.addEventListener("click", function () {
+        var current = getNarrationEdit(scene) || scene.narration || "";
+        section.innerHTML =
+          "<h2>Текст озвучки</h2>" +
+          '<textarea id="narration-text" class="narration-editor" rows="6" placeholder="Текст озвучки фрагмента">' +
+          esc(current) +
+          "</textarea>" +
+          '<p class="narration-actions">' +
+          '<button type="button" class="button" id="narration-save">Сохранить</button> ' +
+          '<button type="button" class="button button-ghost" id="narration-cancel">Отмена</button>' +
+          "</p>" +
+          '<p class="hint">Правка сохраняется только в этом браузере и подставляется в промпт для нейросети. Чтобы применить её для всех, обновите narration в SCENE_META файла фрагмента через pull request.</p>';
+        var area = document.getElementById("narration-text");
+        area.focus();
+        document.getElementById("narration-save").addEventListener("click", function () {
+          var edits = readStore(NARRATION_KEY);
+          var text = area.value.replace(/\r\n/g, "\n").trim();
+          if (text && text !== (scene.narration || "").trim()) {
+            edits[scene.file] = text;
+          } else {
+            delete edits[scene.file];
+          }
+          writeStore(NARRATION_KEY, edits);
+          render();
+        });
+        document.getElementById("narration-cancel").addEventListener("click", function () {
+          render();
+        });
       });
     }
   }
@@ -666,10 +812,7 @@
     html += "</div>";
     html += '<p><a class="button button-ghost" id="copy-link" href="#" role="button">Скопировать ссылку на фрагмент</a></p>';
 
-    if (scene.narration) {
-      html += "<h2>Текст озвучки</h2>";
-      html += '<blockquote class="narration">' + esc(scene.narration) + "</blockquote>";
-    }
+    html += renderNarration(scene);
 
     html += '<div class="section-head"><h2>Исходники фрагмента</h2>';
     html += '<a href="' + esc(repoUrl(scene.file)) + '" target="_blank" rel="noopener">Открыть на GitHub</a></div>';
@@ -785,6 +928,7 @@
     renderSidebar(state);
     contentEl.innerHTML = renderScene(subject, conspect, scene);
     attachCopyLink();
+    attachNarrationTools(scene);
   }
 
   updateVersionFooter();
