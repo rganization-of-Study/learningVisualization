@@ -56,6 +56,88 @@
     soft: "спокойный",
     contrast: "контрастный",
   };
+  // История локальных действий. Одна запись = одно действие пользователя;
+  // снимки «до/после» хранятся сырыми строками localStorage, чтобы отмена
+  // возвращала и удалённые ключи, и пустые объекты без искажений.
+  var HISTORY_KEY = "learningVisualization.actionHistory";
+  var REDO_KEY = "learningVisualization.actionRedo";
+  var HISTORY_PREFIX = "learningVisualization.";
+  var HISTORY_LIMIT = 100;
+  var REDO_LIMIT = 50;
+  var HISTORY_MAX_BYTES = 400 * 1024;
+  // Оформление и служебные ключи историей не отменяются: тема, ширины
+  // и стиль подсветки — настройки просмотра, а не правки данных.
+  var HISTORY_IGNORED_KEYS = [
+    THEME_KEY,
+    SIDEBAR_KEY,
+    LAYOUT_KEY,
+    CODE_STYLE_KEY,
+    HISTORY_KEY,
+    REDO_KEY,
+  ];
+  // Известные ключи правок. Незнакомые ключи с тем же префиксом попадают
+  // в снимок автоматически; здесь — только стабильные подписи для них.
+  var HISTORY_DATA_KEYS = [
+    STATUS_KEY,
+    NARRATION_KEY,
+    SCENE_META_KEY,
+    CODE_KEY,
+    CONSPECT_META_KEY,
+    CONSPECT_TAGS_KEY,
+    LOCAL_SCENES_KEY,
+    SCENE_ORDER_KEY,
+    REMOVED_SCENES_KEY,
+    SUBJECT_META_KEY,
+    LOCAL_SUBJECTS_KEY,
+    REMOVED_SUBJECTS_KEY,
+  ];
+  var HISTORY_KEY_LABELS = {};
+  HISTORY_KEY_LABELS[STATUS_KEY] = { action: "изменён статус", noun: "статус" };
+  HISTORY_KEY_LABELS[NARRATION_KEY] = {
+    action: "изменена озвучка",
+    noun: "озвучка",
+  };
+  HISTORY_KEY_LABELS[SCENE_META_KEY] = {
+    action: "изменены метаданные фрагмента",
+    noun: "фрагмент",
+  };
+  HISTORY_KEY_LABELS[CODE_KEY] = { action: "изменён код", noun: "код" };
+  HISTORY_KEY_LABELS[CONSPECT_META_KEY] = {
+    action: "изменены заголовок или описание конспекта",
+    noun: "конспект",
+  };
+  HISTORY_KEY_LABELS[CONSPECT_TAGS_KEY] = {
+    action: "изменены теги",
+    noun: "теги",
+  };
+  HISTORY_KEY_LABELS[LOCAL_SCENES_KEY] = {
+    action: "изменены черновики",
+    noun: "черновик",
+  };
+  HISTORY_KEY_LABELS[SCENE_ORDER_KEY] = {
+    action: "изменён порядок",
+    noun: "порядок",
+  };
+  HISTORY_KEY_LABELS[REMOVED_SCENES_KEY] = {
+    action: "изменены скрытые фрагменты",
+    noun: "скрытые фрагменты",
+  };
+  HISTORY_KEY_LABELS[SUBJECT_META_KEY] = {
+    action: "изменены название или описание предмета",
+    noun: "предмет",
+  };
+  HISTORY_KEY_LABELS[LOCAL_SUBJECTS_KEY] = {
+    action: "изменены локальные предметы",
+    noun: "предмет",
+  };
+  HISTORY_KEY_LABELS[REMOVED_SUBJECTS_KEY] = {
+    action: "изменены скрытые предметы",
+    noun: "скрытые предметы",
+  };
+  var historyBaseData = null;
+  var actionSeq = 0;
+  var actionHistoryCache = null;
+  var actionRedoCache = null;
   var SCENE_ID_RE = /^[a-z0-9]+(?:_[a-z0-9]+)*$/;
   var EDIT_MARK_SVG =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
@@ -227,27 +309,52 @@
     return html;
   }
 
-  function attachStatusControl(conspect) {
+  function attachStatusControl(subject, conspect) {
     var select = document.getElementById("status-select");
     if (!select) {
       return;
     }
+    var baseStatus = conspect.status || "draft";
     select.addEventListener("change", function () {
-      var overrides = readStore(STATUS_KEY);
-      if (select.value === (conspect.status || "draft")) {
-        delete overrides[conspect.dir];
-      } else {
-        overrides[conspect.dir] = select.value;
-      }
-      writeStore(STATUS_KEY, overrides);
+      var next = select.value;
+      performAction(
+        {
+          type: "status",
+          action:
+            next === baseStatus
+              ? "Сброшен статус конспекта"
+              : "Статус конспекта изменён: «" +
+                (STATUS_LABELS[next] || next) +
+                "»",
+          ref: conspectRef(subject, conspect),
+        },
+        function () {
+          var overrides = readStore(STATUS_KEY);
+          if (next === baseStatus) {
+            delete overrides[conspect.dir];
+          } else {
+            overrides[conspect.dir] = next;
+          }
+          writeStore(STATUS_KEY, overrides);
+        }
+      );
       render();
     });
     var reset = document.getElementById("status-reset");
     if (reset) {
       reset.addEventListener("click", function () {
-        var overrides = readStore(STATUS_KEY);
-        delete overrides[conspect.dir];
-        writeStore(STATUS_KEY, overrides);
+        performAction(
+          {
+            type: "status",
+            action: "Сброшен статус конспекта",
+            ref: conspectRef(subject, conspect),
+          },
+          function () {
+            var overrides = readStore(STATUS_KEY);
+            delete overrides[conspect.dir];
+            writeStore(STATUS_KEY, overrides);
+          }
+        );
         render();
       });
     }
@@ -1274,7 +1381,7 @@
     }
   }
 
-  function attachNarrationEditing(quote, scene) {
+  function attachNarrationEditing(subject, conspect, quote, scene) {
     function begin() {
       if (quote.isContentEditable) {
         return;
@@ -1311,13 +1418,28 @@
           setNarrationText(quote, original);
           return;
         }
-        var edits = readStore(NARRATION_KEY);
-        if (value !== (scene.narration || "").trim()) {
-          edits[scene.file] = value;
-        } else {
-          delete edits[scene.file];
-        }
-        writeStore(NARRATION_KEY, edits);
+        var baseText = (scene.narration || "").trim();
+        performAction(
+          {
+            type: "narration",
+            action:
+              value === baseText
+                ? "Возвращён исходный текст озвучки"
+                : baseText
+                ? "Изменён текст озвучки"
+                : "Добавлен текст озвучки",
+            ref: sceneRef(subject, conspect, scene),
+          },
+          function () {
+            var edits = readStore(NARRATION_KEY);
+            if (value !== baseText) {
+              edits[scene.file] = value;
+            } else {
+              delete edits[scene.file];
+            }
+            writeStore(NARRATION_KEY, edits);
+          }
+        );
         setNarrationText(quote, value);
         window.setTimeout(render, 60);
       }
@@ -1341,7 +1463,7 @@
     });
   }
 
-  function attachNarrationTools(scene) {
+  function attachNarrationTools(subject, conspect, scene) {
     var section = document.getElementById("narration-section");
     if (!section) {
       return;
@@ -1374,16 +1496,25 @@
     var resetButton = document.getElementById("narration-reset");
     if (resetButton) {
       resetButton.addEventListener("click", function () {
-        var edits = readStore(NARRATION_KEY);
-        delete edits[scene.file];
-        writeStore(NARRATION_KEY, edits);
+        performAction(
+          {
+            type: "narration",
+            action: "Возвращён исходный текст озвучки",
+            ref: sceneRef(subject, conspect, scene),
+          },
+          function () {
+            var edits = readStore(NARRATION_KEY);
+            delete edits[scene.file];
+            writeStore(NARRATION_KEY, edits);
+          }
+        );
         render();
       });
     }
 
     var quote = document.getElementById("narration-text");
     if (quote) {
-      attachNarrationEditing(quote, scene);
+      attachNarrationEditing(subject, conspect, quote, scene);
     }
   }
 
@@ -1760,12 +1891,16 @@
     }
   }
 
-  function parseHash() {
-    return (window.location.hash || "")
+  function parseHashString(hash) {
+    return (hash || "")
       .replace(/^#\/?/, "")
       .split("/")
       .filter(Boolean)
       .map(safeDecode);
+  }
+
+  function parseHash() {
+    return parseHashString(window.location.hash || "");
   }
 
   function setTitle(text) {
@@ -1794,6 +1929,20 @@
     return conspect.scenes.find(function (scene) {
       return effectiveSceneId(scene) === id;
     });
+  }
+
+  // Файл фрагмента стабилен, пока фрагмент не переименован вручную:
+  // по нему история находит объект после отмены правки id или порядка.
+  function findSceneByFile(conspect, file) {
+    if (!conspect || !Array.isArray(conspect.scenes) || !file) {
+      return null;
+    }
+    for (var index = 0; index < conspect.scenes.length; index += 1) {
+      if (conspect.scenes[index].file === file) {
+        return conspect.scenes[index];
+      }
+    }
+    return null;
   }
 
   function subjectHref(subject) {
@@ -2219,24 +2368,43 @@
     }
     button.addEventListener("click", function () {
       var scene = createLocalDraft(conspect);
-      conspect.scenes.push(scene);
-      storeLocalDraft(conspect, scene);
-      // Новый черновик встаёт в конец и получает следующий префикс.
-      appendSceneOrderFile(conspect, scene.file);
-      applySceneOrder(conspect);
-      setSceneHash(sceneHref(subject, conspect, scene));
-      render();
-      window.scrollTo(0, 0);
+      var meta = {
+        type: "draft",
+        action: "Добавлен черновик фрагмента",
+        ref: makeActionRef(subject, conspect, null),
+      };
+      performAction(meta, function () {
+        conspect.scenes.push(scene);
+        storeLocalDraft(conspect, scene);
+        // Новый черновик встаёт в конец и получает следующий префикс.
+        appendSceneOrderFile(conspect, scene.file);
+        applySceneOrder(conspect);
+        meta.ref = sceneRef(subject, conspect, scene);
+        setSceneHash(sceneHref(subject, conspect, scene));
+        render();
+        window.scrollTo(0, 0);
+      });
     });
   }
 
-  function attachRestoreRemovedScenes(conspect) {
+  function attachRestoreRemovedScenes(subject, conspect) {
     var buttons = document.querySelectorAll("[data-restore-scene]");
     Array.prototype.forEach.call(buttons, function (button) {
       button.addEventListener("click", function () {
         var file = button.getAttribute("data-restore-scene");
         if (file) {
-          restoreRemovedScene(conspect, file);
+          var ref = makeActionRef(subject, conspect, null);
+          ref.sceneFile = file;
+          performAction(
+            {
+              type: "scene-visibility",
+              action: "Фрагмент возвращён",
+              ref: ref,
+            },
+            function () {
+              restoreRemovedScene(conspect, file);
+            }
+          );
         }
       });
     });
@@ -2256,7 +2424,18 @@
       if (!confirmed) {
         return;
       }
-      deleteLocalDraft(subject, conspect, scene);
+      performAction(
+        {
+          type: "draft",
+          action: "Удалён черновик фрагмента",
+          object: actionRefLabel(sceneRef(subject, conspect, scene)),
+          href: conspectHref(subject, conspect),
+          ref: sceneRef(subject, conspect, scene),
+        },
+        function () {
+          deleteLocalDraft(subject, conspect, scene);
+        }
+      );
     });
   }
 
@@ -2275,7 +2454,18 @@
       if (!confirmed) {
         return;
       }
-      hideScene(subject, conspect, scene);
+      performAction(
+        {
+          type: "scene-visibility",
+          action: "Фрагмент скрыт",
+          object: actionRefLabel(sceneRef(subject, conspect, scene)),
+          href: conspectHref(subject, conspect),
+          ref: sceneRef(subject, conspect, scene),
+        },
+        function () {
+          hideScene(subject, conspect, scene);
+        }
+      );
     });
   }
 
@@ -2657,18 +2847,27 @@
       var parts = parseHash();
       var openScene = parts.length > 3 ? findScene(conspect, parts[3]) : null;
       var scrollY = window.pageYOffset || window.scrollY || 0;
-      var changed = commitSceneDrop(conspect, list, event.clientY);
-      cleanupSceneDrag();
-      if (!changed) {
-        return;
-      }
-      applySceneOrder(conspect);
-      if (openScene) {
-        // Открытый фрагмент мог сменить префикс — hash ведёт на него же.
-        setSceneHash(sceneHref(context.subject, conspect, openScene));
-      }
-      render();
-      window.scrollTo(0, scrollY);
+      performAction(
+        {
+          type: "order",
+          action: "Изменён порядок фрагментов",
+          ref: makeActionRef(context.subject, conspect, openScene),
+        },
+        function () {
+          var changed = commitSceneDrop(conspect, list, event.clientY);
+          cleanupSceneDrag();
+          if (!changed) {
+            return;
+          }
+          applySceneOrder(conspect);
+          if (openScene) {
+            // Открытый фрагмент мог сменить префикс — hash ведёт на него же.
+            setSceneHash(sceneHref(context.subject, conspect, openScene));
+          }
+          render();
+          window.scrollTo(0, scrollY);
+        }
+      );
     });
 
     document.addEventListener("dragend", cleanupSceneDrag);
@@ -2694,15 +2893,24 @@
     }
     button.addEventListener("click", function () {
       var scrollY = window.pageYOffset || window.scrollY || 0;
-      storeSceneOrder(conspect, []);
-      applySceneOrder(conspect);
       var parts = parseHash();
       var openScene = parts.length > 3 ? findScene(conspect, parts[3]) : null;
-      if (openScene) {
-        setSceneHash(sceneHref(subject, conspect, openScene));
-      }
-      render();
-      window.scrollTo(0, scrollY);
+      performAction(
+        {
+          type: "order",
+          action: "Возвращён исходный порядок фрагментов",
+          ref: makeActionRef(subject, conspect, openScene),
+        },
+        function () {
+          storeSceneOrder(conspect, []);
+          applySceneOrder(conspect);
+          if (openScene) {
+            setSceneHash(sceneHref(subject, conspect, openScene));
+          }
+          render();
+          window.scrollTo(0, scrollY);
+        }
+      );
     });
   }
 
@@ -2724,6 +2932,15 @@
 
   function renderSidebar(state) {
     var html = '<nav aria-label="Навигация"><a class="nav-home" href="#/">Все предметы</a>';
+    var historyCount = readActionHistory().length;
+    html += '<a class="nav-history' + (state.history ? " active" : "") +
+      '" href="#/history" ' +
+      'data-longhint="Локальные правки в этом браузере. Последнее действие отменяется кнопкой на странице или сочетанием Ctrl+Z.">' +
+      "История действий" +
+      (historyCount
+        ? ' <span class="nav-count" aria-hidden="true">' + historyCount + "</span>"
+        : "") +
+      "</a>";
 
     if (!data.subjects.length) {
       html += '<p class="muted">Пока пусто</p>';
@@ -3290,32 +3507,77 @@
     }
   }
 
-  function attachConspectMetaEditing(conspect) {
+  function attachConspectMetaEditing(subject, conspect) {
     attachInlineTextEditing({
       id: "conspect-title",
       save: function (value) {
-        storeConspectMeta(conspect, { title: value });
+        performAction(
+          {
+            type: "conspect-meta",
+            action: "Изменён заголовок конспекта",
+            ref: conspectRef(subject, conspect),
+          },
+          function () {
+            storeConspectMeta(conspect, { title: value });
+          }
+        );
       },
       onEmpty: function () {
-        storeConspectMeta(conspect, { title: "" });
+        performAction(
+          {
+            type: "conspect-meta",
+            action: "Возвращён исходный заголовок конспекта",
+            ref: conspectRef(subject, conspect),
+          },
+          function () {
+            storeConspectMeta(conspect, { title: "" });
+          }
+        );
       },
     });
     attachInlineTextEditing({
       id: "conspect-description",
       save: function (value) {
-        storeConspectMeta(conspect, { description: value });
+        performAction(
+          {
+            type: "conspect-meta",
+            action: "Изменено описание конспекта",
+            ref: conspectRef(subject, conspect),
+          },
+          function () {
+            storeConspectMeta(conspect, { description: value });
+          }
+        );
       },
       onEmpty: function () {
-        storeConspectMeta(conspect, { description: "" });
+        performAction(
+          {
+            type: "conspect-meta",
+            action: "Возвращено исходное описание конспекта",
+            ref: conspectRef(subject, conspect),
+          },
+          function () {
+            storeConspectMeta(conspect, { description: "" });
+          }
+        );
       },
     });
 
     var reset = document.getElementById("conspect-meta-reset");
     if (reset) {
       reset.addEventListener("click", function () {
-        var edits = readStore(CONSPECT_META_KEY);
-        delete edits[conspect.dir];
-        writeStore(CONSPECT_META_KEY, edits);
+        performAction(
+          {
+            type: "conspect-meta",
+            action: "Возвращены исходные заголовок и описание конспекта",
+            ref: conspectRef(subject, conspect),
+          },
+          function () {
+            var edits = readStore(CONSPECT_META_KEY);
+            delete edits[conspect.dir];
+            writeStore(CONSPECT_META_KEY, edits);
+          }
+        );
         render();
       });
     }
@@ -3385,7 +3647,7 @@
       });
   }
 
-  function beginTagEditing(conspect, wrapper, text, isNew) {
+  function beginTagEditing(subject, conspect, wrapper, text, isNew) {
     if (text.isContentEditable) {
       return;
     }
@@ -3440,7 +3702,16 @@
           index = added.length;
         }
         added.splice(index, 0, value);
-        storeConspectTags(conspect, added);
+        performAction(
+          {
+            type: "tags",
+            action: "Добавлен тег «" + value + "»",
+            ref: conspectRef(subject, conspect),
+          },
+          function () {
+            storeConspectTags(conspect, added);
+          }
+        );
         scheduleRender();
         return;
       }
@@ -3458,8 +3729,18 @@
 
       if (!value) {
         // Пустое значение удаляет только эту плашку.
+        var removedTag = tags[index];
         tags.splice(index, 1);
-        storeConspectTags(conspect, tags);
+        performAction(
+          {
+            type: "tags",
+            action: "Удалён тег «" + removedTag + "»",
+            ref: conspectRef(subject, conspect),
+          },
+          function () {
+            storeConspectTags(conspect, tags);
+          }
+        );
         var container = wrapper.parentNode;
         if (container) {
           container.removeChild(wrapper);
@@ -3474,8 +3755,19 @@
         return;
       }
 
+      var previousTag = tags[index];
       tags[index] = value;
-      storeConspectTags(conspect, tags);
+      performAction(
+        {
+          type: "tags",
+          action:
+            "Тег «" + previousTag + "» переименован в «" + value + "»",
+          ref: conspectRef(subject, conspect),
+        },
+        function () {
+          storeConspectTags(conspect, tags);
+        }
+      );
       text.textContent = value;
       // Рендер после сохранения может быть отложен (переход к «+»),
       // поэтому данные плашки обновляем сразу, без него.
@@ -3506,7 +3798,7 @@
     text.addEventListener("blur", finish, { once: true });
   }
 
-  function attachConspectTagEditing(conspect) {
+  function attachConspectTagEditing(subject, conspect) {
     var badges = document.getElementById("conspect-badges");
     if (!badges) {
       return;
@@ -3520,7 +3812,7 @@
         if (text) {
           text.addEventListener("dblclick", function (event) {
             event.preventDefault();
-            beginTagEditing(conspect, wrapper, text, false);
+            beginTagEditing(subject, conspect, wrapper, text, false);
           });
           text.addEventListener("keydown", function (event) {
             if (
@@ -3528,7 +3820,7 @@
               (event.key === "Enter" || event.key === "F2")
             ) {
               event.preventDefault();
-              beginTagEditing(conspect, wrapper, text, false);
+              beginTagEditing(subject, conspect, wrapper, text, false);
             }
           });
         }
@@ -3539,8 +3831,18 @@
             if (index < 0 || index >= tags.length) {
               return;
             }
+            var removedTag = tags[index];
             tags.splice(index, 1);
-            storeConspectTags(conspect, tags);
+            performAction(
+              {
+                type: "tags",
+                action: "Удалён тег «" + removedTag + "»",
+                ref: conspectRef(subject, conspect),
+              },
+              function () {
+                storeConspectTags(conspect, tags);
+              }
+            );
             render();
           });
         }
@@ -3577,16 +3879,25 @@
         );
         wrapper.appendChild(text);
         badges.insertBefore(wrapper, addButton);
-        beginTagEditing(conspect, wrapper, text, true);
+        beginTagEditing(subject, conspect, wrapper, text, true);
       });
     }
 
     var reset = document.getElementById("conspect-tags-reset");
     if (reset) {
       reset.addEventListener("click", function () {
-        var edits = readStore(CONSPECT_TAGS_KEY);
-        delete edits[conspect.dir];
-        writeTagStore(edits);
+        performAction(
+          {
+            type: "tags",
+            action: "Возвращены исходные теги",
+            ref: conspectRef(subject, conspect),
+          },
+          function () {
+            var edits = readStore(CONSPECT_TAGS_KEY);
+            delete edits[conspect.dir];
+            writeTagStore(edits);
+          }
+        );
         render();
       });
     }
@@ -3599,7 +3910,19 @@
         save: function (value) {
           var patch = {};
           patch[kind] = value;
-          storeSceneMeta(scene, patch);
+          performAction(
+            {
+              type: "scene-meta",
+              action:
+                kind === "title"
+                  ? "Изменён заголовок фрагмента"
+                  : "Изменено описание фрагмента",
+              ref: sceneRef(subject, conspect, scene),
+            },
+            function () {
+              storeSceneMeta(scene, patch);
+            }
+          );
         },
       });
     });
@@ -3607,9 +3930,18 @@
     var reset = document.getElementById("scene-meta-reset");
     if (reset) {
       reset.addEventListener("click", function () {
-        var edits = readStore(SCENE_META_KEY);
-        delete edits[scene.file];
-        writeStore(SCENE_META_KEY, edits);
+        performAction(
+          {
+            type: "scene-meta",
+            action: "Возвращены исходные заголовок, описание и id фрагмента",
+            ref: sceneRef(subject, conspect, scene),
+          },
+          function () {
+            var edits = readStore(SCENE_META_KEY);
+            delete edits[scene.file];
+            writeStore(SCENE_META_KEY, edits);
+          }
+        );
         setSceneHash(sceneHref(subject, conspect, scene));
         render();
       });
@@ -3659,7 +3991,17 @@
         committing = false;
         return;
       }
-      storeSceneMeta(scene, { id: slug });
+      var previousSlug = effectiveSceneSlug(scene);
+      performAction(
+        {
+          type: "scene-meta",
+          action: "Изменён id фрагмента: «" + previousSlug + "» → «" + slug + "»",
+          ref: sceneRef(subject, conspect, scene),
+        },
+        function () {
+          storeSceneMeta(scene, { id: slug });
+        }
+      );
       setSceneHash(sceneHref(subject, conspect, scene));
       committing = false;
       render();
@@ -4017,7 +4359,7 @@
     return true;
   }
 
-  function attachCodeEditing(conspect, scene, block) {
+  function attachCodeEditing(subject, conspect, scene, block) {
     var highlightEl = document.getElementById("code-highlight");
     var linesEl = document.getElementById("code-lines");
     var mainEl = document.getElementById("code-main");
@@ -4102,7 +4444,20 @@
         updateView(original);
         return;
       }
-      storeSceneCode(conspect, scene, value);
+      var baseCode = normalizeCode(scene.code || "");
+      performAction(
+        {
+          type: "code",
+          action:
+            trimCodeEnd(value) === trimCodeEnd(baseCode)
+              ? "Возвращён исходный код фрагмента"
+              : "Изменён код фрагмента",
+          ref: sceneRef(subject, conspect, scene),
+        },
+        function () {
+          storeSceneCode(conspect, scene, value);
+        }
+      );
       // render() отложен, как у озвучки: иначе клик по ссылке или кнопке,
       // который вызвал blur, теряется вместе с заменённым DOM.
       if (value.trim()) {
@@ -4138,7 +4493,7 @@
     });
   }
 
-  function attachSceneCode(conspect, scene) {
+  function attachSceneCode(subject, conspect, scene) {
     var block = document.getElementById("scene-code");
     if (!block) {
       return;
@@ -4166,15 +4521,24 @@
     var reset = document.getElementById("code-reset");
     if (reset) {
       reset.addEventListener("click", function () {
-        var edits = readStore(CODE_KEY);
-        delete edits[scene.file];
-        writeStore(CODE_KEY, edits);
+        performAction(
+          {
+            type: "code",
+            action: "Возвращён исходный код фрагмента",
+            ref: sceneRef(subject, conspect, scene),
+          },
+          function () {
+            var edits = readStore(CODE_KEY);
+            delete edits[scene.file];
+            writeStore(CODE_KEY, edits);
+          }
+        );
         render();
       });
     }
 
     attachCodeStyleSwitch();
-    attachCodeEditing(conspect, scene, block);
+    attachCodeEditing(subject, conspect, scene, block);
   }
 
   function renderScene(subject, conspect, scene) {
@@ -4433,11 +4797,814 @@
     window.addEventListener("resize", hideLongHint);
   }
 
+  /* ---------- История локальных действий и отмена ---------- */
+
+  // Снимок «до/после» берётся по сырым строкам localStorage: так отмена
+  // возвращает ровно то состояние, включая удалённые ключи и пустые объекты,
+  // а сравнение отсекает записи, где значение не изменилось.
+  function readRawStore(key) {
+    try {
+      return window.localStorage.getItem(key);
+    } catch (error) {
+      return null;
+    }
+  }
+
+  // Ключи правок собираются динамически: новое действие другого модуля
+  // с префиксом learningVisualization. попадёт в снимок без правки списка.
+  function currentActionKeys() {
+    var keys = HISTORY_DATA_KEYS.slice();
+    try {
+      for (var index = 0; index < window.localStorage.length; index += 1) {
+        var key = window.localStorage.key(index);
+        if (
+          key &&
+          key.indexOf(HISTORY_PREFIX) === 0 &&
+          HISTORY_IGNORED_KEYS.indexOf(key) === -1 &&
+          keys.indexOf(key) === -1
+        ) {
+          keys.push(key);
+        }
+      }
+    } catch (error) {
+      /* приватный режим: снимок соберётся из известных ключей */
+    }
+    return keys;
+  }
+
+  function snapshotActionStores() {
+    var snapshot = {};
+    currentActionKeys().forEach(function (key) {
+      snapshot[key] = readRawStore(key);
+    });
+    return snapshot;
+  }
+
+  function diffActionStores(before, after) {
+    var keys = Object.keys(after);
+    Object.keys(before).forEach(function (key) {
+      if (keys.indexOf(key) === -1) {
+        keys.push(key);
+      }
+    });
+    var changes = [];
+    keys.forEach(function (key) {
+      var previous = Object.prototype.hasOwnProperty.call(before, key)
+        ? before[key]
+        : null;
+      var next = Object.prototype.hasOwnProperty.call(after, key)
+        ? after[key]
+        : null;
+      if (previous !== next) {
+        changes.push({ key: key, before: previous, after: next });
+      }
+    });
+    return changes;
+  }
+
+  function historyChangeLabel(key) {
+    var label = HISTORY_KEY_LABELS[key];
+    return label ? label.action : "локальные данные";
+  }
+
+  // Резервная подпись для записи без явного `meta.action`: по ключам правок.
+  // Незнакомый ключ получает нейтральное «локальные данные», а не пустоту.
+  function describeHistoryChanges(changes) {
+    var labels = [];
+    changes.forEach(function (change) {
+      var label = historyChangeLabel(change.key);
+      if (labels.indexOf(label) === -1) {
+        labels.push(label);
+      }
+    });
+    return labels.length ? "Изменены: " + labels.join(", ") : "Локальная правка";
+  }
+
+  function normalizeActionRef(raw) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      return null;
+    }
+    return {
+      subjectId: typeof raw.subjectId === "string" ? raw.subjectId : "",
+      conspectDir: typeof raw.conspectDir === "string" ? raw.conspectDir : "",
+      sceneFile: typeof raw.sceneFile === "string" ? raw.sceneFile : "",
+    };
+  }
+
+  function makeActionRef(subject, conspect, scene) {
+    return {
+      subjectId: subject ? subject.id : "",
+      conspectDir: conspect ? conspect.dir : "",
+      sceneFile: scene ? scene.file : "",
+    };
+  }
+
+  function conspectRef(subject, conspect) {
+    return makeActionRef(subject, conspect, null);
+  }
+
+  function sceneRef(subject, conspect, scene) {
+    return makeActionRef(subject, conspect, scene);
+  }
+
+  function sceneByFile(conspect, file) {
+    if (!conspect || !file) {
+      return null;
+    }
+    var scene = findSceneByFile(conspect, file);
+    if (scene) {
+      return scene;
+    }
+    var cache = removedSceneCache[conspect.dir] || {};
+    return cache[file] || null;
+  }
+
+  function actionRefSubject(ref) {
+    return ref && ref.subjectId ? findSubject(ref.subjectId) : null;
+  }
+
+  function actionRefConspect(ref) {
+    return ref && ref.conspectDir ? findConspectByDir(ref.conspectDir) : null;
+  }
+
+  function actionRefLabel(ref) {
+    var subject = actionRefSubject(ref);
+    if (!subject) {
+      return "";
+    }
+    if (!ref.conspectDir) {
+      return subject.title;
+    }
+    var conspect = actionRefConspect(ref);
+    if (!conspect) {
+      return subject.title;
+    }
+    var label = subject.title + " / " + effectiveConspectTitle(conspect);
+    if (!ref.sceneFile) {
+      return label;
+    }
+    var scene = sceneByFile(conspect, ref.sceneFile);
+    return scene ? label + " / «" + sceneTitle(scene) + "»" : label;
+  }
+
+  function actionRefHref(ref) {
+    var subject = actionRefSubject(ref);
+    if (!subject) {
+      return "#/";
+    }
+    if (!ref.conspectDir) {
+      return subjectHref(subject);
+    }
+    var conspect = actionRefConspect(ref);
+    if (!conspect) {
+      return subjectHref(subject);
+    }
+    var scene = ref.sceneFile ? sceneByFile(conspect, ref.sceneFile) : null;
+    return scene
+      ? sceneHref(subject, conspect, scene)
+      : conspectHref(subject, conspect);
+  }
+
+  function formatActionTime(ts) {
+    var date = new Date(ts);
+    if (isNaN(date.getTime())) {
+      return "";
+    }
+    try {
+      return date.toLocaleString("ru-RU", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+    } catch (error) {
+      return date.toLocaleString();
+    }
+  }
+
+  function actionTimeIso(ts) {
+    var date = new Date(ts);
+    return isNaN(date.getTime()) ? "" : date.toISOString();
+  }
+
+  function newActionId() {
+    actionSeq += 1;
+    return (
+      Date.now().toString(36) +
+      "-" +
+      actionSeq.toString(36) +
+      "-" +
+      Math.random().toString(36).slice(2, 6)
+    );
+  }
+
+  function normalizeActionRecord(raw) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      return null;
+    }
+    if (!Array.isArray(raw.changes)) {
+      return null;
+    }
+    var changes = [];
+    raw.changes.forEach(function (change) {
+      if (!change || typeof change.key !== "string" || !change.key) {
+        return;
+      }
+      changes.push({
+        key: change.key,
+        before: typeof change.before === "string" ? change.before : null,
+        after: typeof change.after === "string" ? change.after : null,
+      });
+    });
+    if (!changes.length) {
+      return null;
+    }
+    var ts = typeof raw.ts === "number" && isFinite(raw.ts) ? raw.ts : Date.now();
+    return {
+      id: typeof raw.id === "string" && raw.id ? raw.id : "action-" + ts,
+      ts: ts,
+      type: typeof raw.type === "string" && raw.type ? raw.type : "edit",
+      action:
+        typeof raw.action === "string" && raw.action
+          ? raw.action
+          : describeHistoryChanges(changes),
+      object: typeof raw.object === "string" ? raw.object : "",
+      href: typeof raw.href === "string" ? raw.href : "",
+      route: typeof raw.route === "string" ? raw.route : "",
+      ref: normalizeActionRef(raw.ref),
+      changes: changes,
+    };
+  }
+
+  function readActionList(key, cacheName) {
+    var cache = cacheName === "redo" ? actionRedoCache : actionHistoryCache;
+    if (cache) {
+      return cache.slice();
+    }
+    var list = [];
+    try {
+      var raw = window.localStorage.getItem(key);
+      var parsed = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(parsed)) {
+        parsed.forEach(function (item) {
+          var record = normalizeActionRecord(item);
+          if (record) {
+            list.push(record);
+          }
+        });
+      }
+    } catch (error) {
+      list = [];
+    }
+    if (cacheName === "redo") {
+      actionRedoCache = list;
+    } else {
+      actionHistoryCache = list;
+    }
+    return list.slice();
+  }
+
+  function readActionHistory() {
+    return readActionList(HISTORY_KEY, "history");
+  }
+
+  function readRedoHistory() {
+    return readActionList(REDO_KEY, "redo");
+  }
+
+  // Не больше `limit` записей и общего бюджета байт: старейшие (в конце
+  // списка) отбрасываются первыми.
+  function trimActionList(list, limit) {
+    var trimmed = list.slice(0, limit);
+    var sizes = trimmed.map(function (record) {
+      try {
+        return JSON.stringify(record).length;
+      } catch (error) {
+        return 0;
+      }
+    });
+    var total = sizes.reduce(function (sum, size) {
+      return sum + size;
+    }, 0);
+    while (trimmed.length > 1 && total > HISTORY_MAX_BYTES) {
+      total -= sizes[trimmed.length - 1];
+      trimmed.pop();
+    }
+    return trimmed;
+  }
+
+  // Запись может не поместиться в квоту localStorage: уменьшаем список
+  // вдвое и пробуем снова, а не теряем молча всю историю.
+  function writeActionList(key, list, limit, cacheName) {
+    var trimmed = trimActionList(list, limit);
+    while (trimmed.length) {
+      try {
+        window.localStorage.setItem(key, JSON.stringify(trimmed));
+        if (cacheName === "redo") {
+          actionRedoCache = trimmed;
+        } else {
+          actionHistoryCache = trimmed;
+        }
+        return trimmed;
+      } catch (error) {
+        if (trimmed.length === 1) {
+          trimmed = [];
+          break;
+        }
+        trimmed = trimmed.slice(0, Math.max(1, Math.floor(trimmed.length / 2)));
+      }
+    }
+    try {
+      // Пустая история не хранится отдельным ключом.
+      window.localStorage.removeItem(key);
+    } catch (error) {
+      /* приватный режим: ключа и не было */
+    }
+    if (cacheName === "redo") {
+      actionRedoCache = [];
+    } else {
+      actionHistoryCache = [];
+    }
+    return [];
+  }
+
+  function writeActionHistory(list) {
+    return writeActionList(HISTORY_KEY, list, HISTORY_LIMIT, "history");
+  }
+
+  function writeRedoHistory(list) {
+    return writeActionList(REDO_KEY, list, REDO_LIMIT, "redo");
+  }
+
+  function clearRedoHistory() {
+    actionRedoCache = [];
+    try {
+      window.localStorage.removeItem(REDO_KEY);
+    } catch (error) {
+      /* приватный режим: ключа и не было */
+    }
+  }
+
+  function clearActionHistory() {
+    actionHistoryCache = [];
+    clearRedoHistory();
+    try {
+      window.localStorage.removeItem(HISTORY_KEY);
+    } catch (error) {
+      /* приватный режим: ключа и не было */
+    }
+  }
+
+  // Действия, которые перерисовывают DOM внутри performAction, успевают
+  // отрисовать сайдбар до записи в историю: счётчик поправляем точечно,
+  // не пересобирая страницу.
+  function refreshHistoryCount() {
+    var link = document.querySelector(".nav-history");
+    if (!link) {
+      return;
+    }
+    var count = readActionHistory().length;
+    var badge = link.querySelector(".nav-count");
+    if (!count) {
+      if (badge && badge.parentNode) {
+        badge.parentNode.removeChild(badge);
+      }
+      return;
+    }
+    if (!badge) {
+      badge = document.createElement("span");
+      badge.className = "nav-count";
+      badge.setAttribute("aria-hidden", "true");
+      link.appendChild(badge);
+    }
+    badge.textContent = String(count);
+  }
+
+  function recordAction(meta, changes) {
+    var info = meta || {};
+    var ref = info.ref || null;
+    var list = readActionHistory();
+    var record = {
+      id: newActionId(),
+      ts: Date.now(),
+      type: info.type || "edit",
+      action: info.action || describeHistoryChanges(changes),
+      object: info.object || actionRefLabel(ref),
+      href: info.href || actionRefHref(ref),
+      route: window.location.hash || "#/",
+      ref: ref,
+      changes: changes,
+    };
+    list.unshift(record);
+    writeActionHistory(list);
+    // Любое новое действие обнуляет цепочку повторной отмены (redo).
+    clearRedoHistory();
+    refreshHistoryCount();
+    return record;
+  }
+
+  // Одна пользовательская операция = одна запись истории. Обёртка снимает
+  // сырые значения всех ключей правок до и после действия; нормализационные
+  // перезаписи при загрузке сюда не попадают, потому что не обёрнуты.
+  function performAction(meta, action) {
+    var before = snapshotActionStores();
+    var result = action();
+    var changes = diffActionStores(before, snapshotActionStores());
+    if (changes.length) {
+      recordAction(meta, changes);
+    }
+    return result;
+  }
+
+  function applyActionChanges(record, side) {
+    (record.changes || []).forEach(function (change) {
+      try {
+        if (typeof change[side] === "string") {
+          window.localStorage.setItem(change.key, change[side]);
+        } else {
+          window.localStorage.removeItem(change.key);
+        }
+      } catch (error) {
+        /* приватный режим: после перезагрузки значение не восстановится */
+      }
+    });
+  }
+
+  function hashFromParts(parts) {
+    if (!parts || !parts.length) {
+      return "#/";
+    }
+    return (
+      "#/" +
+      parts
+        .map(function (part) {
+          return encodeURIComponent(part);
+        })
+        .join("/")
+    );
+  }
+
+  function routeIsValid(hash) {
+    var parts = parseHashString(hash);
+    if (!parts.length) {
+      return true;
+    }
+    if (parts[0] === "history") {
+      return true;
+    }
+    if (parts[0] !== "subject") {
+      return false;
+    }
+    var subject = findSubject(parts[1]);
+    if (!subject) {
+      return false;
+    }
+    if (!parts[2]) {
+      return true;
+    }
+    var conspect = findConspect(subject, parts[2]);
+    if (!conspect) {
+      return false;
+    }
+    if (!parts[3]) {
+      return true;
+    }
+    return !!(
+      findScene(conspect, parts[3]) || findRemovedScene(conspect, parts[3])
+    );
+  }
+
+  function sceneFileForHash(hash) {
+    var parts = parseHashString(hash);
+    if (parts.length < 4 || parts[0] !== "subject") {
+      return "";
+    }
+    var subject = findSubject(parts[1]);
+    var conspect = subject ? findConspect(subject, parts[2]) : null;
+    var scene = conspect ? findScene(conspect, parts[3]) : null;
+    return scene ? scene.file : "";
+  }
+
+  // Ссылка на тот же фрагмент после отмены: id мог измениться (правка id
+  // или перенумерация порядка), поэтому ищем по `scene.file`.
+  function sceneHashForRecord(record) {
+    var ref = record && record.ref;
+    if (!ref || !ref.subjectId || !ref.conspectDir || !ref.sceneFile) {
+      return "";
+    }
+    var subject = findSubject(ref.subjectId);
+    var conspect = subject ? findConspectByDir(ref.conspectDir) : null;
+    if (!subject || !conspect) {
+      return "";
+    }
+    var scene = sceneByFile(conspect, ref.sceneFile);
+    return scene ? sceneHref(subject, conspect, scene) : "";
+  }
+
+  function nearestValidHash(hash) {
+    var parts = parseHashString(hash);
+    while (parts.length) {
+      parts.pop();
+      var candidate = hashFromParts(parts);
+      if (routeIsValid(candidate)) {
+        return candidate;
+      }
+    }
+    return "#/";
+  }
+
+  // После отмены страница могла исчезнуть: скрытый фрагмент вернулся,
+  // черновик удалён, id пересчитан. Держимся за тот же объект, а если его
+  // больше нет — уходим на ближайший существующий маршрут.
+  function resolveHistoryRoute(currentHash, record) {
+    var sceneTarget = sceneHashForRecord(record);
+    var parts = parseHashString(currentHash);
+    var ref = record && record.ref;
+    if (
+      sceneTarget &&
+      parts[0] === "subject" &&
+      parts.length > 3 &&
+      ref &&
+      ref.sceneFile &&
+      sceneFileForHash(currentHash) !== ref.sceneFile
+    ) {
+      if (routeIsValid(sceneTarget)) {
+        return sceneTarget;
+      }
+    }
+    if (routeIsValid(currentHash)) {
+      return currentHash;
+    }
+    if (sceneTarget && routeIsValid(sceneTarget)) {
+      return sceneTarget;
+    }
+    var route = record && typeof record.route === "string" ? record.route : "";
+    if (route && routeIsValid(route)) {
+      return route;
+    }
+    return nearestValidHash(currentHash);
+  }
+
+  // Пересборка производных данных из data.js и localStorage. Вызывается
+  // при загрузке и после каждой отмены/повтора: черновики и локальные
+  // предметы → порядок → скрытые фрагменты → скрытые предметы, затем render().
+  function rehydrate(options) {
+    var settings = options || {};
+    var currentHash = window.location.hash || "";
+    var scrollY = window.pageYOffset || window.scrollY || 0;
+    removedSceneCache = {};
+    removedSubjectCache = {};
+    if (historyBaseData) {
+      data.subjects = JSON.parse(historyBaseData);
+    }
+    mergeLocalScenes();
+    mergeLocalSubjects();
+    applyAllSceneOrders();
+    applyRemovedScenes();
+    // Скрытые предметы убираются последними: их конспекты уже прошли слияние
+    // черновиков, порядок и скрытие фрагментов.
+    applyRemovedSubjects();
+    if (settings.record) {
+      var nextHash = resolveHistoryRoute(currentHash, settings.record);
+      if (nextHash !== currentHash) {
+        setSceneHash(nextHash);
+        scrollY = 0;
+      }
+    }
+    render();
+    window.scrollTo(0, scrollY);
+  }
+
+  function undoLastAction() {
+    var list = readActionHistory();
+    if (!list.length) {
+      return false;
+    }
+    var record = list.shift();
+    applyActionChanges(record, "before");
+    writeActionHistory(list);
+    var redo = readRedoHistory();
+    redo.unshift(record);
+    writeRedoHistory(redo);
+    rehydrate({ record: record });
+    refreshHistoryCount();
+    showToast("Действие отменено");
+    return true;
+  }
+
+  function redoLastAction() {
+    var redo = readRedoHistory();
+    if (!redo.length) {
+      return false;
+    }
+    var record = redo.shift();
+    applyActionChanges(record, "after");
+    writeRedoHistory(redo);
+    var list = readActionHistory();
+    list.unshift(record);
+    writeActionHistory(list);
+    rehydrate({ record: record });
+    refreshHistoryCount();
+    showToast("Действие повторено");
+    return true;
+  }
+
+  var toastEl = null;
+  var toastTimer = 0;
+
+  function ensureToast() {
+    if (!toastEl) {
+      toastEl = document.createElement("div");
+      toastEl.className = "site-toast";
+      toastEl.id = "site-toast";
+      toastEl.setAttribute("role", "status");
+      toastEl.setAttribute("aria-live", "polite");
+      document.body.appendChild(toastEl);
+    }
+    return toastEl;
+  }
+
+  function showToast(message) {
+    var el = ensureToast();
+    el.textContent = message;
+    el.classList.add("is-visible");
+    if (toastTimer) {
+      window.clearTimeout(toastTimer);
+    }
+    toastTimer = window.setTimeout(function () {
+      el.classList.remove("is-visible");
+      toastTimer = 0;
+    }, 2600);
+  }
+
+  function editableTarget(target) {
+    if (!target || !target.closest) {
+      return false;
+    }
+    return !!target.closest("input, textarea, select, [contenteditable]");
+  }
+
+  // Ctrl+Z / Cmd+Z отменяет последнее действие, Ctrl+Shift+Z — повторяет.
+  // В полях ввода и contenteditable не вмешиваемся: там работает нативная
+  // отмена. `event.code` учитывает русскую раскладку (Ctrl+Я).
+  function attachHistoryShortcuts() {
+    document.addEventListener("keydown", function (event) {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) {
+        return;
+      }
+      if (event.defaultPrevented || event.isComposing) {
+        return;
+      }
+      var key = (event.key || "").toLowerCase();
+      if (event.code !== "KeyZ" && key !== "z" && key !== "я") {
+        return;
+      }
+      if (editableTarget(event.target)) {
+        return;
+      }
+      event.preventDefault();
+      if (event.shiftKey) {
+        redoLastAction();
+      } else {
+        undoLastAction();
+      }
+    });
+  }
+
+  function renderHistory() {
+    var list = readActionHistory();
+    var redo = readRedoHistory();
+    var redoButton = redo.length
+      ? '<button type="button" class="button-link" id="history-redo" ' +
+        'aria-label="Повторить отменённое действие">Повторить отменённое (' +
+        redo.length +
+        ")</button>"
+      : "";
+    var clearButton =
+      '<button type="button" class="danger-action" id="history-clear" ' +
+      'aria-label="Очистить историю действий">Очистить историю</button>';
+    var html =
+      "<h1>История действий</h1>" +
+      '<p class="muted">Локальные правки в этом браузере: статус, заголовки, теги, ' +
+      "озвучка, код, порядок и черновики. Данные в репозитории не меняются. " +
+      "Последнее действие можно отменить кнопкой или сочетанием Ctrl+Z " +
+      "(Cmd+Z), повтор — Ctrl+Shift+Z.</p>";
+
+    if (!list.length) {
+      html +=
+        '<p class="notice history-empty">Пока нет действий. Любая локальная правка ' +
+        "появится здесь, и её можно будет отменить.</p>";
+      // Отменённые действия можно вернуть, даже когда список опустел.
+      if (redo.length) {
+        html +=
+          '<div class="history-toolbar"><span class="hint">История пуста, ' +
+          "но отменённые действия можно повторить.</span>" +
+          '<span class="history-toolbar-actions">' +
+          redoButton +
+          clearButton +
+          "</span></div>";
+      }
+      return html;
+    }
+
+    html +=
+      '<div class="history-toolbar">' +
+      '<span class="hint">Записей: ' +
+      list.length +
+      " из " +
+      HISTORY_LIMIT +
+      " · хранятся только в этом браузере</span>" +
+      '<span class="history-toolbar-actions">' +
+      redoButton +
+      clearButton +
+      "</span></div>";
+
+    html += '<ul class="history-list">';
+    list.forEach(function (record, index) {
+      var latest = index === 0;
+      var action = record.action || describeHistoryChanges(record.changes);
+      var object = record.object || "";
+      html +=
+        '<li class="history-item' +
+        (latest ? " is-latest" : "") +
+        '">' +
+        '<time class="history-time" datetime="' +
+        esc(actionTimeIso(record.ts)) +
+        '">' +
+        esc(formatActionTime(record.ts)) +
+        "</time>" +
+        '<div class="history-body"><p class="history-action">' +
+        esc(action) +
+        "</p>";
+      if (object) {
+        html +=
+          '<p class="history-object">' +
+          (record.href
+            ? '<a href="' + esc(record.href) + '">' + esc(object) + "</a>"
+            : esc(object)) +
+          "</p>";
+      }
+      html += "</div>";
+      if (latest) {
+        html +=
+          '<button type="button" class="button-link history-undo" ' +
+          'data-history-undo="' +
+          esc(record.id) +
+          '" aria-label="Отменить действие: ' +
+          esc(action + (object ? " — " + object : "")) +
+          '">Отменить</button>';
+      }
+      html += "</li>";
+    });
+    html += "</ul>";
+    return html;
+  }
+
+  function attachHistoryActions() {
+    var undoButtons = document.querySelectorAll("[data-history-undo]");
+    Array.prototype.forEach.call(undoButtons, function (button) {
+      button.addEventListener("click", function () {
+        undoLastAction();
+      });
+    });
+    var redo = document.getElementById("history-redo");
+    if (redo) {
+      redo.addEventListener("click", function () {
+        redoLastAction();
+      });
+    }
+    var clear = document.getElementById("history-clear");
+    if (clear) {
+      clear.addEventListener("click", function () {
+        var confirmed = window.confirm(
+          "Очистить историю действий? Отменить прошлые правки будет нельзя."
+        );
+        if (!confirmed) {
+          return;
+        }
+        clearActionHistory();
+        render();
+        refreshHistoryCount();
+        showToast("История очищена");
+      });
+    }
+  }
+
   function render() {
     hideLongHint();
     activeDragContext = null;
     var parts = parseHash();
-    var state = { subject: null, conspect: null, scene: null };
+    var state = { subject: null, conspect: null, scene: null, history: false };
+
+    if (parts.length && parts[0] === "history") {
+      state.history = true;
+      setTitle("История действий");
+      renderSidebar(state);
+      contentEl.innerHTML = renderHistory();
+      attachHistoryActions();
+      return;
+    }
 
     if (!parts.length || parts[0] !== "subject") {
       setTitle("");
@@ -4488,12 +5655,12 @@
       setTitle(effectiveConspectTitle(conspect));
       renderSidebar(state);
       contentEl.innerHTML = renderConspect(subject, conspect);
-      attachStatusControl(conspect);
-      attachConspectMetaEditing(conspect);
-      attachConspectTagEditing(conspect);
+      attachStatusControl(subject, conspect);
+      attachConspectMetaEditing(subject, conspect);
+      attachConspectTagEditing(subject, conspect);
       attachAddScene(subject, conspect);
       attachSceneOrderReset(subject, conspect);
-      attachRestoreRemovedScenes(conspect);
+      attachRestoreRemovedScenes(subject, conspect);
       return;
     }
 
@@ -4516,8 +5683,8 @@
     renderSidebar(state);
     contentEl.innerHTML = renderScene(subject, conspect, scene);
     attachPromptTools(subject, conspect, scene);
-    attachNarrationTools(scene);
-    attachSceneCode(conspect, scene);
+    attachNarrationTools(subject, conspect, scene);
+    attachSceneCode(subject, conspect, scene);
     attachSceneMetaEditing(subject, conspect, scene);
     attachSceneIdEditing(subject, conspect, scene);
     attachCopyPath(conspect, scene);
@@ -4536,18 +5703,9 @@
     return;
   }
 
-  // Черновики вливаются до первого render(), иначе их не будет в счётчиках,
-  // навигации и хеш-маршрутах.
-  mergeLocalScenes();
-  mergeLocalSubjects();
-  // Порядок применяется после слияния черновиков и до первого render():
-  // от него зависят id, пути, ссылки и навигация.
-  applyAllSceneOrders();
-  // Скрытые фрагменты убираются из данных после порядка и до первого render().
-  applyRemovedScenes();
-  // Скрытые предметы убираются последними: их конспекты уже прошли слияние
-  // черновиков, порядок и скрытие фрагментов.
-  applyRemovedSubjects();
+  // Исходные данные до применения localStorage: нужны, чтобы отмена
+  // пересобрала состояние с нуля, не накапливая производные поля сцен.
+  historyBaseData = JSON.stringify(data.subjects);
 
   applyTheme(document.documentElement.getAttribute("data-theme") || "light");
   applyCodeStyle(
@@ -4559,6 +5717,7 @@
   attachLayoutResize();
   attachSceneDragging();
   attachLongHints();
+  attachHistoryShortcuts();
 
   window.addEventListener("hashchange", function () {
     subjectFormOpen = false;
@@ -4566,5 +5725,7 @@
     window.scrollTo(0, 0);
   });
 
-  render();
+  // Единая точка инициализации: черновики → порядок → скрытые → render().
+  // Функция же вызывается после отмены и повтора.
+  rehydrate();
 })();
