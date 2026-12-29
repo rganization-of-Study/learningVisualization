@@ -312,50 +312,6 @@ h2 {
   color: var(--muted);
 }
 
-.scene-topbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem 1rem;
-  margin-bottom: 1rem;
-}
-
-.scene-topbar .breadcrumbs {
-  margin: 0;
-}
-
-.scene-topbar .copy-link {
-  margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 2.3rem;
-  height: 2.3rem;
-  padding: 0;
-  border-radius: 999px;
-}
-
-.copy-link-icon {
-  display: block;
-  width: 18px;
-  height: 18px;
-}
-
-.copy-link-icon-done,
-.copy-link.is-copied .copy-link-icon-link {
-  display: none;
-}
-
-.copy-link.is-copied .copy-link-icon-done {
-  display: block;
-}
-
-.copy-link.is-copied {
-  border-color: #16a34a;
-  color: #16a34a;
-}
-
 .muted {
   color: var(--muted);
 }

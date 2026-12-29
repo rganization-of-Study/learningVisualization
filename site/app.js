@@ -1239,18 +1239,12 @@
 
   function renderScene(subject, conspect, scene) {
     var index = conspect.scenes.indexOf(scene);
-    var html = '<div class="scene-topbar">' +
-      renderBreadcrumbs([
-        { label: "Все предметы", href: "#/" },
-        { label: subject.title, href: subjectHref(subject) },
-        { label: conspect.title, href: conspectHref(subject, conspect) },
-        { label: sceneTitle(scene) },
-      ]) +
-      '<a class="button button-ghost copy-link" id="copy-link" href="#" role="button" title="Скопировать ссылку на этот фрагмент" aria-label="Скопировать ссылку на этот фрагмент">' +
-      '<svg class="copy-link-icon copy-link-icon-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>' +
-      '<svg class="copy-link-icon copy-link-icon-done" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg>' +
-      "</a>" +
-      "</div>";
+    var html = renderBreadcrumbs([
+      { label: "Все предметы", href: "#/" },
+      { label: subject.title, href: subjectHref(subject) },
+      { label: conspect.title, href: conspectHref(subject, conspect) },
+      { label: sceneTitle(scene) },
+    ]);
 
     html += '<div id="scene-title-slot">' +
       '<h1 class="inline-editable" id="scene-title" tabindex="0" role="button" ' +
@@ -1311,35 +1305,6 @@
     );
   }
 
-  function attachCopyLink() {
-    var button = document.getElementById("copy-link");
-    if (!button) {
-      return;
-    }
-    button.addEventListener("click", function (event) {
-      event.preventDefault();
-      var label =
-        button.getAttribute("aria-label") || "Скопировать ссылку на этот фрагмент";
-      function done() {
-        button.classList.add("is-copied");
-        button.setAttribute("aria-label", "Ссылка скопирована");
-        button.title = "Ссылка скопирована";
-        window.setTimeout(function () {
-          button.classList.remove("is-copied");
-          button.setAttribute("aria-label", label);
-          button.title = label;
-        }, 1500);
-      }
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(window.location.href).then(done, function () {
-          window.prompt("Скопируйте ссылку:", window.location.href);
-        });
-      } else {
-        window.prompt("Скопируйте ссылку:", window.location.href);
-      }
-    });
-  }
-
   function render() {
     var parts = parseHash();
     var state = { subject: null, conspect: null, scene: null };
@@ -1348,7 +1313,6 @@
       setTitle("");
       renderSidebar(state);
       contentEl.innerHTML = renderHome();
-      attachCopyLink();
       return;
     }
 
@@ -1365,7 +1329,6 @@
       setTitle(subject.title);
       renderSidebar(state);
       contentEl.innerHTML = renderSubject(subject);
-      attachCopyLink();
       return;
     }
 
@@ -1382,7 +1345,6 @@
       setTitle(conspect.title);
       renderSidebar(state);
       contentEl.innerHTML = renderConspect(subject, conspect);
-      attachCopyLink();
       attachStatusControl(conspect);
       return;
     }
@@ -1398,7 +1360,6 @@
     setTitle(sceneTitle(scene) + " — " + conspect.title);
     renderSidebar(state);
     contentEl.innerHTML = renderScene(subject, conspect, scene);
-    attachCopyLink();
     attachPromptTools(subject, conspect, scene);
     attachNarrationTools(scene);
     attachSceneMetaEditing(subject, conspect, scene);
