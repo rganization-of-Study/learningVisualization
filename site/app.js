@@ -25,6 +25,7 @@
   var SCENE_META_KEY = "learningVisualization.sceneMetaEdits";
   var CONSPECT_META_KEY = "learningVisualization.conspectMetaEdits";
   var CONSPECT_TAGS_KEY = "learningVisualization.conspectTagEdits";
+  var LOCAL_SCENES_KEY = "learningVisualization.localScenes";
   var SCENE_ID_RE = /^[a-z0-9]+(?:_[a-z0-9]+)*$/;
   var EDIT_MARK_SVG =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
@@ -475,12 +476,29 @@
 
   function buildScenePrompt(subject, conspect, scene, wish) {
     var narration = getNarrationEdit(scene) || scene.narration || "";
-    var task =
-      wish && wish.trim()
-        ? wish.trim()
-        : "Допишите здесь пожелание к правке. Если пожелания нет — предложи улучшения фрагмента и объясни их.";
+    var local = isLocalScene(scene);
+    var source = scene.code || "";
+    var defaultTask = local
+      ? "Составь фрагмент с нуля: одна сцена Manim, словарь `SCENE_META` с `title`, `summary` и `narration`, без побочных эффектов на уровне модуля."
+      : "Допишите здесь пожелание к правке. Если пожелания нет — предложи улучшения фрагмента и объясни их.";
+    var task = wish && wish.trim() ? wish.trim() : defaultTask;
 
-    return [
+    var locationLines = [
+      "- Репозиторий: " + repoHomeUrl(),
+      "- Предмет: " + subject.title + " (`" + subject.dir + "`)",
+      "- Конспект: " + effectiveConspectTitle(conspect) + " (`" + conspect.dir + "`)",
+      "- Фрагмент: " + sceneTitle(scene) + " — `" + scenePath(conspect, scene) + "`",
+      "- Класс сцены: `" + (scene.class || "Scene") + "`",
+      "- Краткое описание: " + (sceneSummary(scene) || "не задано"),
+      "- Текст озвучки: " + (narration || "не задан"),
+    ];
+    if (local) {
+      locationLines.push(
+        "- Статус: локальный черновик в браузере, файла в репозитории ещё нет"
+      );
+    }
+
+    var lines = [
       "# Контекст для работы с фрагментом видео-конспекта",
       "",
       "Ты — ИИ-ассистент проекта **learningVisualization**: открытая база учебных",
@@ -489,53 +507,57 @@
       "",
       "## Где находится фрагмент",
       "",
-      "- Репозиторий: " + repoHomeUrl(),
-      "- Предмет: " + subject.title + " (`" + subject.dir + "`)",
-      "- Конспект: " + effectiveConspectTitle(conspect) + " (`" + conspect.dir + "`)",
-      "- Фрагмент: " + sceneTitle(scene) + " — `" + scenePath(conspect, scene) + "`",
-      "- Класс сцены: `" + (scene.class || "Scene") + "`",
-      "- Краткое описание: " + (sceneSummary(scene) || "не задано"),
-      "- Текст озвучки: " + (narration || "не задан"),
-      "",
-      "## Текущий исходник фрагмента",
-      "",
-      fencedCode(scene.code || ""),
-      "",
-      "## Правила правки",
-      "",
-      "1. Меняй только этот файл — остальные фрагменты независимы.",
-      "2. Сохрани ровно один класс-наследник `Scene` и словарь `SCENE_META`",
-      "   с литеральными строками (`title`, `summary`, `narration`).",
-      "3. Если меняется смысл фрагмента — обнови `summary` и `narration`.",
-      "4. Кириллица выводится через `Text`/`Markdown`, формулы — `MathTex`.",
-      "5. Никаких побочных эффектов на уровне модуля, сетевых запросов и",
-      "   абсолютных путей: сцена должна оставаться самодостаточной.",
-      "6. Не переименовывай файл и id фрагмента, не меняй порядок сцен.",
-      "7. Стиль: UTF-8, LF, 4 пробела, осмысленные имена объектов.",
-      "8. Не утверждай, что видео отрендерено, если рендер не запускался.",
-      "",
-      "## Проверки после правки",
-      "",
-      fencedCode("python tools/check_data.py\npython tools/build_site.py"),
-      "",
-      "## Задача",
-      "",
-      task,
-      "",
-      "## Формат ответа",
-      "",
-      "1. Кратко: что и почему изменено.",
-      "2. Полный код файла после правки.",
-      "3. Какие проверки запущены и с каким результатом.",
-      "",
-    ].join("\n");
+    ]
+      .concat(locationLines)
+      .concat([
+        "",
+        "## Текущий исходник фрагмента",
+        "",
+        local && !source.trim()
+          ? "Исходника ещё нет: файл не создан в репозитории, фрагмент нужно составить с нуля."
+          : fencedCode(source),
+        "",
+        "## Правила правки",
+        "",
+        "1. Меняй только этот файл — остальные фрагменты независимы.",
+        "2. Сохрани ровно один класс-наследник `Scene` и словарь `SCENE_META`",
+        "   с литеральными строками (`title`, `summary`, `narration`).",
+        "3. Если меняется смысл фрагмента — обнови `summary` и `narration`.",
+        "4. Кириллица выводится через `Text`/`Markdown`, формулы — `MathTex`.",
+        "5. Никаких побочных эффектов на уровне модуля, сетевых запросов и",
+        "   абсолютных путей: сцена должна оставаться самодостаточной.",
+        "6. Не переименовывай файл и id фрагмента, не меняй порядок сцен.",
+        "7. Стиль: UTF-8, LF, 4 пробела, осмысленные имена объектов.",
+        "8. Не утверждай, что видео отрендерено, если рендер не запускался.",
+        "",
+        "## Проверки после правки",
+        "",
+        fencedCode("python tools/check_data.py\npython tools/build_site.py"),
+        "",
+        "## Задача",
+        "",
+        task,
+        "",
+        "## Формат ответа",
+        "",
+        "1. Кратко: что и почему изменено.",
+        "2. Полный код файла после правки.",
+        "3. Какие проверки запущены и с каким результатом.",
+        "",
+      ]);
+    return lines.join("\n");
   }
 
   function renderPromptTools(subject, conspect, scene) {
+    var hint = isLocalScene(scene)
+      ? "Кнопка копирует контекст черновика: проект, путь к файлу, метаданные, текст озвучки и правила. Если не задать пожелание, в блоке «Задача» будет просьба составить фрагмент с нуля. Вставьте скопированный текст в ИИ-ассистента."
+      : "Кнопка копирует полный контекст фрагмента: проект, путь к файлу, метаданные, текст озвучки и текущий исходник. Внизу промпта — блок «Задача», куда попадает ваше пожелание. Вставьте скопированный текст в ИИ-ассистента.";
     return (
       '<section class="prompt-tools" id="prompt-tools">' +
       "<h2>Промпт для нейросети</h2>" +
-      '<p class="hint">Кнопка копирует полный контекст фрагмента: проект, путь к файлу, метаданные, текст озвучки и текущий исходник. Внизу промпта — блок «Задача», куда попадает ваше пожелание. Вставьте скопированный текст в ИИ-ассистента.</p>' +
+      '<p class="hint">' +
+      esc(hint) +
+      "</p>" +
       '<label class="prompt-wish-label" for="prompt-wish">Пожелание к правке (необязательно)</label>' +
       '<textarea id="prompt-wish" class="prompt-wish" rows="2" placeholder="Например: сделай подписи крупнее и добавь пример с расходящейся последовательностью"></textarea>' +
       '<p class="narration-actions">' +
@@ -1027,11 +1049,243 @@
     return next + "_";
   }
 
-  function newSceneUrl(conspect) {
-    return repoNewFileUrl(
-      conspect.dir + "/scenes",
-      nextScenePrefix(conspect) + "fragment.py"
-    );
+  function isLocalScene(scene) {
+    return !!(scene && scene.local);
+  }
+
+  function readLocalScenes() {
+    var store = readStore(LOCAL_SCENES_KEY);
+    return store && typeof store === "object" && !Array.isArray(store) ? store : {};
+  }
+
+  // Пустой список конспекта не остаётся в localStorage: ключ конспекта
+  // удаляется, а когда черновиков не осталось — и общий ключ, как в
+  // writeTagStore.
+  function writeLocalScenesStore(store) {
+    var cleaned = {};
+    Object.keys(store).forEach(function (dir) {
+      if (Array.isArray(store[dir]) && store[dir].length) {
+        cleaned[dir] = store[dir];
+      }
+    });
+    if (Object.keys(cleaned).length) {
+      writeStore(LOCAL_SCENES_KEY, cleaned);
+      return;
+    }
+    try {
+      window.localStorage.removeItem(LOCAL_SCENES_KEY);
+    } catch (error) {
+      /* приватный режим: значение применится, но не сохранится */
+    }
+  }
+
+  function findConspectByDir(dir) {
+    for (var s = 0; s < data.subjects.length; s += 1) {
+      var conspectuses = data.subjects[s].conspectuses || [];
+      for (var c = 0; c < conspectuses.length; c += 1) {
+        if (conspectuses[c].dir === dir) {
+          return conspectuses[c];
+        }
+      }
+    }
+    return null;
+  }
+
+  function sceneIdTaken(conspect, id) {
+    return (conspect.scenes || []).some(function (scene) {
+      return scene.id === id || effectiveSceneId(scene) === id;
+    });
+  }
+
+  // Черновик получает следующий свободный числовой префикс и slug `draft`.
+  // Если id уже занят (в том числе правкой id реального фрагмента), к slug
+  // добавляется числовой суффикс.
+  function draftIdFor(conspect) {
+    var prefix = nextScenePrefix(conspect);
+    var slug = "draft";
+    var suffix = 2;
+    while (sceneIdTaken(conspect, prefix + slug)) {
+      slug = "draft" + suffix;
+      suffix += 1;
+    }
+    return prefix + slug;
+  }
+
+  function localSceneFile(conspect, id) {
+    return conspect.dir + "/scenes/" + id + ".py";
+  }
+
+  function textField(value, fallback) {
+    return typeof value === "string" ? value : fallback;
+  }
+
+  function normalizeDraftComments(value) {
+    if (!Array.isArray(value)) {
+      return [];
+    }
+    return value
+      .filter(function (comment) {
+        return (
+          comment &&
+          typeof comment === "object" &&
+          !Array.isArray(comment) &&
+          typeof comment.text === "string"
+        );
+      })
+      .map(function (comment) {
+        return {
+          author: textField(comment.author, ""),
+          date: textField(comment.date, ""),
+          text: comment.text,
+          issue: textField(comment.issue, ""),
+        };
+      });
+  }
+
+  // Битые записи из localStorage не должны попадать в данные: поля
+  // проверяются, путь пересчитывается от conspect.dir, `local` всегда true.
+  function normalizeDraftScene(raw, conspect) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      return null;
+    }
+    var id = typeof raw.id === "string" ? raw.id.trim() : "";
+    var match = /^(\d{2,})_(.+)$/.exec(id);
+    if (!match || !SCENE_ID_RE.test(match[2])) {
+      return null;
+    }
+    return {
+      id: id,
+      file: localSceneFile(conspect, id),
+      "class": textField(raw["class"], "Scene").trim() || "Scene",
+      title: textField(raw.title, "").trim() || "Новый фрагмент",
+      summary:
+        textField(raw.summary, "").trim() ||
+        "Черновик фрагмента: заполните заголовок и описание.",
+      narration: textField(raw.narration, ""),
+      code: textField(raw.code, ""),
+      comments: normalizeDraftComments(raw.comments),
+      local: true,
+    };
+  }
+
+  function createLocalDraft(conspect) {
+    var id = draftIdFor(conspect);
+    return {
+      id: id,
+      file: localSceneFile(conspect, id),
+      "class": "Scene",
+      title: "Новый фрагмент",
+      summary: "Черновик фрагмента: заполните заголовок и описание.",
+      narration: "",
+      code: "",
+      comments: [],
+      local: true,
+    };
+  }
+
+  function storeLocalDraft(conspect, scene) {
+    var store = readLocalScenes();
+    var list = Array.isArray(store[conspect.dir]) ? store[conspect.dir] : [];
+    list.push(scene);
+    store[conspect.dir] = list;
+    writeLocalScenesStore(store);
+  }
+
+  // Вливает черновики в данные до первого render(): существующие фрагменты
+  // конспекта остаются на месте, черновики добавляются в конец. Конфликт id
+  // с реальным фрагментом переводит черновик на следующий свободный id,
+  // и это сразу сохраняется в localStorage.
+  function mergeLocalScenes() {
+    var store = readLocalScenes();
+    var dirs = Object.keys(store);
+    if (!dirs.length) {
+      return;
+    }
+    dirs.forEach(function (dir) {
+      var conspect = findConspectByDir(dir);
+      if (!conspect || !Array.isArray(store[dir])) {
+        delete store[dir];
+        return;
+      }
+      var merged = [];
+      store[dir].forEach(function (raw) {
+        var scene = normalizeDraftScene(raw, conspect);
+        if (!scene) {
+          return;
+        }
+        if (sceneIdTaken(conspect, scene.id)) {
+          scene.id = draftIdFor(conspect);
+          scene.file = localSceneFile(conspect, scene.id);
+        }
+        conspect.scenes.push(scene);
+        merged.push(scene);
+      });
+      if (merged.length) {
+        store[dir] = merged;
+      } else {
+        delete store[dir];
+      }
+    });
+    writeLocalScenesStore(store);
+  }
+
+  function deleteLocalDraft(subject, conspect, scene) {
+    var index = conspect.scenes.indexOf(scene);
+    if (index !== -1) {
+      conspect.scenes.splice(index, 1);
+    }
+    var store = readLocalScenes();
+    var list = Array.isArray(store[conspect.dir]) ? store[conspect.dir] : [];
+    store[conspect.dir] = list.filter(function (item) {
+      return item && item.id !== scene.id;
+    });
+    writeLocalScenesStore(store);
+
+    // Правки метаданных и озвучки привязаны к scene.file, а не к id:
+    // после правки id ключ остаётся прежним.
+    var metaEdits = readStore(SCENE_META_KEY);
+    delete metaEdits[scene.file];
+    writeStore(SCENE_META_KEY, metaEdits);
+
+    var narrationEdits = readStore(NARRATION_KEY);
+    delete narrationEdits[scene.file];
+    writeStore(NARRATION_KEY, narrationEdits);
+
+    setSceneHash(conspectHref(subject, conspect));
+    render();
+  }
+
+  function attachAddScene(subject, conspect) {
+    var button = document.getElementById("add-scene");
+    if (!button) {
+      return;
+    }
+    button.addEventListener("click", function () {
+      var scene = createLocalDraft(conspect);
+      conspect.scenes.push(scene);
+      storeLocalDraft(conspect, scene);
+      setSceneHash(sceneHref(subject, conspect, scene));
+      render();
+      window.scrollTo(0, 0);
+    });
+  }
+
+  function attachLocalDraftActions(subject, conspect, scene) {
+    var button = document.getElementById("delete-draft");
+    if (!button) {
+      return;
+    }
+    button.addEventListener("click", function () {
+      var confirmed = window.confirm(
+        "Удалить черновик «" +
+          sceneTitle(scene) +
+          "»? Он хранится только в этом браузере и будет потерян."
+      );
+      if (!confirmed) {
+        return;
+      }
+      deleteLocalDraft(subject, conspect, scene);
+    });
   }
 
   function totalCounts() {
@@ -1077,7 +1331,9 @@
                 var sceneActive = state.scene && state.scene.id === scene.id;
                 html += '<li class="nav-scene"><a href="' + esc(sceneHref(subject, conspect, scene)) + '"';
                 html += sceneActive ? ' class="active"' : "";
-                html += ">" + esc(sceneTitle(scene)) + "</a></li>";
+                html += ">" + esc(sceneTitle(scene)) +
+                  (isLocalScene(scene) ? '<span class="nav-draft">черновик</span>' : "") +
+                  "</a></li>";
               });
               html += "</ul>";
             }
@@ -1254,17 +1510,23 @@
     html += "<h2>Фрагменты (" + conspect.scenes.length + ")</h2>";
     html += '<ul class="scene-list">';
     conspect.scenes.forEach(function (scene, index) {
-      html += '<li class="scene-item"><h3><a href="' + esc(sceneHref(subject, conspect, scene)) + '">';
+      html += '<li class="scene-item' + (isLocalScene(scene) ? " is-draft" : "") +
+        '"><h3><a href="' + esc(sceneHref(subject, conspect, scene)) + '">';
       html += (index + 1) + ". " + esc(sceneTitle(scene)) + "</a></h3>";
+      if (isLocalScene(scene)) {
+        html += '<p class="scene-draft-note"><span class="badge badge-local">черновик в браузере</span></p>';
+      }
       html += "<p>" + esc(sceneSummary(scene)) + "</p>";
       html += '<p class="scene-meta"><span class="scene-meta-path">' + esc(scenePath(conspect, scene)) + "</span>" +
         '<span class="scene-meta-comments">комментариев: ' + commentCount(scene) + "</span></p></li>";
     });
     html += "</ul>";
 
-    html += '<p><a class="button" href="' + esc(newSceneUrl(conspect)) + '" target="_blank" rel="noopener">Добавить фрагмент</a></p>';
-    html += '<p class="hint">Откроется создание файла на GitHub в папке <code>scenes</code> этого конспекта: номер <code>' +
-      esc(nextScenePrefix(conspect).replace(/_$/, "")) + "</code> уже подставлен. Формат фрагмента описан в " +
+    html += '<p class="add-scene-row"><button type="button" class="add-scene" id="add-scene">' +
+      '<span class="add-scene-icon" aria-hidden="true">+</span>Добавить фрагмент</button></p>';
+    html += '<p class="hint add-scene-hint">Фрагмент появится только в этом браузере и в репозиторий не попадёт. ' +
+      "Черновик хранится в <code>localStorage</code> и переживает перезагрузку, а удалить его можно на странице фрагмента. " +
+      "Формат фрагмента описан в " +
       '<a href="' + esc(repoUrl("CONTRIBUTING.md")) + '" target="_blank" rel="noopener">CONTRIBUTING.md</a>.</p>';
 
     return html;
@@ -1311,6 +1573,19 @@
   function renderSceneIdRow(conspect, scene) {
     var parts = sceneIdParts(scene);
     var slug = effectiveSceneSlug(scene);
+    var github =
+      '<a class="scene-id-github" href="' +
+      esc(
+        isLocalScene(scene)
+          ? repoNewFileUrl(
+              conspect.dir + "/scenes",
+              effectiveSceneId(scene) + ".py"
+            )
+          : repoUrl(scenePath(conspect, scene))
+      ) +
+      '" target="_blank" rel="noopener">' +
+      (isLocalScene(scene) ? "Создать файл на GitHub" : "Открыть на GitHub") +
+      "</a>";
     return (
       '<div class="scene-id-row">' +
       '<label class="scene-id-label" for="scene-id">id фрагмента</label>' +
@@ -1327,9 +1602,7 @@
       'aria-label="id фрагмента" title="Строчные латинские буквы, цифры и подчёркивания" />' +
       '<span class="scene-id-suffix">.py</span>' +
       '<span class="scene-id-status" id="scene-id-status" role="status" aria-live="polite"></span>' +
-      '<a class="scene-id-github" href="' +
-      esc(repoUrl(scenePath(conspect, scene))) +
-      '" target="_blank" rel="noopener">Открыть на GitHub</a>' +
+      github +
       "</div>"
     );
   }
@@ -1845,6 +2118,9 @@
     html += renderSceneMetaHint(scene);
     html += '<div class="badges">';
     html += '<span class="badge">фрагмент ' + (index + 1) + " из " + conspect.scenes.length + "</span>";
+    if (isLocalScene(scene)) {
+      html += '<span class="badge badge-local">черновик в браузере</span>';
+    }
     html += '<span class="badge">комментариев: ' + commentCount(scene) + "</span>";
     html += '<span class="badge">' + esc(scene.class || "Scene") + "</span>";
     html += "</div>";
@@ -1858,7 +2134,19 @@
       '<svg class="copy-path-icon copy-path-icon-done" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg>' +
       "</button></div></div>";
     html += renderSceneIdRow(conspect, scene);
-    html += "<pre><code>" + esc(scene.code) + "</code></pre>";
+    if (isLocalScene(scene) && !(scene.code || "").trim()) {
+      html += '<p class="hint source-empty">Кода ещё нет: черновик создан в браузере. ' +
+        "Заполните заголовок и описание, а фрагмент можно составить вручную или скопировать промпт выше " +
+        "и попросить нейросеть сгенерировать его с нуля.</p>";
+    } else {
+      html += "<pre><code>" + esc(scene.code) + "</code></pre>";
+    }
+    if (isLocalScene(scene)) {
+      html += '<p class="draft-actions">' +
+        '<button type="button" class="draft-delete" id="delete-draft">Удалить черновик</button>' +
+        '<span class="hint">Черновик хранится только в этом браузере (<code>localStorage</code>).</span>' +
+        "</p>";
+    }
 
     html += renderComments(subject, conspect, scene);
 
@@ -1929,6 +2217,7 @@
       attachStatusControl(conspect);
       attachConspectMetaEditing(conspect);
       attachConspectTagEditing(conspect);
+      attachAddScene(subject, conspect);
       return;
     }
 
@@ -1948,6 +2237,9 @@
     attachSceneMetaEditing(subject, conspect, scene);
     attachSceneIdEditing(subject, conspect, scene);
     attachCopyPath(conspect, scene);
+    if (isLocalScene(scene)) {
+      attachLocalDraftActions(subject, conspect, scene);
+    }
   }
 
   updateVersionFooter();
@@ -1957,6 +2249,10 @@
       '<h1>Данные не собраны</h1><p class="notice">Файл <code>site/data.js</code> отсутствует. Запустите <code>python tools/build_site.py</code> в корне репозитория.</p>';
     return;
   }
+
+  // Черновики вливаются до первого render(), иначе их не будет в счётчиках,
+  // навигации и хеш-маршрутах.
+  mergeLocalScenes();
 
   applyTheme(document.documentElement.getAttribute("data-theme") || "light");
   attachThemeToggle();

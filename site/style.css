@@ -203,6 +203,12 @@ body.sidebar-resizing {
   font-size: 0.88rem;
 }
 
+.nav-draft {
+  margin-left: 0.35rem;
+  font-size: 0.78em;
+  opacity: 0.75;
+}
+
 .nav-conspect > a.active,
 .nav-scene > a.active {
   color: var(--accent);
@@ -579,6 +585,45 @@ h2 {
   outline-offset: 1px;
 }
 
+/* «Добавить фрагмент» — плашка в стиле «+» у тегов: пунктирная акцентная
+   рамка, прозрачный фон и иконка «+» слева от подписи. */
+.add-scene-row {
+  margin: 0.75rem 0 0.35rem;
+}
+
+.add-scene {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.9rem;
+  border: 1px dashed var(--accent);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.add-scene:hover {
+  background: var(--accent-soft);
+}
+
+.add-scene:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.add-scene-icon {
+  font-size: 1.1em;
+  line-height: 1;
+}
+
+.add-scene-hint {
+  margin-top: 0;
+}
+
 .tags-hint {
   margin: 0 0 0.85rem;
 }
@@ -641,6 +686,16 @@ h2 {
   gap: 0.75rem;
   color: var(--muted);
   font-size: 0.82rem;
+}
+
+/* Пометка черновика в списке фрагментов: отдельной строкой, чтобы длинный
+   заголовок и бейдж не спорили за место в одной строке. */
+.scene-draft-note {
+  margin: 0 0 0.35rem;
+}
+
+.scene-draft-note .badge {
+  margin-bottom: 0;
 }
 
 .scene-meta-path {
@@ -789,6 +844,51 @@ h2 {
 .scene-id-github {
   margin-left: auto;
   font-size: 0.85rem;
+}
+
+.source-empty {
+  margin-top: 0;
+}
+
+.draft-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem 0.9rem;
+  margin: 0.75rem 0 0;
+}
+
+.draft-actions .hint {
+  margin: 0;
+}
+
+.draft-delete {
+  padding: 0.3rem 0.75rem;
+  border: 1px solid #dc2626;
+  border-radius: 8px;
+  background: transparent;
+  color: #b91c1c;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.draft-delete:hover {
+  background: #fef2f2;
+}
+
+.draft-delete:focus-visible {
+  outline: 2px solid #dc2626;
+  outline-offset: 2px;
+}
+
+:root[data-theme="dark"] .draft-delete {
+  border-color: #7f1d1d;
+  color: #fca5a5;
+}
+
+:root[data-theme="dark"] .draft-delete:hover {
+  background: #2a1215;
 }
 
 :root[data-theme="dark"] .scene-id-status {
