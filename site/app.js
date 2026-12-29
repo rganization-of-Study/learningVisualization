@@ -2354,12 +2354,16 @@
         subject.conspectuses.forEach(function (conspect) {
           scenes += conspect.scenes.length;
         });
-        html += '<article class="card"><h3><a href="' + esc(subjectHref(subject)) + '">' + esc(subject.title) + "</a></h3>";
+        var edited = hasSubjectLocalEdits(subject);
+        html += '<article class="card' + (edited ? " card-pinned" : "") + '">';
+        if (edited) {
+          html += '<span class="badge badge-local badge-pinned">изменён</span>';
+        }
+        html += '<h3><a href="' + esc(subjectHref(subject)) + '">' + esc(subject.title) + "</a></h3>";
         html += "<p>" + esc(subject.description) + "</p>";
         html += '<p class="card-meta">' + subject.conspectuses.length + " " +
           plural(subject.conspectuses.length, "конспект", "конспекта", "конспектов") +
           " · " + scenes + " " + plural(scenes, "фрагмент", "фрагмента", "фрагментов") +
-          (hasSubjectLocalEdits(subject) ? ' <span class="badge badge-local">изменён</span>' : "") +
           "</p></article>";
       });
       html += "</div>";
@@ -2382,12 +2386,16 @@
     } else {
       html += '<div class="card-grid">';
       subject.conspectuses.forEach(function (conspect) {
-        html += '<article class="card"><h3><a href="' + esc(conspectHref(subject, conspect)) + '">' + esc(effectiveConspectTitle(conspect)) + "</a></h3>";
+        var edited = hasConspectLocalEdits(conspect);
+        html += '<article class="card' + (edited ? " card-pinned" : "") + '">';
+        if (edited) {
+          html += '<span class="badge badge-local badge-pinned">изменён</span>';
+        }
+        html += '<h3><a href="' + esc(conspectHref(subject, conspect)) + '">' + esc(effectiveConspectTitle(conspect)) + "</a></h3>";
         html += "<p>" + esc(effectiveConspectDescription(conspect)) + "</p>";
         html += '<p class="card-meta">' + conspect.scenes.length + " " +
           plural(conspect.scenes.length, "фрагмент", "фрагмента", "фрагментов") +
           " · " + esc(STATUS_LABELS[effectiveStatus(conspect)] || effectiveStatus(conspect)) +
-          (hasConspectLocalEdits(conspect) ? ' <span class="badge badge-local">изменён</span>' : "") +
           "</p></article>";
       });
       html += "</div>";
@@ -2460,15 +2468,18 @@
     html += '<ul class="removed-scenes-list">';
     scenes.forEach(function (scene) {
       var title = sceneTitle(scene);
+      var edited = hasSceneLocalEdits(scene);
       html += '<li class="removed-scene">' +
         '<span class="removed-scene-text">' +
         '<span class="removed-scene-title">' + esc(title) + "</span>" +
-        (hasSceneLocalEdits(scene) ? ' <span class="badge badge-local">изменён</span>' : "") +
         '<span class="removed-scene-path">' + esc(scenePath(conspect, scene)) + "</span>" +
         "</span>" +
+        '<span class="removed-scene-side">' +
+        (edited ? '<span class="badge badge-local badge-pinned">изменён</span>' : "") +
         '<button type="button" class="button-link restore-scene" ' +
         'data-restore-scene="' + esc(scene.file) + '" ' +
         'aria-label="Вернуть фрагмент «' + esc(title) + '»">Вернуть</button>' +
+        "</span>" +
         "</li>";
     });
     html += "</ul></section>";
@@ -2504,6 +2515,7 @@
     html += "<h2>Фрагменты (" + conspect.scenes.length + ")</h2>";
     html += '<ul class="scene-list" data-scene-list="' + esc(conspect.dir) + '">';
     conspect.scenes.forEach(function (scene, index) {
+      var edited = hasSceneLocalEdits(scene);
       html += '<li class="scene-item' + (isLocalScene(scene) ? " is-draft" : "") +
         '" draggable="true"' +
         ' data-scene-file="' + esc(scene.file) + '"' +
@@ -2511,12 +2523,18 @@
         ' data-conspect-id="' + esc(conspect.id) + '"' +
         ' data-longhint="Перетащите, чтобы изменить порядок фрагментов: id и пути пересчитаются только в этом браузере, файлы в репозитории не переименовываются.">' +
         '<h3><a draggable="false" href="' + esc(sceneHref(subject, conspect, scene)) + '">';
-      html += (index + 1) + ". " + esc(sceneTitle(scene)) + "</a>" +
-        (hasSceneLocalEdits(scene) ? ' <span class="badge badge-local">изменён</span>' : "") +
-        "</h3>";
-      if (isLocalScene(scene)) {
-        html += '<p class="scene-draft-note"><span class="badge badge-local">черновик в браузере</span></p>';
+      html += (index + 1) + ". " + esc(sceneTitle(scene)) + "</a>";
+      if (edited || isLocalScene(scene)) {
+        html += '<span class="scene-badges">';
+        if (edited) {
+          html += '<span class="badge badge-local badge-pinned">изменён</span>';
+        }
+        if (isLocalScene(scene)) {
+          html += '<span class="badge badge-local">черновик в браузере</span>';
+        }
+        html += "</span>";
       }
+      html += "</h3>";
       html += "<p>" + esc(sceneSummary(scene)) + "</p>";
       html += '<p class="scene-meta"><span class="scene-meta-path">' + esc(scenePath(conspect, scene)) + "</span>" +
         '<span class="scene-meta-comments">комментариев: ' + commentCount(scene) + "</span></p></li>";

@@ -570,6 +570,9 @@ h2 {
 }
 
 .card {
+  /* Контейнер позиционирования для закреплённой метки «изменён»:
+     она стоит в правом верхнем углу карточки, вне текстового потока. */
+  position: relative;
   display: flex;
   flex-direction: column;
   padding: 1rem 1.1rem;
@@ -854,8 +857,18 @@ h2 {
 }
 
 .scene-item h3 {
+  /* Строка заголовка: ссылка слева, метки справа отдельным столбцом.
+     Метка не входит в текст ссылки и не переносится вместе со словами. */
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
   margin: 0 0 0.25rem;
   font-size: 1rem;
+}
+
+.scene-item h3 > a {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .scene-item .scene-meta {
@@ -866,14 +879,20 @@ h2 {
   font-size: 0.82rem;
 }
 
-/* Пометка черновика в списке фрагментов: отдельной строкой, чтобы длинный
-   заголовок и бейдж не спорили за место в одной строке. */
-.scene-draft-note {
-  margin: 0 0 0.35rem;
+/* Метки фрагмента («изменён», «черновик в браузере») — один столбец справа
+   от заголовка. Ссылка переносит длинный заголовок сама, метки не сжимаются
+   и не попадают в текст заголовка. */
+.scene-badges {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.25rem;
 }
 
-.scene-draft-note .badge {
-  margin-bottom: 0;
+.scene-badges .badge {
+  margin: 0;
+  pointer-events: none;
 }
 
 .scene-meta-path {
@@ -1177,8 +1196,11 @@ body.scene-dragging .scene-item h3 a {
 }
 
 .removed-scene {
-  display: flex;
-  flex-wrap: wrap;
+  /* Заголовок с путём и группа «метка + Вернуть» — две колонки: текст
+     переносится внутри своей, метка остаётся справа от него перед кнопкой
+     на любой ширине. */
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: baseline;
   gap: 0.35rem 0.9rem;
   padding: 0.5rem 0;
@@ -1191,8 +1213,19 @@ body.scene-dragging .scene-item h3 a {
 }
 
 .removed-scene-text {
-  flex: 1 1 14rem;
   min-width: 0;
+}
+
+.removed-scene-side {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: baseline;
+  gap: 0.6rem;
+}
+
+.removed-scene-side .badge {
+  margin: 0;
+  pointer-events: none;
 }
 
 .removed-scene-title {
@@ -1828,19 +1861,25 @@ pre code {
   }
 }
 
-/* Метка «изменён» у локально изменённых элементов в списках: карточки
-   предметов и конспектов, строка фрагмента и скрытые фрагменты. В строке
-   карточки метка не добавляет отступа снизу, а рядом с заголовком фрагмента
-   отделяется от текста и не мешает переносу длинного заголовка. */
-.card-meta .badge-local,
-.removed-scene .badge-local {
-  margin-bottom: 0;
-  vertical-align: 0.08em;
+/* Метка «изменён» у локально изменённых элементов в списках закреплена
+   в фиксированном месте своей строки или карточки, а не дописана в текст.
+   Модификатор `badge-pinned` отделяет её от остальных `badge-local`
+   (плашка «черновик в браузере», метка в шапке конспекта). */
+
+/* Карточка предмета или конспекта: метка в правом верхнем углу, по уровню
+   заголовка. Фиксированный правый отступ карточки резервирует под неё
+   место, поэтому длинный заголовок и описание переносятся левее и никогда
+   не заезжают под метку и не обтекают её. */
+.card-pinned {
+  padding-right: 5.75rem;
 }
 
-.scene-item h3 .badge-local {
-  margin: 0 0 0 0.4rem;
-  vertical-align: 0.1em;
+.card > .badge-pinned {
+  position: absolute;
+  top: 1rem;
+  right: 1.1rem;
+  margin: 0;
+  pointer-events: none;
 }
 
 /* Подсказка по долгому наведению (data-longhint): один блок на страницу.
