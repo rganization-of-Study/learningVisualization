@@ -34,6 +34,14 @@
   var CONSPECT_TAGS_KEY = "learningVisualization.conspectTagEdits";
   var LOCAL_SCENES_KEY = "learningVisualization.localScenes";
   var SCENE_ORDER_KEY = "learningVisualization.sceneOrder";
+  var CODE_KEY = "learningVisualization.codeEdits";
+  var CODE_STYLE_KEY = "learningVisualization.codeStyle";
+  var CODE_STYLES = ["classic", "soft", "contrast"];
+  var CODE_STYLE_LABELS = {
+    classic: "классический",
+    soft: "спокойный",
+    contrast: "контрастный",
+  };
   var SCENE_ID_RE = /^[a-z0-9]+(?:_[a-z0-9]+)*$/;
   var EDIT_MARK_SVG =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
@@ -360,6 +368,66 @@
     return typeof text === "string" && text.trim() ? text : null;
   }
 
+  function normalizeCode(value) {
+    return String(value === null || value === undefined ? "" : value).replace(
+      /\r\n?/g,
+      "\n"
+    );
+  }
+
+  // Сравнение правки с исходником идёт без хвостовых пробелов и переводов
+  // строк: иначе один добавленный Enter считался бы правкой.
+  function trimCodeEnd(value) {
+    return normalizeCode(value).replace(/\s+$/, "");
+  }
+
+  function getCodeEdit(scene) {
+    var text = readStore(CODE_KEY)[scene.file];
+    return typeof text === "string" ? normalizeCode(text) : null;
+  }
+
+  function effectiveSceneCode(scene) {
+    if (!isLocalScene(scene)) {
+      var edit = getCodeEdit(scene);
+      if (edit !== null) {
+        return edit;
+      }
+    }
+    return normalizeCode(scene.code || "");
+  }
+
+  // У черновика оригинала нет: правка живёт прямо в записи localScenes.
+  function storeLocalSceneCode(conspect, scene, value) {
+    var store = readLocalScenes();
+    var list = Array.isArray(store[conspect.dir]) ? store[conspect.dir] : [];
+    var found = false;
+    for (var index = 0; index < list.length; index += 1) {
+      if (list[index] && list[index].id === scene.id) {
+        list[index].code = value;
+        found = true;
+      }
+    }
+    scene.code = value;
+    if (found) {
+      writeLocalScenesStore(store);
+    }
+  }
+
+  function storeSceneCode(conspect, scene, value) {
+    var code = normalizeCode(value);
+    if (isLocalScene(scene)) {
+      storeLocalSceneCode(conspect, scene, code);
+      return;
+    }
+    var edits = readStore(CODE_KEY);
+    if (trimCodeEnd(code) === trimCodeEnd(scene.code || "")) {
+      delete edits[scene.file];
+    } else {
+      edits[scene.file] = code;
+    }
+    writeStore(CODE_KEY, edits);
+  }
+
   function getSceneMetaEdit(scene) {
     var edit = readStore(SCENE_META_KEY)[scene.file];
     return edit && typeof edit === "object" && !Array.isArray(edit) ? edit : {};
@@ -645,7 +713,7 @@
   function buildScenePrompt(subject, conspect, scene, wish) {
     var narration = getNarrationEdit(scene) || scene.narration || "";
     var local = isLocalScene(scene);
-    var source = scene.code || "";
+    var source = effectiveSceneCode(scene);
     var defaultTask = local
       ? "Составь фрагмент с нуля: одна сцена Manim, словарь `SCENE_META` с `title`, `summary` и `narration`, без побочных эффектов на уровне модуля."
       : "Допишите здесь пожелание к правке. Если пожелания нет — предложи улучшения фрагмента и объясни их.";
@@ -1594,6 +1662,10 @@
     var narrationEdits = readStore(NARRATION_KEY);
     delete narrationEdits[scene.file];
     writeStore(NARRATION_KEY, narrationEdits);
+
+    var codeEdits = readStore(CODE_KEY);
+    delete codeEdits[scene.file];
+    writeStore(CODE_KEY, codeEdits);
 
     setSceneHash(conspectHref(subject, conspect));
     render();
@@ -2770,6 +2842,474 @@
     });
   }
 
+  /* ---------- Блок кода: подсветка, редактор, стили ---------- */
+
+  var PY_KEYWORDS = {
+    False: true,
+    None: true,
+    True: true,
+    and: true,
+    as: true,
+    assert: true,
+    async: true,
+    await: true,
+    break: true,
+    class: true,
+    continue: true,
+    def: true,
+    del: true,
+    elif: true,
+    else: true,
+    except: true,
+    finally: true,
+    for: true,
+    from: true,
+    global: true,
+    if: true,
+    import: true,
+    in: true,
+    is: true,
+    lambda: true,
+    nonlocal: true,
+    not: true,
+    or: true,
+    pass: true,
+    raise: true,
+    return: true,
+    try: true,
+    while: true,
+    with: true,
+    yield: true,
+  };
+
+  // Один проход по тексту: альтернативы идут от специфичных к общим.
+  // Строки (тройные, f-строки, префиксы r/b/u) и комментарии забирают свой
+  // текст целиком, поэтому кавычки и `#` внутри них не ломают разметку.
+  var PY_TOKEN_RE = /(?:[rRbBuUfF]{1,2})?(?:'''[\s\S]*?(?:'''|$)|"""[\s\S]*?(?:"""|$)|'(?:\\[\s\S]|[^'\\\n])*'?|"(?:\\[\s\S]|[^"\\\n])*"?)|#[^\n]*|@[A-Za-z_][A-Za-z0-9_.]*|(?:0[xX][0-9a-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|\d[\d_]*(?:\.[\d_]*)?(?:[eE][+-]?\d+)?[jJ]?)|[A-Za-z_][A-Za-z0-9_]*|\s+|[^]/g;
+  var PY_CONST_RE = /^[A-Z][A-Z0-9_]+$/;
+  // <pre> не рисует пустую строку после последнего перевода строки, а
+  // textarea — рисует. Невидимый маркер выравнивает число строк подсветки,
+  // нумерации и редактора.
+  var CODE_EOL_MARK = "\u200b";
+
+  function isPythonCall(text, index) {
+    var position = index;
+    while (position < text.length && /[ \t]/.test(text.charAt(position))) {
+      position += 1;
+    }
+    return text.charAt(position) === "(";
+  }
+
+  function highlightPythonToken(text, index, token) {
+    var first = token.charAt(0);
+    var className = "";
+    if (first === "#") {
+      className = "tok-comment";
+    } else if (first === "'" || first === '"' || /^[rRbBuUfF]{1,2}['"]/.test(token)) {
+      className = "tok-string";
+    } else if (first === "@") {
+      className = "tok-decorator";
+    } else if (/^[0-9]/.test(token)) {
+      className = "tok-number";
+    } else if (/^[A-Za-z_]/.test(token)) {
+      if (PY_KEYWORDS[token]) {
+        className = "tok-keyword";
+      } else if (token === "self" || token === "cls") {
+        className = "tok-self";
+      } else if (PY_CONST_RE.test(token)) {
+        className = "tok-const";
+      } else if (isPythonCall(text, index + token.length)) {
+        className = "tok-call";
+      }
+    }
+    if (!className) {
+      return esc(token);
+    }
+    return '<span class="' + className + '">' + esc(token) + "</span>";
+  }
+
+  function highlightPython(code) {
+    var text = normalizeCode(code);
+    var html = "";
+    var match;
+    PY_TOKEN_RE.lastIndex = 0;
+    while ((match = PY_TOKEN_RE.exec(text)) !== null) {
+      if (!match[0]) {
+        PY_TOKEN_RE.lastIndex += 1;
+        continue;
+      }
+      html += highlightPythonToken(text, match.index, match[0]);
+    }
+    return html;
+  }
+
+  function highlightedCodeHtml(code) {
+    var text = normalizeCode(code);
+    var suffix = text.charAt(text.length - 1) === "\n" ? CODE_EOL_MARK : "";
+    return highlightPython(text) + suffix;
+  }
+
+  function codeLineNumbers(count) {
+    var numbers = [];
+    for (var index = 1; index <= count; index += 1) {
+      numbers.push(index);
+    }
+    return numbers.join("\n");
+  }
+
+  function normalizeCodeStyle(value) {
+    return CODE_STYLES.indexOf(value) === -1 ? "classic" : value;
+  }
+
+  function effectiveCodeStyle() {
+    return normalizeCodeStyle(
+      document.documentElement.getAttribute("data-code-style")
+    );
+  }
+
+  function readStoredCodeStyle() {
+    try {
+      var value = window.localStorage.getItem(CODE_STYLE_KEY);
+      return CODE_STYLES.indexOf(value) === -1 ? null : value;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  // Стиль применяется атрибутом на <html>, поэтому переключение не требует
+  // render() и не трогает остальную страницу.
+  function applyCodeStyle(style, persist) {
+    var value = normalizeCodeStyle(style);
+    document.documentElement.setAttribute("data-code-style", value);
+    var buttons = document.querySelectorAll(".code-style-option");
+    for (var index = 0; index < buttons.length; index += 1) {
+      var active = buttons[index].getAttribute("data-code-choice") === value;
+      buttons[index].setAttribute("aria-pressed", active ? "true" : "false");
+      if (active) {
+        buttons[index].classList.add("is-active");
+      } else {
+        buttons[index].classList.remove("is-active");
+      }
+    }
+    if (persist) {
+      try {
+        window.localStorage.setItem(CODE_STYLE_KEY, value);
+      } catch (error) {
+        /* приватный режим: стиль применится, но не сохранится */
+      }
+    }
+    return value;
+  }
+
+  function attachCodeStyleSwitch() {
+    var container = document.getElementById("code-style");
+    if (!container) {
+      return;
+    }
+    var buttons = container.querySelectorAll(".code-style-option");
+    for (var index = 0; index < buttons.length; index += 1) {
+      (function (button) {
+        // preventDefault на mousedown не даёт редактору потерять фокус:
+        // иначе blur сохранил бы правку и render() съел бы клик.
+        button.addEventListener("mousedown", function (event) {
+          event.preventDefault();
+        });
+        button.addEventListener("click", function () {
+          applyCodeStyle(button.getAttribute("data-code-choice"), true);
+        });
+      })(buttons[index]);
+    }
+  }
+
+  function renderCodeStyleSwitch() {
+    var current = effectiveCodeStyle();
+    var html = '<p class="code-style" id="code-style">' +
+      '<span class="code-style-label">Стиль:</span>';
+    CODE_STYLES.forEach(function (style, index) {
+      if (index) {
+        html += '<span class="code-style-sep" aria-hidden="true">·</span>';
+      }
+      html += '<button type="button" class="button-link code-style-option' +
+        (style === current ? " is-active" : "") +
+        '" data-code-choice="' + esc(style) + '" aria-pressed="' +
+        (style === current ? "true" : "false") + '">' +
+        esc(CODE_STYLE_LABELS[style]) +
+        "</button>";
+    });
+    html += "</p>";
+    return html;
+  }
+
+  function renderCodeLocalNotice(scene) {
+    if (isLocalScene(scene) || getCodeEdit(scene) === null) {
+      return "";
+    }
+    var original = normalizeCode(scene.code || "");
+    var html = '<div class="local-notice code-local-notice">' +
+      '<p class="local-hint">Изменена локально — в репозитории остался исходный код.</p>' +
+      '<button type="button" class="button-link" id="code-reset">Вернуть оригинал</button>' +
+      "</div>";
+    if (original.trim()) {
+      html += '<details class="code-original"><summary>Оригинал из файла</summary>' +
+        "<pre><code>" + esc(original) + "</code></pre></details>";
+    }
+    return html;
+  }
+
+  function renderSceneCode(scene) {
+    var code = effectiveSceneCode(scene);
+    var hasCode = !!code.trim();
+    var lines = code.split("\n");
+    var digits = String(lines.length).length;
+    var html = '<div class="code-block' + (hasCode ? " has-copy" : " code-block-empty") +
+      '" id="scene-code" data-scene-file="' + esc(scene.file) +
+      '" tabindex="0" role="button"' +
+      ' aria-label="Код фрагмента. Двойной клик или Enter — ' +
+      (hasCode ? "редактировать." : "добавить код.") + '">';
+    if (hasCode) {
+      html += '<button type="button" class="button-link code-copy" id="code-copy" ' +
+        'title="Скопировать код фрагмента">Копировать</button>';
+    }
+    if (!hasCode) {
+      html += '<div class="code-empty" data-placeholder="Двойной клик, чтобы добавить код"></div>';
+    }
+    html += '<div class="code-scroll" id="code-scroll">';
+    html += '<div class="code-lines" id="code-lines" aria-hidden="true" ' +
+      'style="min-width: ' + (digits + 1) + 'ch">' +
+      esc(codeLineNumbers(lines.length)) + "</div>";
+    html += '<div class="code-main" id="code-main"><pre class="code-view">' +
+      '<code class="code-highlight" id="code-highlight">' + highlightedCodeHtml(code) +
+      "</code></pre></div>";
+    html += "</div>";
+    html += "</div>";
+    html += renderCodeStyleSwitch();
+    html += renderCodeLocalNotice(scene);
+    return html;
+  }
+
+  function codeLineStart(value, index) {
+    if (index <= 0) {
+      return 0;
+    }
+    return value.lastIndexOf("\n", index - 1) + 1;
+  }
+
+  function insertCodeNewline(textarea) {
+    var value = textarea.value;
+    var start = textarea.selectionStart;
+    var end = textarea.selectionEnd;
+    var lineStart = codeLineStart(value, start);
+    var line = value.slice(lineStart, start);
+    var indentMatch = /^[ \t]*/.exec(line);
+    var indent = indentMatch ? indentMatch[0] : "";
+    var trimmed = line.replace(/\s+$/, "");
+    if (trimmed.charAt(trimmed.length - 1) === ":") {
+      indent += "    ";
+    }
+    textarea.setRangeText("\n" + indent, start, end, "end");
+    return true;
+  }
+
+  // Tab/Shift+Tab: без выделения — 4 пробела в позицию каретки, с выделением
+  // нескольких строк — отступ/снятие отступа у всех строк.
+  function indentCodeSelection(textarea, outdent) {
+    var value = textarea.value;
+    var start = textarea.selectionStart;
+    var end = textarea.selectionEnd;
+    if (!outdent && value.slice(start, end).indexOf("\n") === -1) {
+      textarea.setRangeText("    ", start, end, "end");
+      return true;
+    }
+    var first = codeLineStart(value, start);
+    var lastStart = codeLineStart(value, end > start ? end - 1 : end);
+    var blockEnd = value.indexOf("\n", lastStart);
+    if (blockEnd === -1) {
+      blockEnd = value.length;
+    }
+    var block = value.slice(first, blockEnd);
+    var oldLines = block.split("\n");
+    var newLines = oldLines.map(function (line) {
+      if (outdent) {
+        return line.replace(/^\t|^ {1,4}/, "");
+      }
+      return line ? "    " + line : line;
+    });
+    var next = newLines.join("\n");
+    if (next === block) {
+      return false;
+    }
+    textarea.setRangeText(next, first, blockEnd, "start");
+    if (start === end) {
+      var lineIndex = value.slice(first, start).split("\n").length - 1;
+      var removed = oldLines[lineIndex].length - newLines[lineIndex].length;
+      var caret = Math.max(first, start - removed);
+      textarea.setSelectionRange(caret, caret);
+    } else {
+      textarea.setSelectionRange(first, first + next.length);
+    }
+    return true;
+  }
+
+  function attachCodeEditing(conspect, scene, block) {
+    var highlightEl = document.getElementById("code-highlight");
+    var linesEl = document.getElementById("code-lines");
+    var mainEl = document.getElementById("code-main");
+    if (!highlightEl || !linesEl || !mainEl) {
+      return;
+    }
+    var original = effectiveSceneCode(scene);
+    var textarea = null;
+    var finished = false;
+
+    function updateView(value) {
+      var code = normalizeCode(value);
+      var lines = code.split("\n");
+      highlightEl.innerHTML = highlightedCodeHtml(code);
+      linesEl.textContent = codeLineNumbers(lines.length);
+      linesEl.style.minWidth = String(lines.length).length + 1 + "ch";
+    }
+
+    function beginEditing() {
+      if (textarea) {
+        return;
+      }
+      finished = false;
+      textarea = document.createElement("textarea");
+      textarea.className = "code-input";
+      textarea.id = "code-input";
+      textarea.value = normalizeCode(original);
+      textarea.setAttribute("spellcheck", "false");
+      textarea.setAttribute("autocomplete", "off");
+      textarea.setAttribute("autocapitalize", "off");
+      textarea.setAttribute("wrap", "off");
+      textarea.setAttribute(
+        "aria-label",
+        "Редактор кода фрагмента. Ctrl+Enter — сохранить, Escape — отменить."
+      );
+      mainEl.appendChild(textarea);
+      block.classList.add("is-editing");
+
+      textarea.addEventListener("input", function () {
+        updateView(textarea.value);
+      });
+      textarea.addEventListener("keydown", function (event) {
+        if (event.key === "Tab") {
+          event.preventDefault();
+          if (indentCodeSelection(textarea, event.shiftKey)) {
+            updateView(textarea.value);
+          }
+        } else if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+          event.preventDefault();
+          finishEditing(false);
+        } else if (event.key === "Enter") {
+          event.preventDefault();
+          if (insertCodeNewline(textarea)) {
+            updateView(textarea.value);
+          }
+        } else if (event.key === "Escape") {
+          event.preventDefault();
+          finishEditing(true);
+        }
+      });
+      textarea.addEventListener("blur", function () {
+        finishEditing(false);
+      });
+
+      textarea.focus();
+      textarea.setSelectionRange(0, 0);
+      textarea.scrollTop = 0;
+    }
+
+    function finishEditing(cancelled) {
+      if (finished) {
+        return;
+      }
+      finished = true;
+      var value = normalizeCode(textarea.value);
+      block.classList.remove("is-editing");
+      if (textarea.parentNode) {
+        textarea.parentNode.removeChild(textarea);
+      }
+      textarea = null;
+      if (cancelled || value === original) {
+        updateView(original);
+        return;
+      }
+      storeSceneCode(conspect, scene, value);
+      // render() отложен, как у озвучки: иначе клик по ссылке или кнопке,
+      // который вызвал blur, теряется вместе с заменённым DOM.
+      if (value.trim()) {
+        block.classList.remove("code-block-empty");
+        block.classList.add("has-copy");
+        var emptyEl = block.querySelector(".code-empty");
+        if (emptyEl && emptyEl.parentNode) {
+          emptyEl.parentNode.removeChild(emptyEl);
+        }
+      }
+      window.setTimeout(render, 60);
+    }
+
+    block.addEventListener("dblclick", function (event) {
+      if (event.target && event.target.closest && event.target.closest("button")) {
+        return;
+      }
+      event.preventDefault();
+      beginEditing();
+    });
+    block.addEventListener("keydown", function (event) {
+      if (block.classList.contains("is-editing")) {
+        return;
+      }
+      if (event.key !== "Enter" && event.key !== "F2") {
+        return;
+      }
+      if (event.target && event.target !== block) {
+        return;
+      }
+      event.preventDefault();
+      beginEditing();
+    });
+  }
+
+  function attachSceneCode(conspect, scene) {
+    var block = document.getElementById("scene-code");
+    if (!block) {
+      return;
+    }
+    var copyButton = document.getElementById("code-copy");
+    if (copyButton) {
+      var copyLabel = copyButton.textContent;
+      copyButton.addEventListener("click", function () {
+        var text = effectiveSceneCode(scene);
+        copyTextToClipboard(
+          text,
+          function () {
+            copyButton.textContent = "Скопировано";
+            window.setTimeout(function () {
+              copyButton.textContent = copyLabel;
+            }, 1500);
+          },
+          function () {
+            window.prompt("Скопируйте код фрагмента:", text);
+          }
+        );
+      });
+    }
+
+    var reset = document.getElementById("code-reset");
+    if (reset) {
+      reset.addEventListener("click", function () {
+        var edits = readStore(CODE_KEY);
+        delete edits[scene.file];
+        writeStore(CODE_KEY, edits);
+        render();
+      });
+    }
+
+    attachCodeStyleSwitch();
+    attachCodeEditing(conspect, scene, block);
+  }
+
   function renderScene(subject, conspect, scene) {
     var index = conspect.scenes.indexOf(scene);
     var html = renderBreadcrumbs([
@@ -2810,13 +3350,7 @@
       '<svg class="copy-path-icon copy-path-icon-done" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg>' +
       "</button></div></div>";
     html += renderSceneIdRow(conspect, scene);
-    if (isLocalScene(scene) && !(scene.code || "").trim()) {
-      html += '<p class="hint source-empty">Кода ещё нет: черновик создан в браузере. ' +
-        "Заполните заголовок и описание, а фрагмент можно составить вручную или скопировать промпт выше " +
-        "и попросить нейросеть сгенерировать его с нуля.</p>";
-    } else {
-      html += "<pre><code>" + esc(scene.code) + "</code></pre>";
-    }
+    html += renderSceneCode(scene);
     if (isLocalScene(scene)) {
       html += '<p class="draft-actions">' +
         '<button type="button" class="draft-delete" id="delete-draft">Удалить черновик</button>' +
@@ -2913,6 +3447,7 @@
     contentEl.innerHTML = renderScene(subject, conspect, scene);
     attachPromptTools(subject, conspect, scene);
     attachNarrationTools(scene);
+    attachSceneCode(conspect, scene);
     attachSceneMetaEditing(subject, conspect, scene);
     attachSceneIdEditing(subject, conspect, scene);
     attachCopyPath(conspect, scene);
@@ -2937,6 +3472,10 @@
   applyAllSceneOrders();
 
   applyTheme(document.documentElement.getAttribute("data-theme") || "light");
+  applyCodeStyle(
+    readStoredCodeStyle() || document.documentElement.getAttribute("data-code-style"),
+    false
+  );
   attachThemeToggle();
   attachSidebarResize();
   attachLayoutResize();

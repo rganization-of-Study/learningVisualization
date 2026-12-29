@@ -20,6 +20,15 @@
         }
       } catch (error) {}
       document.documentElement.setAttribute("data-theme", theme);
+      // Стиль подсветки кода ставится до отрисовки, чтобы не было мигания.
+      var codeStyle = "classic";
+      try {
+        var savedStyle = localStorage.getItem("learningVisualization.codeStyle");
+        if (savedStyle === "soft" || savedStyle === "contrast") {
+          codeStyle = savedStyle;
+        }
+      } catch (error) {}
+      document.documentElement.setAttribute("data-code-style", codeStyle);
     })();
   </script>
 </head>
