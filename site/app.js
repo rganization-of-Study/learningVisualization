@@ -177,6 +177,8 @@
         window.localStorage.setItem(THEME_KEY, next);
       } catch (error) {
         /* приватный режим: тема применится, но не сохранится */
+      } finally {
+        invalidateStoreKey(THEME_KEY);
       }
 
       var reduceMotion =
@@ -263,14 +265,41 @@
     }
   }
 
+  // Кэш разобранных значений localStorage: один рендер главной читает те же
+  // ключи десятки раз. Значение живёт в кэше до записи, удаления ключа или
+  // изменения из другой вкладки. Отсутствующий ключ отмечается отдельным
+  // маркером, чтобы не путать его с «ещё не читали».
+  var STORE_MISSING = {};
+  var storeCache = {};
+
+  function invalidateStoreKey(key) {
+    delete storeCache[key];
+  }
+
+  function clearStoreCache() {
+    storeCache = {};
+  }
+
   function readStore(key) {
+    if (Object.prototype.hasOwnProperty.call(storeCache, key)) {
+      return storeCache[key] === STORE_MISSING ? {} : storeCache[key];
+    }
     try {
       var raw = window.localStorage.getItem(key);
+      if (raw === null) {
+        // Ключа нет: кэшируем маркер и возвращаем пустой объект, как раньше.
+        storeCache[key] = STORE_MISSING;
+        return {};
+      }
       var parsed = raw ? JSON.parse(raw) : {};
-      return parsed && typeof parsed === "object" && !Array.isArray(parsed)
-        ? parsed
-        : {};
+      var value =
+        parsed && typeof parsed === "object" && !Array.isArray(parsed)
+          ? parsed
+          : {};
+      storeCache[key] = value;
+      return value;
     } catch (error) {
+      storeCache[key] = {};
       return {};
     }
   }
@@ -280,6 +309,19 @@
       window.localStorage.setItem(key, JSON.stringify(value));
     } catch (error) {
       /* приватный режим: значение применится, но не сохранится */
+    } finally {
+      invalidateStoreKey(key);
+    }
+  }
+
+  // Удаление ключа в обход writeStore: пустой стор не остаётся в localStorage.
+  function removeStoreKey(key) {
+    try {
+      window.localStorage.removeItem(key);
+    } catch (error) {
+      /* приватный режим: значение применится, но не сохранится */
+    } finally {
+      invalidateStoreKey(key);
     }
   }
 
@@ -519,12 +561,8 @@
       writeStore(CONSPECT_TAGS_KEY, edits);
       return;
     }
-    try {
-      // Пустой список конспектов не оставляет ключ в localStorage вовсе.
-      window.localStorage.removeItem(CONSPECT_TAGS_KEY);
-    } catch (error) {
-      /* приватный режим: значение применится, но не сохранится */
-    }
+    // Пустой список конспектов не оставляет ключ в localStorage вовсе.
+    removeStoreKey(CONSPECT_TAGS_KEY);
   }
 
   function storeConspectTags(conspect, tags) {
@@ -680,11 +718,7 @@
       writeStore(SCENE_ORDER_KEY, cleaned);
       return;
     }
-    try {
-      window.localStorage.removeItem(SCENE_ORDER_KEY);
-    } catch (error) {
-      /* приватный режим: значение применится, но не сохранится */
-    }
+    removeStoreKey(SCENE_ORDER_KEY);
   }
 
   function savedSceneOrder(conspect) {
@@ -760,11 +794,7 @@
       writeStore(REMOVED_SCENES_KEY, cleaned);
       return;
     }
-    try {
-      window.localStorage.removeItem(REMOVED_SCENES_KEY);
-    } catch (error) {
-      /* приватный режим: значение применится, но не сохранится */
-    }
+    removeStoreKey(REMOVED_SCENES_KEY);
   }
 
   function removedScenesForConspect(conspect) {
@@ -860,11 +890,7 @@
       writeStore(REMOVED_SUBJECTS_KEY, cleaned);
       return;
     }
-    try {
-      window.localStorage.removeItem(REMOVED_SUBJECTS_KEY);
-    } catch (error) {
-      /* приватный режим: значение применится, но не сохранится */
-    }
+    removeStoreKey(REMOVED_SUBJECTS_KEY);
   }
 
   function findSubjectByDir(dir) {
@@ -1531,6 +1557,8 @@
         window.localStorage.setItem(SIDEBAR_KEY, String(sidebarWidth));
       } catch (error) {
         /* приватный режим: ширина применится, но не сохранится */
+      } finally {
+        invalidateStoreKey(SIDEBAR_KEY);
       }
     }
     return sidebarWidth;
@@ -1676,6 +1704,8 @@
         window.localStorage.setItem(LAYOUT_KEY, String(layoutWidth));
       } catch (error) {
         /* приватный режим: ширина применится, но не сохранится */
+      } finally {
+        invalidateStoreKey(LAYOUT_KEY);
       }
     }
     return layoutWidth;
@@ -2049,11 +2079,7 @@
       writeStore(LOCAL_SCENES_KEY, cleaned);
       return;
     }
-    try {
-      window.localStorage.removeItem(LOCAL_SCENES_KEY);
-    } catch (error) {
-      /* приватный режим: значение применится, но не сохранится */
-    }
+    removeStoreKey(LOCAL_SCENES_KEY);
   }
 
   function findConspectByDir(dir) {
@@ -2223,11 +2249,7 @@
       writeStore(LOCAL_SUBJECTS_KEY, cleaned);
       return;
     }
-    try {
-      window.localStorage.removeItem(LOCAL_SUBJECTS_KEY);
-    } catch (error) {
-      /* приватный режим: значение применится, но не сохранится */
-    }
+    removeStoreKey(LOCAL_SUBJECTS_KEY);
   }
 
   // Пользовательский заголовок и описание: trim и схлопывание пробелов.
@@ -4307,6 +4329,8 @@
         window.localStorage.setItem(CODE_STYLE_KEY, value);
       } catch (error) {
         /* приватный режим: стиль применится, но не сохранится */
+      } finally {
+        invalidateStoreKey(CODE_STYLE_KEY);
       }
     }
     return value;
@@ -5336,14 +5360,12 @@
           break;
         }
         trimmed = trimmed.slice(0, Math.max(1, Math.floor(trimmed.length / 2)));
+      } finally {
+        invalidateStoreKey(key);
       }
     }
-    try {
-      // Пустая история не хранится отдельным ключом.
-      window.localStorage.removeItem(key);
-    } catch (error) {
-      /* приватный режим: ключа и не было */
-    }
+    // Пустая история не хранится отдельным ключом.
+    removeStoreKey(key);
     if (cacheName === "redo") {
       actionRedoCache = [];
     } else {
@@ -5362,21 +5384,13 @@
 
   function clearRedoHistory() {
     actionRedoCache = [];
-    try {
-      window.localStorage.removeItem(REDO_KEY);
-    } catch (error) {
-      /* приватный режим: ключа и не было */
-    }
+    removeStoreKey(REDO_KEY);
   }
 
   function clearActionHistory() {
     actionHistoryCache = [];
     clearRedoHistory();
-    try {
-      window.localStorage.removeItem(HISTORY_KEY);
-    } catch (error) {
-      /* приватный режим: ключа и не было */
-    }
+    removeStoreKey(HISTORY_KEY);
   }
 
   // Действия, которые перерисовывают DOM внутри performAction, успевают
@@ -5450,6 +5464,8 @@
         }
       } catch (error) {
         /* приватный режим: после перезагрузки значение не восстановится */
+      } finally {
+        invalidateStoreKey(change.key);
       }
     });
   }
@@ -5945,6 +5961,10 @@
   attachSceneDragging();
   attachLongHints();
   attachHistoryShortcuts();
+
+  // Изменения из другой вкладки не синхронизируют данные, но кэш не должен
+  // показывать устаревшие значения до перезагрузки.
+  window.addEventListener("storage", clearStoreCache);
 
   window.addEventListener("hashchange", function () {
     subjectFormOpen = false;
