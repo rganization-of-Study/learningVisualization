@@ -387,11 +387,13 @@
 
     if (localText) {
       html += '<blockquote class="narration">' + esc(localText) + "</blockquote>";
-      html += '<p class="local-hint">Изменена локально — в репозитории остался исходный текст.</p>';
+      html += '<div class="local-notice">' +
+        '<p class="local-hint">Изменена локально — в репозитории остался исходный текст.</p>' +
+        '<button type="button" class="button-link" id="narration-reset">Вернуть оригинал</button>' +
+        "</div>";
       html += '<p class="narration-actions">' +
         '<button type="button" class="button button-ghost" id="narration-edit">Редактировать</button> ' +
-        '<button type="button" class="button button-ghost" id="narration-copy">Скопировать</button> ' +
-        '<button type="button" class="button-link" id="narration-reset">Вернуть оригинал</button>' +
+        '<button type="button" class="button button-ghost" id="narration-copy">Скопировать</button>' +
         "</p>";
       if (original) {
         html += '<details class="narration-original"><summary>Оригинал из файла</summary>' +

@@ -436,6 +436,22 @@ h2 {
   font-size: 0.82rem;
 }
 
+.local-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  margin: 0.25rem 0;
+}
+
+.local-notice .local-hint {
+  margin: 0;
+}
+
+.local-notice .button-link {
+  margin-left: auto;
+}
+
 :root[data-theme="dark"] .local-hint {
   color: #d9a441;
 }
