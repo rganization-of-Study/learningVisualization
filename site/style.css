@@ -241,8 +241,33 @@ h2 {
 
 .scene-topbar .copy-link {
   margin-left: auto;
-  padding: 0.35rem 0.8rem;
-  font-size: 0.82rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.3rem;
+  height: 2.3rem;
+  padding: 0;
+  border-radius: 999px;
+}
+
+.copy-link-icon {
+  display: block;
+  width: 18px;
+  height: 18px;
+}
+
+.copy-link-icon-done,
+.copy-link.is-copied .copy-link-icon-link {
+  display: none;
+}
+
+.copy-link.is-copied .copy-link-icon-done {
+  display: block;
+}
+
+.copy-link.is-copied {
+  border-color: #16a34a;
+  color: #16a34a;
 }
 
 .muted {

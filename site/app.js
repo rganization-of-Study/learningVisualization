@@ -945,7 +945,10 @@
         { label: conspect.title, href: conspectHref(subject, conspect) },
         { label: scene.title },
       ]) +
-      '<a class="button button-ghost copy-link" id="copy-link" href="#" role="button" title="Скопировать ссылку на этот фрагмент">Скопировать ссылку</a>' +
+      '<a class="button button-ghost copy-link" id="copy-link" href="#" role="button" title="Скопировать ссылку на этот фрагмент" aria-label="Скопировать ссылку на этот фрагмент">' +
+      '<svg class="copy-link-icon copy-link-icon-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>' +
+      '<svg class="copy-link-icon copy-link-icon-done" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg>' +
+      "</a>" +
       "</div>";
 
     html += "<h1>" + esc(scene.title) + "</h1>";
@@ -996,11 +999,16 @@
     }
     button.addEventListener("click", function (event) {
       event.preventDefault();
-      var original = button.textContent;
+      var label =
+        button.getAttribute("aria-label") || "Скопировать ссылку на этот фрагмент";
       function done() {
-        button.textContent = "Ссылка скопирована";
+        button.classList.add("is-copied");
+        button.setAttribute("aria-label", "Ссылка скопирована");
+        button.title = "Ссылка скопирована";
         window.setTimeout(function () {
-          button.textContent = original;
+          button.classList.remove("is-copied");
+          button.setAttribute("aria-label", label);
+          button.title = label;
         }, 1500);
       }
       if (navigator.clipboard && navigator.clipboard.writeText) {
