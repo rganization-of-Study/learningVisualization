@@ -23,6 +23,7 @@
   var STATUS_KEY = "learningVisualization.statusOverrides";
   var NARRATION_KEY = "learningVisualization.narrationEdits";
   var SCENE_META_KEY = "learningVisualization.sceneMetaEdits";
+  var SCENE_ID_RE = /^[a-z0-9]+(?:_[a-z0-9]+)*$/;
   var EDIT_MARK_SVG =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
 
@@ -243,6 +244,29 @@
       : scene.summary;
   }
 
+  function sceneIdParts(scene) {
+    var match = /^(\d{2})_(.+)$/.exec(scene.id || "");
+    if (match) {
+      return { prefix: match[1] + "_", slug: match[2] };
+    }
+    return { prefix: "", slug: scene.id || "" };
+  }
+
+  function effectiveSceneSlug(scene) {
+    var edit = getSceneMetaEdit(scene);
+    return typeof edit.id === "string" && SCENE_ID_RE.test(edit.id)
+      ? edit.id
+      : sceneIdParts(scene).slug;
+  }
+
+  function effectiveSceneId(scene) {
+    return sceneIdParts(scene).prefix + effectiveSceneSlug(scene);
+  }
+
+  function scenePath(conspect, scene) {
+    return conspect.dir + "/scenes/" + effectiveSceneId(scene) + ".py";
+  }
+
   function hasSceneMetaEdit(scene) {
     var edit = getSceneMetaEdit(scene);
     return Object.keys(edit).some(function (key) {
@@ -269,6 +293,9 @@
     }
     if (current.summary === (scene.summary || "").trim()) {
       delete current.summary;
+    }
+    if (current.id === sceneIdParts(scene).slug) {
+      delete current.id;
     }
     if (Object.keys(current).length) {
       edits[scene.file] = current;
@@ -339,7 +366,7 @@
       "- Репозиторий: " + repoHomeUrl(),
       "- Предмет: " + subject.title + " (`" + subject.dir + "`)",
       "- Конспект: " + conspect.title + " (`" + conspect.dir + "`)",
-      "- Фрагмент: " + sceneTitle(scene) + " — `" + scene.file + "`",
+      "- Фрагмент: " + sceneTitle(scene) + " — `" + scenePath(conspect, scene) + "`",
       "- Класс сцены: `" + (scene.class || "Scene") + "`",
       "- Краткое описание: " + (sceneSummary(scene) || "не задано"),
       "- Текст озвучки: " + (narration || "не задан"),
@@ -701,7 +728,7 @@
   function issueUrl(subject, conspect, scene) {
     var title = "[comment] " + conspect.title + " / " + sceneTitle(scene);
     var body = [
-      "**Фрагмент:** `" + scene.file + "`",
+      "**Фрагмент:** `" + scenePath(conspect, scene) + "`",
       "**Конспект:** " + conspect.title + " (" + subject.title + ")",
       "**Страница:** " + window.location.href,
       "",
@@ -763,7 +790,7 @@
       return null;
     }
     return conspect.scenes.find(function (scene) {
-      return scene.id === id;
+      return effectiveSceneId(scene) === id;
     });
   }
 
@@ -781,7 +808,11 @@
   }
 
   function sceneHref(subject, conspect, scene) {
-    return conspectHref(subject, conspect) + "/" + encodeURIComponent(scene.id);
+    return (
+      conspectHref(subject, conspect) +
+      "/" +
+      encodeURIComponent(effectiveSceneId(scene))
+    );
   }
 
   function commentCount(scene) {
@@ -961,7 +992,7 @@
       html += '<li class="scene-item"><h3><a href="' + esc(sceneHref(subject, conspect, scene)) + '">';
       html += (index + 1) + ". " + esc(sceneTitle(scene)) + "</a></h3>";
       html += "<p>" + esc(sceneSummary(scene)) + "</p>";
-      html += '<p class="scene-meta">' + esc(scene.file) + " · комментариев: " + commentCount(scene) + "</p></li>";
+      html += '<p class="scene-meta">' + esc(scenePath(conspect, scene)) + " · комментариев: " + commentCount(scene) + "</p></li>";
     });
     html += "</ul>";
 
@@ -997,13 +1028,36 @@
     var html = '<p class="hint scene-edit-hint">';
     if (hasSceneMetaEdit(scene)) {
       html +=
-        "Заголовок и описание изменены только в этом браузере — в репозитории остались исходные значения. " +
+        "Заголовок, описание или id изменены только в этом браузере — в репозитории остались исходные значения. " +
         '<button type="button" class="button-link" id="scene-meta-reset">Вернуть оригинал</button>';
     } else {
       html +=
-        "Двойной клик по заголовку или описанию — редактировать. Изменения сохранятся только в этом браузере.";
+        "Двойной клик по заголовку или описанию — редактировать. Поле id меняет имя файла фрагмента. Изменения сохранятся только в этом браузере.";
     }
     return html + "</p>";
+  }
+
+  function renderSceneIdRow(scene) {
+    var parts = sceneIdParts(scene);
+    var slug = effectiveSceneSlug(scene);
+    return (
+      '<div class="scene-id-row">' +
+      '<label class="scene-id-label" for="scene-id">id фрагмента</label>' +
+      (parts.prefix
+        ? '<span class="scene-id-prefix" title="Числовой префикс задаёт порядок и не редактируется">' +
+          esc(parts.prefix) +
+          "</span>"
+        : "") +
+      '<input type="text" id="scene-id" class="scene-id-input" value="' +
+      esc(slug) +
+      '" size="' +
+      Math.max(8, slug.length + 2) +
+      '" autocomplete="off" autocapitalize="off" spellcheck="false" ' +
+      'aria-label="id фрагмента" title="Строчные латинские буквы, цифры и подчёркивания" />' +
+      '<span class="scene-id-suffix">.py</span>' +
+      '<span class="scene-id-status" id="scene-id-status" role="status" aria-live="polite"></span>' +
+      "</div>"
+    );
   }
 
   function beginSceneMetaEdit(scene, kind) {
@@ -1055,7 +1109,16 @@
     });
   }
 
-  function attachSceneMetaEditing(scene) {
+  function setSceneHash(href) {
+    if (window.history && window.history.replaceState) {
+      window.history.replaceState(null, "", href);
+      return true;
+    }
+    window.location.hash = href;
+    return false;
+  }
+
+  function attachSceneMetaEditing(subject, conspect, scene) {
     ["title", "summary"].forEach(function (kind) {
       var el = document.getElementById("scene-" + kind);
       if (!el) {
@@ -1079,9 +1142,99 @@
         var edits = readStore(SCENE_META_KEY);
         delete edits[scene.file];
         writeStore(SCENE_META_KEY, edits);
+        setSceneHash(sceneHref(subject, conspect, scene));
         render();
       });
     }
+  }
+
+  function attachSceneIdEditing(subject, conspect, scene) {
+    var input = document.getElementById("scene-id");
+    if (!input) {
+      return;
+    }
+    var status = document.getElementById("scene-id-status");
+    var parts = sceneIdParts(scene);
+    var committing = false;
+
+    function setStatus(message) {
+      if (status) {
+        status.textContent = message || "";
+      }
+    }
+
+    function commit() {
+      if (committing) {
+        return;
+      }
+      committing = true;
+      var slug = input.value.trim().toLowerCase();
+      if (parts.prefix && slug.indexOf(parts.prefix) === 0) {
+        slug = slug.slice(parts.prefix.length);
+      }
+      if (!slug) {
+        input.classList.add("is-invalid");
+        setStatus("id не может быть пустым");
+        committing = false;
+        return;
+      }
+      if (!SCENE_ID_RE.test(slug)) {
+        input.classList.add("is-invalid");
+        setStatus("Только строчные латинские буквы, цифры и _");
+        committing = false;
+        return;
+      }
+      input.classList.remove("is-invalid");
+      setStatus("");
+      if (slug === effectiveSceneSlug(scene)) {
+        input.value = slug;
+        committing = false;
+        return;
+      }
+      storeSceneMeta(scene, { id: slug });
+      setSceneHash(sceneHref(subject, conspect, scene));
+      committing = false;
+      render();
+    }
+
+    input.addEventListener("keydown", function (event) {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        commit();
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        input.value = effectiveSceneSlug(scene);
+        input.classList.remove("is-invalid");
+        setStatus("");
+      }
+    });
+    input.addEventListener("blur", commit);
+  }
+
+  function attachCopyPath(conspect, scene) {
+    var button = document.getElementById("copy-path");
+    if (!button) {
+      return;
+    }
+    button.addEventListener("click", function () {
+      var path = scenePath(conspect, scene);
+      var label = "Скопировать путь к файлу";
+
+      function done() {
+        button.classList.add("is-copied");
+        button.setAttribute("aria-label", "Путь скопирован");
+        button.title = "Путь скопирован";
+        window.setTimeout(function () {
+          button.classList.remove("is-copied");
+          button.setAttribute("aria-label", label);
+          button.title = label;
+        }, 1500);
+      }
+
+      copyTextToClipboard(path, done, function () {
+        window.prompt("Скопируйте путь к файлу:", path);
+      });
+    });
   }
 
   function renderScene(subject, conspect, scene) {
@@ -1122,9 +1275,14 @@
     html += renderPromptTools(subject, conspect, scene);
     html += renderNarration(scene);
 
-    html += '<div class="section-head"><h2>Исходники фрагмента</h2>';
-    html += '<a href="' + esc(repoUrl(scene.file)) + '" target="_blank" rel="noopener">Открыть на GitHub</a></div>';
-    html += "<p><code>" + esc(scene.file) + "</code></p>";
+    html += '<div class="section-head source-head">' +
+      '<div class="source-title"><h2>Исходники фрагмента</h2>' +
+      '<button type="button" class="copy-path" id="copy-path" title="Скопировать путь к файлу" aria-label="Скопировать путь к файлу">' +
+      '<svg class="copy-path-icon copy-path-icon-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>' +
+      '<svg class="copy-path-icon copy-path-icon-done" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg>' +
+      "</button></div>" +
+      '<a href="' + esc(repoUrl(scenePath(conspect, scene))) + '" target="_blank" rel="noopener">Открыть на GitHub</a></div>';
+    html += renderSceneIdRow(scene);
     html += "<pre><code>" + esc(scene.code) + "</code></pre>";
 
     html += renderComments(subject, conspect, scene);
@@ -1243,7 +1401,9 @@
     attachCopyLink();
     attachPromptTools(subject, conspect, scene);
     attachNarrationTools(scene);
-    attachSceneMetaEditing(scene);
+    attachSceneMetaEditing(subject, conspect, scene);
+    attachSceneIdEditing(subject, conspect, scene);
+    attachCopyPath(conspect, scene);
   }
 
   updateVersionFooter();
