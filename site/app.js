@@ -955,19 +955,17 @@
 
   function renderPromptTools(subject, conspect, scene) {
     var hint = isLocalScene(scene)
-      ? "Кнопка копирует контекст черновика: проект, путь к файлу, метаданные, текст озвучки и правила. Если не задать пожелание, в блоке «Задача» будет просьба составить фрагмент с нуля. Вставьте скопированный текст в ИИ-ассистента."
-      : "Кнопка копирует полный контекст фрагмента: проект, путь к файлу, метаданные, текст озвучки и текущий исходник. Внизу промпта — блок «Задача», куда попадает ваше пожелание. Вставьте скопированный текст в ИИ-ассистента.";
+      ? "Копирует контекст черновика: проект, путь, метаданные, озвучку и правила. Без пожелания в блоке «Задача» будет просьба составить фрагмент с нуля."
+      : "Копирует контекст фрагмента: проект, путь, метаданные, озвучку и текущий код; внизу промпта — блок «Задача» с вашим пожеланием.";
     return (
       '<section class="prompt-tools" id="prompt-tools">' +
       "<h2>Промпт для нейросети</h2>" +
-      '<p class="hint">' +
-      esc(hint) +
-      "</p>" +
       '<label class="prompt-wish-label" for="prompt-wish">Пожелание к правке (необязательно)</label>' +
       '<textarea id="prompt-wish" class="prompt-wish" rows="2" placeholder="Например: сделай подписи крупнее и добавь пример с расходящейся последовательностью"></textarea>' +
       '<p class="narration-actions">' +
       '<span id="prompt-status" class="hint" role="status"></span>' +
-      '<button type="button" class="button" id="copy-prompt">Скопировать промпт для нейросети</button>' +
+      '<button type="button" class="button" id="copy-prompt" data-longhint="' + esc(hint) +
+      '">Скопировать промпт для нейросети</button>' +
       "</p>" +
       '<details class="prompt-preview"><summary>Показать текст промпта</summary><pre><code id="prompt-preview"></code></pre></details>' +
       "</section>"
@@ -1021,6 +1019,9 @@
     var localText = getNarrationEdit(scene);
     var original = scene.narration || "";
     var text = localText || original;
+    var editHint = text
+      ? "Двойной клик — редактировать; клик вне или Ctrl+Enter — сохранить, Escape — отменить. Правка останется только в этом браузере."
+      : "Двойной клик — добавить текст; клик вне или Ctrl+Enter — сохранить, Escape — отменить. Правка останется только в этом браузере.";
     var html = '<section id="narration-section"><h2>Текст озвучки</h2>';
 
     html += '<div class="narration-block">';
@@ -1028,16 +1029,11 @@
       html += '<button type="button" class="button-link narration-copy" id="narration-copy" title="Скопировать текст озвучки">Копировать</button>';
     }
     html += '<blockquote class="narration' + (text ? "" : " narration-empty") + '" id="narration-text" tabindex="0" ' +
-      'title="Двойной клик — редактировать текст озвучки" ' +
+      'data-longhint="' + esc(editHint) + '" ' +
       'aria-label="Текст озвучки. Двойной клик — редактировать."' +
       (text ? "" : ' data-placeholder="Двойной клик, чтобы добавить текст озвучки"') +
       ">" + esc(text) + "</blockquote>";
     html += "</div>";
-    html += '<p class="hint narration-hint">' +
-      (text
-        ? "Двойной клик по цитате — редактировать; клик вне — сохранить."
-        : "Двойной клик по пустой цитате — добавить текст; клик вне — сохранить.") +
-      "</p>";
 
     if (localText) {
       html += '<div class="local-notice">' +
@@ -2272,7 +2268,7 @@
       data.subjects.forEach(function (subject) {
         var subjectActive = state.subject && state.subject.id === subject.id;
         html += '<li class="nav-subject"><a href="' + esc(subjectHref(subject)) + '"' +
-          ' title="' + esc(subject.title) + '"';
+          ' data-longhint="' + esc(subject.title) + '"';
         html += subjectActive ? ' class="active"' : "";
         html += ">" + esc(subject.title) + "</a>";
 
@@ -2281,7 +2277,7 @@
           subject.conspectuses.forEach(function (conspect) {
             var conspectActive = state.conspect && state.conspect.id === conspect.id;
             html += '<li class="nav-conspect"><a href="' + esc(conspectHref(subject, conspect)) + '"' +
-              ' title="' + esc(effectiveConspectTitle(conspect)) + '"';
+              ' data-longhint="' + esc(effectiveConspectTitle(conspect)) + '"';
             html += conspectActive ? ' class="active"' : "";
             html += ">" + esc(effectiveConspectTitle(conspect)) + "</a>";
 
@@ -2294,7 +2290,7 @@
                   ' data-subject-id="' + esc(subject.id) + '"' +
                   ' data-conspect-id="' + esc(conspect.id) + '">' +
                   '<a draggable="false" href="' + esc(sceneHref(subject, conspect, scene)) + '"' +
-                  ' title="' + esc(sceneTitle(scene)) + '"';
+                  ' data-longhint="' + esc(sceneTitle(scene)) + '"';
                 html += sceneActive ? ' class="active"' : "";
                 html += ">" + esc(sceneTitle(scene)) +
                   (isLocalScene(scene) ? '<span class="nav-draft">черновик</span>' : "") +
@@ -2410,7 +2406,7 @@
     effectiveConspectTags(conspect).forEach(function (tag, index) {
       html += '<span class="badge badge-tag" data-tag="' + esc(tag) + '" data-tag-index="' + index + '">' +
         '<span class="tag-text" tabindex="0" role="button" ' +
-        'title="Двойной клик — переименовать тег" ' +
+        'data-longhint="Двойной клик или Enter — переименовать тег. Изменение останется только в этом браузере." ' +
         'aria-label="Тег «' + esc(tag) + '». Двойной клик или Enter — переименовать.">' +
         esc(tag) + "</span>" +
         '<button type="button" class="tag-remove" title="Удалить тег" ' +
@@ -2418,48 +2414,39 @@
         "</span>";
     });
     html += '<button type="button" class="badge badge-tag-add" id="conspect-tag-add" ' +
-      'title="Добавить тег" aria-label="Добавить тег">+</button>';
+      'data-longhint="Добавить тег. Новый тег сохранится только в этом браузере." ' +
+      'aria-label="Добавить тег">+</button>';
     return html + "</div>";
   }
 
   function renderConspectTagsHint(conspect) {
-    var html = '<p class="hint tags-hint">';
-    if (hasConspectTagEdit(conspect)) {
-      html +=
-        "Теги изменены только в этом браузере — в репозитории остались исходные. " +
-        '<button type="button" class="button-link" id="conspect-tags-reset">Вернуть теги</button>';
-    } else {
-      html +=
-        "Двойной клик по тегу — переименовать; × удаляет, + добавляет. " +
-        "Изменения сохранятся только в этом браузере.";
+    if (!hasConspectTagEdit(conspect)) {
+      return "";
     }
-    return html + "</p>";
+    return '<p class="hint tags-hint">' +
+      "Теги изменены только в этом браузере — в репозитории остались исходные. " +
+      '<button type="button" class="button-link" id="conspect-tags-reset">Вернуть теги</button>' +
+      "</p>";
   }
 
   function renderConspectMetaHint(conspect) {
-    var html = '<p class="hint scene-edit-hint">';
-    if (hasConspectMetaEdit(conspect)) {
-      html +=
-        "Заголовок или описание изменены только в этом браузере — в репозитории остались исходные значения. " +
-        '<button type="button" class="button-link" id="conspect-meta-reset">Вернуть оригинал</button>';
-    } else {
-      html +=
-        "Двойной клик по заголовку или описанию — редактировать; клик вне текста сохраняет правку. Изменения сохранятся только в этом браузере.";
+    if (!hasConspectMetaEdit(conspect)) {
+      return "";
     }
-    return html + "</p>";
+    return '<p class="hint scene-edit-hint">' +
+      "Заголовок или описание изменены только в этом браузере — в репозитории остались исходные значения. " +
+      '<button type="button" class="button-link" id="conspect-meta-reset">Вернуть оригинал</button>' +
+      "</p>";
   }
 
   function renderSceneOrderHint(conspect) {
-    var html = '<p class="hint scene-order-hint">';
-    if (hasSceneOrder(conspect)) {
-      html +=
-        "Порядок изменён только в этом браузере: id и пути пересчитаны, файлы в репозитории не переименованы. " +
-        '<button type="button" class="button-link" id="scene-order-reset">Вернуть порядок</button>';
-    } else {
-      html +=
-        "Перетащите карточку, чтобы изменить порядок фрагментов: id и пути пересчитаются только в этом браузере, файлы в репозитории не переименовываются.";
+    if (!hasSceneOrder(conspect)) {
+      return "";
     }
-    return html + "</p>";
+    return '<p class="hint scene-order-hint">' +
+      "Порядок изменён только в этом браузере: id и пути пересчитаны, файлы в репозитории не переименованы. " +
+      '<button type="button" class="button-link" id="scene-order-reset">Вернуть порядок</button>' +
+      "</p>";
   }
 
   function renderRemovedScenes(conspect) {
@@ -2498,13 +2485,13 @@
     html += '<a class="page-head-link" href="' + esc(repoTreeUrl(conspect.dir)) + '" target="_blank" rel="noopener">Исходники конспекта на GitHub</a>';
     html += "</div>";
     html += '<h1 class="inline-editable" id="conspect-title" tabindex="0" role="button" ' +
-      'title="Двойной клик — изменить заголовок конспекта" ' +
+      'data-longhint="Двойной клик или Enter — изменить заголовок; клик вне текста сохраняет правку. Изменение останется только в этом браузере." ' +
       'aria-label="Заголовок конспекта. Двойной клик или Enter — изменить.">' +
       '<span class="inline-editable-text">' + esc(effectiveConspectTitle(conspect)) + "</span>" +
       '<span class="inline-edit-mark">' + EDIT_MARK_SVG + "</span>" +
       "</h1>";
     html += '<p class="muted inline-editable" id="conspect-description" tabindex="0" role="button" ' +
-      'title="Двойной клик — изменить описание конспекта" ' +
+      'data-longhint="Двойной клик или Enter — изменить описание; клик вне текста сохраняет правку. Изменение останется только в этом браузере." ' +
       'aria-label="Описание конспекта. Двойной клик или Enter — изменить.">' +
       '<span class="inline-editable-text">' + esc(effectiveConspectDescription(conspect)) + "</span>" +
       '<span class="inline-edit-mark">' + EDIT_MARK_SVG + "</span>" +
@@ -2522,7 +2509,7 @@
         ' data-scene-file="' + esc(scene.file) + '"' +
         ' data-subject-id="' + esc(subject.id) + '"' +
         ' data-conspect-id="' + esc(conspect.id) + '"' +
-        ' title="Перетащите, чтобы изменить порядок фрагмента">' +
+        ' data-longhint="Перетащите, чтобы изменить порядок фрагментов: id и пути пересчитаются только в этом браузере, файлы в репозитории не переименовываются.">' +
         '<h3><a draggable="false" href="' + esc(sceneHref(subject, conspect, scene)) + '">';
       html += (index + 1) + ". " + esc(sceneTitle(scene)) + "</a>" +
         (hasSceneLocalEdits(scene) ? ' <span class="badge badge-local">изменён</span>' : "") +
@@ -2540,12 +2527,9 @@
       html += renderSceneOrderHint(conspect);
     }
 
-    html += '<p class="add-scene-row"><button type="button" class="add-scene" id="add-scene">' +
+    html += '<p class="add-scene-row"><button type="button" class="add-scene" id="add-scene" ' +
+      'data-longhint="Фрагмент появится только в этом браузере и в репозиторий не попадёт: черновик хранится в localStorage и переживает перезагрузку, удалить его можно на странице фрагмента. Формат описан в CONTRIBUTING.md.">' +
       '<span class="add-scene-icon" aria-hidden="true">+</span>Добавить фрагмент</button></p>';
-    html += '<p class="hint add-scene-hint">Фрагмент появится только в этом браузере и в репозиторий не попадёт. ' +
-      "Черновик хранится в <code>localStorage</code> и переживает перезагрузку, а удалить его можно на странице фрагмента. " +
-      "Формат фрагмента описан в " +
-      '<a href="' + esc(repoUrl("CONTRIBUTING.md")) + '" target="_blank" rel="noopener">CONTRIBUTING.md</a>.</p>';
 
     return html;
   }
@@ -2569,23 +2553,20 @@
       html += "</ul>";
     }
 
-    html += '<p><a class="button" href="' + esc(issueUrl(subject, conspect, scene)) + '" target="_blank" rel="noopener">Оставить комментарий</a></p>';
-    html += '<p class="hint">Кнопка откроет новый issue на GitHub с подставленным фрагментом. После обсуждения комментарий добавляется в <code>comments.json</code> конспекта через pull request — сайт статический и сам файлы не меняет.</p>';
+    html += '<p><a class="button" href="' + esc(issueUrl(subject, conspect, scene)) + '" target="_blank" rel="noopener" ' +
+      'data-longhint="Откроет новый issue на GitHub с подставленным фрагментом. После обсуждения комментарий добавляют в comments.json конспекта через pull request — сайт сам файлы не меняет.">Оставить комментарий</a></p>';
     html += "</section>";
     return html;
   }
 
   function renderSceneMetaHint(scene) {
-    var html = '<p class="hint scene-edit-hint">';
-    if (hasSceneMetaEdit(scene)) {
-      html +=
-        "Заголовок, описание или id изменены только в этом браузере — в репозитории остались исходные значения. " +
-        '<button type="button" class="button-link" id="scene-meta-reset">Вернуть оригинал</button>';
-    } else {
-      html +=
-        "Двойной клик по заголовку или описанию — редактировать; клик вне текста сохраняет правку. Поле id меняет имя файла фрагмента. Изменения сохранятся только в этом браузере.";
+    if (!hasSceneMetaEdit(scene)) {
+      return "";
     }
-    return html + "</p>";
+    return '<p class="hint scene-edit-hint">' +
+      "Заголовок, описание или id изменены только в этом браузере — в репозитории остались исходные значения. " +
+      '<button type="button" class="button-link" id="scene-meta-reset">Вернуть оригинал</button>' +
+      "</p>";
   }
 
   function renderSceneIdRow(conspect, scene) {
@@ -2608,7 +2589,7 @@
       '<div class="scene-id-row">' +
       '<label class="scene-id-label" for="scene-id">id фрагмента</label>' +
       (prefix
-        ? '<span class="scene-id-prefix" title="Числовой префикс задаёт порядок и не редактируется">' +
+        ? '<span class="scene-id-prefix" data-longhint="Числовой префикс задаёт порядок фрагментов и не редактируется">' +
           esc(prefix) +
           "</span>"
         : "") +
@@ -2617,7 +2598,7 @@
       '" size="' +
       Math.max(8, slug.length + 2) +
       '" autocomplete="off" autocapitalize="off" spellcheck="false" ' +
-      'aria-label="id фрагмента" title="Строчные латинские буквы, цифры и подчёркивания" />' +
+      'aria-label="id фрагмента" data-longhint="Строчные латинские буквы, цифры и подчёркивания. id меняет имя файла фрагмента; числовой префикс задаёт порядок и не редактируется." />' +
       '<span class="scene-id-suffix">.py</span>' +
       '<span class="scene-id-status" id="scene-id-status" role="status" aria-live="polite"></span>' +
       github +
@@ -3326,23 +3307,18 @@
     return html;
   }
 
-  function renderCodeHint(hasCode) {
-    return '<p class="hint code-hint">' +
-      (hasCode
-        ? "Двойной клик по коду — редактировать; клик вне или Ctrl+Enter — сохранить, Escape — отменить. Изменения сохранятся только в этом браузере."
-        : "Двойной клик по блоку — добавить код; клик вне или Ctrl+Enter — сохранить, Escape — отменить.") +
-      "</p>";
-  }
-
   function renderSceneCode(scene) {
     var code = effectiveSceneCode(scene);
     var hasCode = !!code.trim();
+    var editHint = hasCode
+      ? "Двойной клик или Enter — редактировать код; клик вне или Ctrl+Enter — сохранить, Escape — отменить. Изменения сохранятся только в этом браузере."
+      : "Двойной клик или Enter — добавить код; клик вне или Ctrl+Enter — сохранить, Escape — отменить. Изменения сохранятся только в этом браузере.";
     var lines = code.split("\n");
     var digits = String(lines.length).length;
     var html = '<div class="code-block' + (hasCode ? " has-copy" : " code-block-empty") +
       '" id="scene-code" data-scene-file="' + esc(scene.file) +
       '" tabindex="0" role="button"' +
-      ' title="' + (hasCode ? "Двойной клик — редактировать код" : "Двойной клик — добавить код") + '"' +
+      ' data-longhint="' + esc(editHint) + '"' +
       ' aria-label="Код фрагмента. Двойной клик или Enter — ' +
       (hasCode ? "редактировать." : "добавить код.") + '">';
     if (hasCode) {
@@ -3362,7 +3338,6 @@
     html += "</div>";
     html += "</div>";
     html += renderCodeStyleSwitch();
-    html += renderCodeHint(hasCode);
     html += renderCodeLocalNotice(scene);
     return html;
   }
@@ -3600,13 +3575,13 @@
     ]);
 
     html += '<h1 class="inline-editable" id="scene-title" tabindex="0" role="button" ' +
-      'title="Двойной клик — изменить заголовок" ' +
+      'data-longhint="Двойной клик или Enter — изменить заголовок; клик вне текста сохраняет правку. Изменение останется только в этом браузере." ' +
       'aria-label="Заголовок фрагмента. Двойной клик или Enter — изменить.">' +
       '<span class="inline-editable-text">' + esc(sceneTitle(scene)) + "</span>" +
       '<span class="inline-edit-mark">' + EDIT_MARK_SVG + "</span>" +
       "</h1>";
     html += '<p class="muted inline-editable" id="scene-summary" tabindex="0" role="button" ' +
-      'title="Двойной клик — изменить описание" ' +
+      'data-longhint="Двойной клик или Enter — изменить описание; клик вне текста сохраняет правку. Изменение останется только в этом браузере." ' +
       'aria-label="Описание фрагмента. Двойной клик или Enter — изменить.">' +
       '<span class="inline-editable-text">' + esc(sceneSummary(scene)) + "</span>" +
       '<span class="inline-edit-mark">' + EDIT_MARK_SVG + "</span>" +
@@ -3686,7 +3661,148 @@
     return html;
   }
 
+  /* ---------- Подсказка по долгому наведению (data-longhint) ---------- */
+
+  // Одна подсказка на документ: текст лежит в data-longhint элемента, а
+  // показывается она после задержки при наведении или сразу при фокусе
+  // с клавиатуры. Позицию считает скрипт, стили — .long-hint в style.css.
+  var LONG_HINT_DELAY = 650;
+  var longHintEl = null;
+  var longHintTimer = 0;
+  var longHintPending = null;
+  var longHintTarget = null;
+
+  function ensureLongHint() {
+    if (!longHintEl) {
+      longHintEl = document.createElement("div");
+      longHintEl.className = "long-hint";
+      longHintEl.id = "long-hint";
+      longHintEl.setAttribute("role", "tooltip");
+      document.body.appendChild(longHintEl);
+    }
+    return longHintEl;
+  }
+
+  function hideLongHint() {
+    if (longHintTimer) {
+      window.clearTimeout(longHintTimer);
+      longHintTimer = 0;
+    }
+    longHintPending = null;
+    if (longHintTarget) {
+      longHintTarget.removeAttribute("aria-describedby");
+      longHintTarget = null;
+    }
+    if (longHintEl) {
+      longHintEl.classList.remove("is-visible");
+      longHintEl.textContent = "";
+    }
+  }
+
+  function positionLongHint(target) {
+    var el = ensureLongHint();
+    var gap = 8;
+    var rect = target.getBoundingClientRect();
+    var box = el.getBoundingClientRect();
+    var width = box.width;
+    var height = box.height;
+    var left = rect.left + rect.width / 2 - width / 2;
+    var top = rect.bottom + gap;
+    if (top + height > window.innerHeight - gap) {
+      top = rect.top - height - gap;
+    }
+    if (top < gap) {
+      top = gap;
+    }
+    if (left + width > window.innerWidth - gap) {
+      left = window.innerWidth - width - gap;
+    }
+    if (left < gap) {
+      left = gap;
+    }
+    el.style.left = Math.round(left) + "px";
+    el.style.top = Math.round(top) + "px";
+  }
+
+  function showLongHint(target) {
+    var text = target.getAttribute("data-longhint");
+    if (!text) {
+      return;
+    }
+    longHintTimer = 0;
+    longHintPending = null;
+    if (longHintTarget && longHintTarget !== target) {
+      longHintTarget.removeAttribute("aria-describedby");
+    }
+    longHintTarget = target;
+    var el = ensureLongHint();
+    el.textContent = text;
+    el.classList.add("is-visible");
+    // Нулевая точка нужна, чтобы измерить блок до выбора позиции.
+    el.style.left = "0px";
+    el.style.top = "0px";
+    positionLongHint(target);
+    target.setAttribute("aria-describedby", "long-hint");
+  }
+
+  function longHintFrom(target) {
+    if (!target || !target.closest) {
+      return null;
+    }
+    return target.closest("[data-longhint]");
+  }
+
+  function attachLongHints() {
+    document.addEventListener("mouseover", function (event) {
+      var target = longHintFrom(event.target);
+      if (target && (target === longHintTarget || target === longHintPending)) {
+        return;
+      }
+      hideLongHint();
+      if (!target) {
+        return;
+      }
+      longHintPending = target;
+      longHintTimer = window.setTimeout(function () {
+        showLongHint(target);
+      }, LONG_HINT_DELAY);
+    });
+
+    document.addEventListener("mouseout", function (event) {
+      var target = longHintFrom(event.target);
+      if (!target) {
+        return;
+      }
+      if (event.relatedTarget && target.contains(event.relatedTarget)) {
+        return;
+      }
+      hideLongHint();
+    });
+
+    document.addEventListener("focusin", function (event) {
+      var target = longHintFrom(event.target);
+      hideLongHint();
+      // Только сам элемент с data-longhint: подсказка карточки про
+      // перетаскивание не должна появляться при фокусе на её ссылке.
+      if (target && target === event.target) {
+        showLongHint(target);
+      }
+    });
+
+    document.addEventListener("focusout", hideLongHint);
+    document.addEventListener("click", hideLongHint, true);
+    document.addEventListener("keydown", function (event) {
+      if (event.key === "Escape") {
+        hideLongHint();
+      }
+    });
+    document.addEventListener("scroll", hideLongHint, true);
+    document.addEventListener("dragstart", hideLongHint, true);
+    window.addEventListener("resize", hideLongHint);
+  }
+
   function render() {
+    hideLongHint();
     activeDragContext = null;
     var parts = parseHash();
     var state = { subject: null, conspect: null, scene: null };
@@ -3794,6 +3910,7 @@
   attachSidebarResize();
   attachLayoutResize();
   attachSceneDragging();
+  attachLongHints();
 
   window.addEventListener("hashchange", function () {
     render();

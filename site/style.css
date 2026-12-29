@@ -802,10 +802,6 @@ h2 {
   line-height: 1;
 }
 
-.add-scene-hint {
-  margin-top: 0;
-}
-
 .tags-hint {
   margin: 0 0 0.85rem;
 }
@@ -1273,10 +1269,6 @@ body.scene-dragging .scene-item h3 a {
   font-style: italic;
 }
 
-.narration-hint {
-  margin: 0.35rem 0 0;
-}
-
 .local-hint {
   margin: 0.25rem 0;
   color: #92400e;
@@ -1325,10 +1317,6 @@ body.scene-dragging .scene-item h3 a {
   cursor: pointer;
   color: var(--muted);
   font-size: 0.85rem;
-}
-
-.prompt-tools h2 + .hint {
-  margin-top: 0;
 }
 
 .prompt-wish-label {
@@ -1608,10 +1596,6 @@ pre code {
   font-weight: 600;
 }
 
-.code-hint {
-  margin: 0.35rem 0 0;
-}
-
 .code-local-notice {
   margin-top: 0.35rem;
 }
@@ -1857,4 +1841,36 @@ pre code {
 .scene-item h3 .badge-local {
   margin: 0 0 0 0.4rem;
   vertical-align: 0.1em;
+}
+
+/* Подсказка по долгому наведению (data-longhint): один блок на страницу.
+   Позицию рядом с элементом считает app.js; события мыши блок не ловит,
+   поэтому не мешает выделению и кликам под ним. */
+.long-hint {
+  position: fixed;
+  z-index: 1000;
+  top: 0;
+  left: 0;
+  max-width: min(24rem, calc(100vw - 2rem));
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card-bg);
+  color: var(--fg);
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.18);
+  font-size: 0.82rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+}
+
+.long-hint.is-visible {
+  opacity: 1;
+  visibility: visible;
+}
+
+:root[data-theme="dark"] .long-hint {
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
 }
