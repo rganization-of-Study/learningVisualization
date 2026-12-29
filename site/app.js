@@ -2235,7 +2235,8 @@
       html += '<ul class="nav-subjects">';
       data.subjects.forEach(function (subject) {
         var subjectActive = state.subject && state.subject.id === subject.id;
-        html += '<li class="nav-subject"><a href="' + esc(subjectHref(subject)) + '"';
+        html += '<li class="nav-subject"><a href="' + esc(subjectHref(subject)) + '"' +
+          ' title="' + esc(subject.title) + '"';
         html += subjectActive ? ' class="active"' : "";
         html += ">" + esc(subject.title) + "</a>";
 
@@ -2243,7 +2244,8 @@
           html += '<ul class="nav-conspects">';
           subject.conspectuses.forEach(function (conspect) {
             var conspectActive = state.conspect && state.conspect.id === conspect.id;
-            html += '<li class="nav-conspect"><a href="' + esc(conspectHref(subject, conspect)) + '"';
+            html += '<li class="nav-conspect"><a href="' + esc(conspectHref(subject, conspect)) + '"' +
+              ' title="' + esc(effectiveConspectTitle(conspect)) + '"';
             html += conspectActive ? ' class="active"' : "";
             html += ">" + esc(effectiveConspectTitle(conspect)) + "</a>";
 
@@ -2254,9 +2256,9 @@
                 html += '<li class="nav-scene" draggable="true"' +
                   ' data-scene-file="' + esc(scene.file) + '"' +
                   ' data-subject-id="' + esc(subject.id) + '"' +
-                  ' data-conspect-id="' + esc(conspect.id) + '"' +
-                  ' title="Перетащите, чтобы изменить порядок фрагмента">' +
-                  '<a draggable="false" href="' + esc(sceneHref(subject, conspect, scene)) + '"';
+                  ' data-conspect-id="' + esc(conspect.id) + '">' +
+                  '<a draggable="false" href="' + esc(sceneHref(subject, conspect, scene)) + '"' +
+                  ' title="' + esc(sceneTitle(scene)) + '"';
                 html += sceneActive ? ' class="active"' : "";
                 html += ">" + esc(sceneTitle(scene)) +
                   (isLocalScene(scene) ? '<span class="nav-draft">черновик</span>' : "") +

@@ -353,17 +353,26 @@ body.layout-resizing {
   font-weight: 600;
 }
 
+/* Подписи в дереве навигации обрезаются по ширине панели с «…»: панель
+   изменяемая (180–480 px), обрезка работает при любой ширине. Полный текст
+   подписи — в title ссылки (см. renderSidebar в app.js). */
 .nav-subject > a {
   display: block;
   padding: 0.3rem 0;
   color: var(--fg);
   font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .nav-conspect > a {
   display: block;
   padding: 0.2rem 0 0.2rem 0.75rem;
   color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .nav-scene > a {
@@ -371,6 +380,9 @@ body.layout-resizing {
   padding: 0.15rem 0 0.15rem 1.5rem;
   color: var(--muted);
   font-size: 0.88rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .nav-draft {
@@ -1681,18 +1693,19 @@ pre code {
 
 /* Пользовательский и редактируемый текст (заголовки и описания фрагментов,
    пути, комментарии, названия предметов и конспектов) выводится не только
-   в `.inline-editable`, но и в списках, навигации и карточках. Здесь те же
+   в `.inline-editable`, но и в списках и карточках. Здесь те же
    данные показываются повторно, поэтому длинные неразрывные токены (URL,
    100 цифр подряд) тоже должны переноситься по символам.
    `overflow-wrap: anywhere` рвёт обычные слова только при необходимости и,
    в отличие от `word-break: break-all`, не ломает их без нужды; при этом он
    уменьшает min-content, поэтому flex- и grid-элементы (`.scene-nav`,
-   `.comment-head`, `.card` в сетке) не распирают колонку. */
+   `.comment-head`, `.card` в сетке) не распирают колонку. Ссылки дерева
+   навигации (`.nav-subject > a`, `.nav-conspect > a`, `.nav-scene > a`)
+   в правило не входят: их подписи обрезаются по ширине панели с «…», что
+   само защищает от горизонтального скролла, а перенос слов конфликтовал бы
+   с обрезкой. */
 .scene-item,
 .breadcrumbs,
-.nav-subject > a,
-.nav-conspect > a,
-.nav-scene > a,
 .scene-nav,
 .comment p,
 .comment-head,
