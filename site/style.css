@@ -223,6 +223,12 @@ h2 {
 .inline-editable {
   width: fit-content;
   max-width: 100%;
+  /* Длинные неразрывные токены (URL, 100 цифр подряд) переносятся по
+     символам, иначе текст вылезает за контентную колонку. `anywhere`
+     (а не `word-break: break-all`) рвёт обычные слова только при
+     необходимости: он влияет на min-content, но не на разрывы в строке,
+     которая и без разрыва влезает целиком. */
+  overflow-wrap: anywhere;
   border-radius: 6px;
   cursor: text;
   outline: none;
@@ -587,6 +593,10 @@ h2 {
 
 .scene-id-input {
   max-width: 100%;
+  /* Поле — flex-элемент: без min-width: 0 его автоматический минимум равен
+     ширине по атрибуту `size`, и очень длинный id мог бы распереть строку.
+     Внутри поле по-прежнему прокручивает значение по горизонтали. */
+  min-width: 0;
   padding: 0.2rem 0.45rem;
   border: 1px solid var(--line);
   border-radius: 6px;
@@ -633,6 +643,9 @@ h2 {
   border-radius: 0 var(--radius) var(--radius) 0;
   background: var(--accent-soft);
   white-space: pre-wrap;
+  /* `pre-wrap` сохраняет переносы строк, но не разрывает длинные слова —
+     добавляем перенос по символам для неразрывных последовательностей. */
+  overflow-wrap: anywhere;
 }
 
 .narration-block {
