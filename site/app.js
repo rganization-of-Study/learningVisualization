@@ -938,12 +938,15 @@
 
   function renderScene(subject, conspect, scene) {
     var index = conspect.scenes.indexOf(scene);
-    var html = renderBreadcrumbs([
-      { label: "Все предметы", href: "#/" },
-      { label: subject.title, href: subjectHref(subject) },
-      { label: conspect.title, href: conspectHref(subject, conspect) },
-      { label: scene.title },
-    ]);
+    var html = '<div class="scene-topbar">' +
+      renderBreadcrumbs([
+        { label: "Все предметы", href: "#/" },
+        { label: subject.title, href: subjectHref(subject) },
+        { label: conspect.title, href: conspectHref(subject, conspect) },
+        { label: scene.title },
+      ]) +
+      '<a class="button button-ghost copy-link" id="copy-link" href="#" role="button" title="Скопировать ссылку на этот фрагмент">Скопировать ссылку</a>' +
+      "</div>";
 
     html += "<h1>" + esc(scene.title) + "</h1>";
     html += '<p class="muted">' + esc(scene.summary) + "</p>";
@@ -952,8 +955,6 @@
     html += '<span class="badge">комментариев: ' + commentCount(scene) + "</span>";
     html += '<span class="badge">' + esc(scene.class || "Scene") + "</span>";
     html += "</div>";
-    html += '<p><a class="button button-ghost" id="copy-link" href="#" role="button">Скопировать ссылку на фрагмент</a></p>';
-
     html += renderPromptTools(subject, conspect, scene);
     html += renderNarration(scene);
 

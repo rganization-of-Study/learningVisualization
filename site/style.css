@@ -226,6 +226,25 @@ h2 {
   color: var(--muted);
 }
 
+.scene-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.scene-topbar .breadcrumbs {
+  margin: 0;
+}
+
+.scene-topbar .copy-link {
+  margin-left: auto;
+  padding: 0.35rem 0.8rem;
+  font-size: 0.82rem;
+}
+
 .muted {
   color: var(--muted);
 }
