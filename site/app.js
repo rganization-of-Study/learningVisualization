@@ -1032,7 +1032,7 @@
         '<button type="button" class="button-link" id="scene-meta-reset">Вернуть оригинал</button>';
     } else {
       html +=
-        "Двойной клик по заголовку или описанию — редактировать. Поле id меняет имя файла фрагмента. Изменения сохранятся только в этом браузере.";
+        "Двойной клик по заголовку или описанию — редактировать; клик вне текста сохраняет правку. Поле id меняет имя файла фрагмента. Изменения сохранятся только в этом браузере.";
     }
     return html + "</p>";
   }
@@ -1060,55 +1060,6 @@
     );
   }
 
-  function beginSceneMetaEdit(scene, kind) {
-    var slot = document.getElementById("scene-" + kind + "-slot");
-    if (!slot) {
-      return;
-    }
-    var value = kind === "title" ? sceneTitle(scene) : sceneSummary(scene);
-    var label = kind === "title" ? "Заголовок фрагмента" : "Описание фрагмента";
-    slot.innerHTML =
-      '<div class="inline-editor inline-editor-' + kind + '">' +
-      '<input type="text" class="inline-editor-input" id="scene-meta-input" ' +
-      'value="' + esc(value) + '" aria-label="' + esc(label) + '" ' +
-      'autocomplete="off" spellcheck="false" />' +
-      '<div class="inline-editor-actions">' +
-      '<button type="button" class="button" id="scene-meta-save">Сохранить</button> ' +
-      '<button type="button" class="button button-ghost" id="scene-meta-cancel">Отмена</button>' +
-      "</div></div>";
-
-    var input = document.getElementById("scene-meta-input");
-    input.focus();
-    input.select();
-
-    function save() {
-      var text = input.value.replace(/\s+/g, " ").trim();
-      if (!text) {
-        input.classList.add("is-invalid");
-        input.focus();
-        return;
-      }
-      var patch = {};
-      patch[kind] = text;
-      storeSceneMeta(scene, patch);
-      render();
-    }
-
-    input.addEventListener("keydown", function (event) {
-      if (event.key === "Enter") {
-        event.preventDefault();
-        save();
-      } else if (event.key === "Escape") {
-        event.preventDefault();
-        render();
-      }
-    });
-    document.getElementById("scene-meta-save").addEventListener("click", save);
-    document.getElementById("scene-meta-cancel").addEventListener("click", function () {
-      render();
-    });
-  }
-
   function setSceneHash(href) {
     if (window.history && window.history.replaceState) {
       window.history.replaceState(null, "", href);
@@ -1118,22 +1069,92 @@
     return false;
   }
 
-  function attachSceneMetaEditing(subject, conspect, scene) {
-    ["title", "summary"].forEach(function (kind) {
-      var el = document.getElementById("scene-" + kind);
-      if (!el) {
+  function attachInlineTextEditing(scene, kind) {
+    var el = document.getElementById("scene-" + kind);
+    if (!el) {
+      return;
+    }
+    var text = el.querySelector(".inline-editable-text");
+    if (!text) {
+      return;
+    }
+
+    function begin() {
+      if (text.isContentEditable) {
         return;
       }
-      el.addEventListener("dblclick", function (event) {
-        event.preventDefault();
-        beginSceneMetaEdit(scene, kind);
-      });
-      el.addEventListener("keydown", function (event) {
-        if (event.key === "Enter" || event.key === "F2") {
+      var original = text.textContent;
+      var cancelled = false;
+      var finished = false;
+
+      text.setAttribute("contenteditable", "plaintext-only");
+      el.classList.add("is-editing");
+      text.focus({ preventScroll: true });
+
+      function onKey(event) {
+        if (event.key === "Enter") {
           event.preventDefault();
-          beginSceneMetaEdit(scene, kind);
+          text.blur();
+        } else if (event.key === "Escape") {
+          event.preventDefault();
+          cancelled = true;
+          text.blur();
         }
+      }
+
+      function finish() {
+        if (finished) {
+          return;
+        }
+        finished = true;
+        var value = (text.innerText || text.textContent || "")
+          .replace(/\s+/g, " ")
+          .trim();
+        var previous = original.replace(/\s+/g, " ").trim();
+        text.removeEventListener("keydown", onKey);
+        text.removeAttribute("contenteditable");
+        text.classList.remove("is-editing");
+        el.classList.remove("is-editing");
+        if (cancelled || !value || value === previous) {
+          text.textContent = original;
+          return;
+        }
+        text.textContent = value;
+        var patch = {};
+        patch[kind] = value;
+        storeSceneMeta(scene, patch);
+        window.setTimeout(render, 60);
+      }
+
+      text.addEventListener("keydown", onKey);
+      text.addEventListener("blur", finish, { once: true });
+    }
+
+    el.addEventListener("dblclick", function (event) {
+      event.preventDefault();
+      begin();
+    });
+    el.addEventListener("keydown", function (event) {
+      if (
+        !text.isContentEditable &&
+        (event.key === "Enter" || event.key === "F2")
+      ) {
+        event.preventDefault();
+        begin();
+      }
+    });
+    var mark = el.querySelector(".inline-edit-mark");
+    if (mark) {
+      mark.addEventListener("click", function (event) {
+        event.stopPropagation();
+        begin();
       });
+    }
+  }
+
+  function attachSceneMetaEditing(subject, conspect, scene) {
+    ["title", "summary"].forEach(function (kind) {
+      attachInlineTextEditing(scene, kind);
     });
 
     var reset = document.getElementById("scene-meta-reset");
@@ -1246,20 +1267,18 @@
       { label: sceneTitle(scene) },
     ]);
 
-    html += '<div id="scene-title-slot">' +
-      '<h1 class="inline-editable" id="scene-title" tabindex="0" role="button" ' +
+    html += '<h1 class="inline-editable" id="scene-title" tabindex="0" role="button" ' +
       'title="Двойной клик — изменить заголовок" ' +
       'aria-label="Заголовок фрагмента. Двойной клик или Enter — изменить.">' +
       '<span class="inline-editable-text">' + esc(sceneTitle(scene)) + "</span>" +
       '<span class="inline-edit-mark">' + EDIT_MARK_SVG + "</span>" +
-      "</h1></div>";
-    html += '<div id="scene-summary-slot">' +
-      '<p class="muted inline-editable" id="scene-summary" tabindex="0" role="button" ' +
+      "</h1>";
+    html += '<p class="muted inline-editable" id="scene-summary" tabindex="0" role="button" ' +
       'title="Двойной клик — изменить описание" ' +
       'aria-label="Описание фрагмента. Двойной клик или Enter — изменить.">' +
       '<span class="inline-editable-text">' + esc(sceneSummary(scene)) + "</span>" +
       '<span class="inline-edit-mark">' + EDIT_MARK_SVG + "</span>" +
-      "</p></div>";
+      "</p>";
     html += renderSceneMetaHint(scene);
     html += '<div class="badges">';
     html += '<span class="badge">фрагмент ' + (index + 1) + " из " + conspect.scenes.length + "</span>";

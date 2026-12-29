@@ -260,42 +260,20 @@ h2 {
   opacity: 1;
 }
 
-.inline-editor {
-  margin: 0.35rem 0 0.75rem;
-}
-
-.inline-editor-input {
-  width: 100%;
-  padding: 0.35rem 0.55rem;
-  border: 1px solid var(--accent);
-  border-radius: 8px;
-  background: var(--card-bg);
+.inline-editable.is-editing {
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 1px var(--accent);
   color: var(--fg);
-  font: inherit;
-  line-height: 1.4;
+  min-width: 4ch;
 }
 
-.inline-editor-title .inline-editor-input {
-  font-size: 1.8rem;
-  font-weight: 700;
-  line-height: 1.25;
+.inline-editable.is-editing .inline-edit-mark {
+  display: none;
 }
 
-.inline-editor-summary .inline-editor-input {
-  font-size: 1rem;
-}
-
-.inline-editor-input.is-invalid {
-  border-color: #dc2626;
-  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.18);
-}
-
-.inline-editor-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 0.5rem;
-  margin-top: 0.5rem;
+.inline-editable-text[contenteditable] {
+  outline: none;
+  cursor: text;
 }
 
 .scene-edit-hint {
