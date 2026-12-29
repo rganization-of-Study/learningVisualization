@@ -22,6 +22,9 @@
   var sidebarWidth = SIDEBAR_DEFAULT;
   var STATUS_KEY = "learningVisualization.statusOverrides";
   var NARRATION_KEY = "learningVisualization.narrationEdits";
+  var SCENE_META_KEY = "learningVisualization.sceneMetaEdits";
+  var EDIT_MARK_SVG =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
 
   function applyTheme(theme) {
     var root = document.documentElement;
@@ -221,6 +224,60 @@
     return typeof text === "string" && text.trim() ? text : null;
   }
 
+  function getSceneMetaEdit(scene) {
+    var edit = readStore(SCENE_META_KEY)[scene.file];
+    return edit && typeof edit === "object" && !Array.isArray(edit) ? edit : {};
+  }
+
+  function sceneTitle(scene) {
+    var edit = getSceneMetaEdit(scene);
+    return typeof edit.title === "string" && edit.title.trim()
+      ? edit.title
+      : scene.title;
+  }
+
+  function sceneSummary(scene) {
+    var edit = getSceneMetaEdit(scene);
+    return typeof edit.summary === "string" && edit.summary.trim()
+      ? edit.summary
+      : scene.summary;
+  }
+
+  function hasSceneMetaEdit(scene) {
+    var edit = getSceneMetaEdit(scene);
+    return Object.keys(edit).some(function (key) {
+      return typeof edit[key] === "string" && edit[key].trim();
+    });
+  }
+
+  function storeSceneMeta(scene, patch) {
+    var edits = readStore(SCENE_META_KEY);
+    var current =
+      edits[scene.file] && typeof edits[scene.file] === "object"
+        ? edits[scene.file]
+        : {};
+    Object.keys(patch).forEach(function (key) {
+      var value = patch[key];
+      if (typeof value !== "string" || !value.trim()) {
+        delete current[key];
+      } else {
+        current[key] = value.trim();
+      }
+    });
+    if (current.title === (scene.title || "").trim()) {
+      delete current.title;
+    }
+    if (current.summary === (scene.summary || "").trim()) {
+      delete current.summary;
+    }
+    if (Object.keys(current).length) {
+      edits[scene.file] = current;
+    } else {
+      delete edits[scene.file];
+    }
+    writeStore(SCENE_META_KEY, edits);
+  }
+
   function legacyCopyText(text) {
     var area = document.createElement("textarea");
     area.value = text;
@@ -282,9 +339,9 @@
       "- Репозиторий: " + repoHomeUrl(),
       "- Предмет: " + subject.title + " (`" + subject.dir + "`)",
       "- Конспект: " + conspect.title + " (`" + conspect.dir + "`)",
-      "- Фрагмент: " + scene.title + " — `" + scene.file + "`",
+      "- Фрагмент: " + sceneTitle(scene) + " — `" + scene.file + "`",
       "- Класс сцены: `" + (scene.class || "Scene") + "`",
-      "- Краткое описание: " + (scene.summary || "не задано"),
+      "- Краткое описание: " + (sceneSummary(scene) || "не задано"),
       "- Текст озвучки: " + (narration || "не задан"),
       "",
       "## Текущий исходник фрагмента",
@@ -642,7 +699,7 @@
   }
 
   function issueUrl(subject, conspect, scene) {
-    var title = "[comment] " + conspect.title + " / " + scene.title;
+    var title = "[comment] " + conspect.title + " / " + sceneTitle(scene);
     var body = [
       "**Фрагмент:** `" + scene.file + "`",
       "**Конспект:** " + conspect.title + " (" + subject.title + ")",
@@ -774,7 +831,7 @@
                 var sceneActive = state.scene && state.scene.id === scene.id;
                 html += '<li class="nav-scene"><a href="' + esc(sceneHref(subject, conspect, scene)) + '"';
                 html += sceneActive ? ' class="active"' : "";
-                html += ">" + esc(scene.title) + "</a></li>";
+                html += ">" + esc(sceneTitle(scene)) + "</a></li>";
               });
               html += "</ul>";
             }
@@ -902,8 +959,8 @@
     html += '<ul class="scene-list">';
     conspect.scenes.forEach(function (scene, index) {
       html += '<li class="scene-item"><h3><a href="' + esc(sceneHref(subject, conspect, scene)) + '">';
-      html += (index + 1) + ". " + esc(scene.title) + "</a></h3>";
-      html += "<p>" + esc(scene.summary) + "</p>";
+      html += (index + 1) + ". " + esc(sceneTitle(scene)) + "</a></h3>";
+      html += "<p>" + esc(sceneSummary(scene)) + "</p>";
       html += '<p class="scene-meta">' + esc(scene.file) + " · комментариев: " + commentCount(scene) + "</p></li>";
     });
     html += "</ul>";
@@ -936,6 +993,97 @@
     return html;
   }
 
+  function renderSceneMetaHint(scene) {
+    var html = '<p class="hint scene-edit-hint">';
+    if (hasSceneMetaEdit(scene)) {
+      html +=
+        "Заголовок и описание изменены только в этом браузере — в репозитории остались исходные значения. " +
+        '<button type="button" class="button-link" id="scene-meta-reset">Вернуть оригинал</button>';
+    } else {
+      html +=
+        "Двойной клик по заголовку или описанию — редактировать. Изменения сохранятся только в этом браузере.";
+    }
+    return html + "</p>";
+  }
+
+  function beginSceneMetaEdit(scene, kind) {
+    var slot = document.getElementById("scene-" + kind + "-slot");
+    if (!slot) {
+      return;
+    }
+    var value = kind === "title" ? sceneTitle(scene) : sceneSummary(scene);
+    var label = kind === "title" ? "Заголовок фрагмента" : "Описание фрагмента";
+    slot.innerHTML =
+      '<div class="inline-editor inline-editor-' + kind + '">' +
+      '<input type="text" class="inline-editor-input" id="scene-meta-input" ' +
+      'value="' + esc(value) + '" aria-label="' + esc(label) + '" ' +
+      'autocomplete="off" spellcheck="false" />' +
+      '<div class="inline-editor-actions">' +
+      '<button type="button" class="button" id="scene-meta-save">Сохранить</button> ' +
+      '<button type="button" class="button button-ghost" id="scene-meta-cancel">Отмена</button>' +
+      "</div></div>";
+
+    var input = document.getElementById("scene-meta-input");
+    input.focus();
+    input.select();
+
+    function save() {
+      var text = input.value.replace(/\s+/g, " ").trim();
+      if (!text) {
+        input.classList.add("is-invalid");
+        input.focus();
+        return;
+      }
+      var patch = {};
+      patch[kind] = text;
+      storeSceneMeta(scene, patch);
+      render();
+    }
+
+    input.addEventListener("keydown", function (event) {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        save();
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        render();
+      }
+    });
+    document.getElementById("scene-meta-save").addEventListener("click", save);
+    document.getElementById("scene-meta-cancel").addEventListener("click", function () {
+      render();
+    });
+  }
+
+  function attachSceneMetaEditing(scene) {
+    ["title", "summary"].forEach(function (kind) {
+      var el = document.getElementById("scene-" + kind);
+      if (!el) {
+        return;
+      }
+      el.addEventListener("dblclick", function (event) {
+        event.preventDefault();
+        beginSceneMetaEdit(scene, kind);
+      });
+      el.addEventListener("keydown", function (event) {
+        if (event.key === "Enter" || event.key === "F2") {
+          event.preventDefault();
+          beginSceneMetaEdit(scene, kind);
+        }
+      });
+    });
+
+    var reset = document.getElementById("scene-meta-reset");
+    if (reset) {
+      reset.addEventListener("click", function () {
+        var edits = readStore(SCENE_META_KEY);
+        delete edits[scene.file];
+        writeStore(SCENE_META_KEY, edits);
+        render();
+      });
+    }
+  }
+
   function renderScene(subject, conspect, scene) {
     var index = conspect.scenes.indexOf(scene);
     var html = '<div class="scene-topbar">' +
@@ -943,7 +1091,7 @@
         { label: "Все предметы", href: "#/" },
         { label: subject.title, href: subjectHref(subject) },
         { label: conspect.title, href: conspectHref(subject, conspect) },
-        { label: scene.title },
+        { label: sceneTitle(scene) },
       ]) +
       '<a class="button button-ghost copy-link" id="copy-link" href="#" role="button" title="Скопировать ссылку на этот фрагмент" aria-label="Скопировать ссылку на этот фрагмент">' +
       '<svg class="copy-link-icon copy-link-icon-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>' +
@@ -951,8 +1099,21 @@
       "</a>" +
       "</div>";
 
-    html += "<h1>" + esc(scene.title) + "</h1>";
-    html += '<p class="muted">' + esc(scene.summary) + "</p>";
+    html += '<div id="scene-title-slot">' +
+      '<h1 class="inline-editable" id="scene-title" tabindex="0" role="button" ' +
+      'title="Двойной клик — изменить заголовок" ' +
+      'aria-label="Заголовок фрагмента. Двойной клик или Enter — изменить.">' +
+      '<span class="inline-editable-text">' + esc(sceneTitle(scene)) + "</span>" +
+      '<span class="inline-edit-mark">' + EDIT_MARK_SVG + "</span>" +
+      "</h1></div>";
+    html += '<div id="scene-summary-slot">' +
+      '<p class="muted inline-editable" id="scene-summary" tabindex="0" role="button" ' +
+      'title="Двойной клик — изменить описание" ' +
+      'aria-label="Описание фрагмента. Двойной клик или Enter — изменить.">' +
+      '<span class="inline-editable-text">' + esc(sceneSummary(scene)) + "</span>" +
+      '<span class="inline-edit-mark">' + EDIT_MARK_SVG + "</span>" +
+      "</p></div>";
+    html += renderSceneMetaHint(scene);
     html += '<div class="badges">';
     html += '<span class="badge">фрагмент ' + (index + 1) + " из " + conspect.scenes.length + "</span>";
     html += '<span class="badge">комментариев: ' + commentCount(scene) + "</span>";
@@ -973,10 +1134,10 @@
     if (prev || next) {
       html += '<nav class="scene-nav" aria-label="Соседние фрагменты">';
       html += prev
-        ? '<a class="prev" href="' + esc(sceneHref(subject, conspect, prev)) + '">← ' + esc(prev.title) + "</a>"
+        ? '<a class="prev" href="' + esc(sceneHref(subject, conspect, prev)) + '">← ' + esc(sceneTitle(prev)) + "</a>"
         : "<span></span>";
       html += next
-        ? '<a class="next" href="' + esc(sceneHref(subject, conspect, next)) + '">' + esc(next.title) + " →</a>"
+        ? '<a class="next" href="' + esc(sceneHref(subject, conspect, next)) + '">' + esc(sceneTitle(next)) + " →</a>"
         : "<span></span>";
       html += "</nav>";
     }
@@ -1076,12 +1237,13 @@
       return;
     }
     state.scene = scene;
-    setTitle(scene.title + " — " + conspect.title);
+    setTitle(sceneTitle(scene) + " — " + conspect.title);
     renderSidebar(state);
     contentEl.innerHTML = renderScene(subject, conspect, scene);
     attachCopyLink();
     attachPromptTools(subject, conspect, scene);
     attachNarrationTools(scene);
+    attachSceneMetaEditing(scene);
   }
 
   updateVersionFooter();
