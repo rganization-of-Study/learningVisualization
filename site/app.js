@@ -1041,7 +1041,7 @@
 
     if (localText) {
       html += '<div class="local-notice">' +
-        '<p class="local-hint">Изменена локально — в репозитории остался исходный текст.</p>' +
+        '<p class="local-hint">Изменена — в репозитории остался исходный текст.</p>' +
         '<button type="button" class="button-link" id="narration-reset">Вернуть оригинал</button>' +
         "</div>";
       if (original) {
@@ -1628,6 +1628,42 @@
 
   function isLocalScene(scene) {
     return !!(scene && scene.local);
+  }
+
+  // Локальные правки элемента для метки «изменён» в списках. Правка кода
+  // проверяется через `!== null`: пустой код — такая же правка, как и любой
+  // другой текст.
+  function hasSceneLocalEdits(scene) {
+    if (isLocalScene(scene) || hasSceneMetaEdit(scene)) {
+      return true;
+    }
+    if (getNarrationEdit(scene) !== null) {
+      return true;
+    }
+    return getCodeEdit(scene) !== null;
+  }
+
+  function hasConspectLocalEdits(conspect) {
+    if (
+      hasConspectMetaEdit(conspect) ||
+      hasConspectTagEdit(conspect) ||
+      hasSceneOrder(conspect) ||
+      removedScenesForConspect(conspect).length
+    ) {
+      return true;
+    }
+    if (effectiveStatus(conspect) !== (conspect.status || "draft")) {
+      return true;
+    }
+    return (conspect.scenes || []).some(function (scene) {
+      return hasSceneLocalEdits(scene);
+    });
+  }
+
+  function hasSubjectLocalEdits(subject) {
+    return (subject.conspectuses || []).some(function (conspect) {
+      return hasConspectLocalEdits(conspect);
+    });
   }
 
   function readLocalScenes() {
@@ -2327,6 +2363,7 @@
         html += '<p class="card-meta">' + subject.conspectuses.length + " " +
           plural(subject.conspectuses.length, "конспект", "конспекта", "конспектов") +
           " · " + scenes + " " + plural(scenes, "фрагмент", "фрагмента", "фрагментов") +
+          (hasSubjectLocalEdits(subject) ? ' <span class="badge badge-local">изменён</span>' : "") +
           "</p></article>";
       });
       html += "</div>";
@@ -2353,7 +2390,9 @@
         html += "<p>" + esc(effectiveConspectDescription(conspect)) + "</p>";
         html += '<p class="card-meta">' + conspect.scenes.length + " " +
           plural(conspect.scenes.length, "фрагмент", "фрагмента", "фрагментов") +
-          " · " + esc(STATUS_LABELS[effectiveStatus(conspect)] || effectiveStatus(conspect)) + "</p></article>";
+          " · " + esc(STATUS_LABELS[effectiveStatus(conspect)] || effectiveStatus(conspect)) +
+          (hasConspectLocalEdits(conspect) ? ' <span class="badge badge-local">изменён</span>' : "") +
+          "</p></article>";
       });
       html += "</div>";
     }
@@ -2366,7 +2405,7 @@
     var status = effectiveStatus(conspect);
     html += '<span class="badge status-' + esc(status) + '">' + esc(STATUS_LABELS[status] || status) + "</span>";
     if (status !== (conspect.status || "draft")) {
-      html += '<span class="badge badge-local">изменён локально</span>';
+      html += '<span class="badge badge-local">изменён</span>';
     }
     effectiveConspectTags(conspect).forEach(function (tag, index) {
       html += '<span class="badge badge-tag" data-tag="' + esc(tag) + '" data-tag-index="' + index + '">' +
@@ -2437,6 +2476,7 @@
       html += '<li class="removed-scene">' +
         '<span class="removed-scene-text">' +
         '<span class="removed-scene-title">' + esc(title) + "</span>" +
+        (hasSceneLocalEdits(scene) ? ' <span class="badge badge-local">изменён</span>' : "") +
         '<span class="removed-scene-path">' + esc(scenePath(conspect, scene)) + "</span>" +
         "</span>" +
         '<button type="button" class="button-link restore-scene" ' +
@@ -2484,7 +2524,9 @@
         ' data-conspect-id="' + esc(conspect.id) + '"' +
         ' title="Перетащите, чтобы изменить порядок фрагмента">' +
         '<h3><a draggable="false" href="' + esc(sceneHref(subject, conspect, scene)) + '">';
-      html += (index + 1) + ". " + esc(sceneTitle(scene)) + "</a></h3>";
+      html += (index + 1) + ". " + esc(sceneTitle(scene)) + "</a>" +
+        (hasSceneLocalEdits(scene) ? ' <span class="badge badge-local">изменён</span>' : "") +
+        "</h3>";
       if (isLocalScene(scene)) {
         html += '<p class="scene-draft-note"><span class="badge badge-local">черновик в браузере</span></p>';
       }
@@ -3274,7 +3316,7 @@
     }
     var original = normalizeCode(scene.code || "");
     var html = '<div class="local-notice code-local-notice">' +
-      '<p class="local-hint">Изменена локально — в репозитории остался исходный код.</p>' +
+      '<p class="local-hint">Изменена — в репозитории остался исходный код.</p>' +
       '<button type="button" class="button-link" id="code-reset">Вернуть оригинал</button>' +
       "</div>";
     if (original.trim()) {
