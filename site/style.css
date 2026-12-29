@@ -355,7 +355,7 @@ body.layout-resizing {
 
 /* Подписи в дереве навигации обрезаются по ширине панели с «…»: панель
    изменяемая (180–480 px), обрезка работает при любой ширине. Полный текст
-   подписи — в title ссылки (см. renderSidebar в app.js). */
+   подписи — в data-longhint ссылки (подсказка по долгому наведению, attachLongHints в app.js). */
 .nav-subject > a {
   display: block;
   padding: 0.3rem 0;
