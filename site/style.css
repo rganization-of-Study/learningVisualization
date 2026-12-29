@@ -740,7 +740,7 @@ pre code {
 }
 
 .hint {
-  max-width: 60ch;
+  max-width: none;
   color: var(--muted);
   font-size: 0.85rem;
 }
