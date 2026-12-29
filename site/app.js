@@ -33,6 +33,7 @@
   var CONSPECT_META_KEY = "learningVisualization.conspectMetaEdits";
   var CONSPECT_TAGS_KEY = "learningVisualization.conspectTagEdits";
   var LOCAL_SCENES_KEY = "learningVisualization.localScenes";
+  var SCENE_ORDER_KEY = "learningVisualization.sceneOrder";
   var SCENE_ID_RE = /^[a-z0-9]+(?:_[a-z0-9]+)*$/;
   var EDIT_MARK_SVG =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
@@ -393,12 +394,172 @@
       : sceneIdParts(scene).slug;
   }
 
+  // Локальный порядок задаёт префикс поверх исходного из `scene.id`; сам id
+  // в данных и имя файла в репозитории при этом не меняются.
+  function effectiveScenePrefix(scene) {
+    return typeof scene._orderPrefix === "string" && scene._orderPrefix
+      ? scene._orderPrefix
+      : sceneIdParts(scene).prefix;
+  }
+
   function effectiveSceneId(scene) {
-    return sceneIdParts(scene).prefix + effectiveSceneSlug(scene);
+    return effectiveScenePrefix(scene) + effectiveSceneSlug(scene);
   }
 
   function scenePath(conspect, scene) {
     return conspect.dir + "/scenes/" + effectiveSceneId(scene) + ".py";
+  }
+
+  // Порядок фрагментов, заданный перетаскиванием, хранится отдельно от
+  // данных: конспект → список `scene.file`. Ключ конспекта удаляется, когда
+  // порядок сброшен, а общий ключ — когда списков не осталось (как в
+  // writeTagStore и writeLocalScenesStore).
+  function readSceneOrders() {
+    var store = readStore(SCENE_ORDER_KEY);
+    return store && typeof store === "object" && !Array.isArray(store) ? store : {};
+  }
+
+  function writeSceneOrderStore(store) {
+    var cleaned = {};
+    Object.keys(store).forEach(function (dir) {
+      var list = store[dir];
+      if (!Array.isArray(list)) {
+        return;
+      }
+      var files = list.filter(function (file) {
+        return typeof file === "string" && file;
+      });
+      if (files.length) {
+        cleaned[dir] = files;
+      }
+    });
+    if (Object.keys(cleaned).length) {
+      writeStore(SCENE_ORDER_KEY, cleaned);
+      return;
+    }
+    try {
+      window.localStorage.removeItem(SCENE_ORDER_KEY);
+    } catch (error) {
+      /* приватный режим: значение применится, но не сохранится */
+    }
+  }
+
+  function savedSceneOrder(conspect) {
+    var list = readSceneOrders()[conspect.dir];
+    if (!Array.isArray(list)) {
+      return null;
+    }
+    var files = list.filter(function (file) {
+      return typeof file === "string" && file;
+    });
+    return files.length ? files : null;
+  }
+
+  function hasSceneOrder(conspect) {
+    return savedSceneOrder(conspect) !== null;
+  }
+
+  function storeSceneOrder(conspect, files) {
+    var store = readSceneOrders();
+    if (Array.isArray(files) && files.length) {
+      store[conspect.dir] = files.slice();
+    } else {
+      delete store[conspect.dir];
+    }
+    writeSceneOrderStore(store);
+  }
+
+  function appendSceneOrderFile(conspect, file) {
+    var order = savedSceneOrder(conspect);
+    if (!order || order.indexOf(file) !== -1) {
+      return;
+    }
+    order.push(file);
+    storeSceneOrder(conspect, order);
+  }
+
+  function removeSceneOrderFile(conspect, file) {
+    var order = savedSceneOrder(conspect);
+    if (!order) {
+      return;
+    }
+    storeSceneOrder(
+      conspect,
+      order.filter(function (item) {
+        return item !== file;
+      })
+    );
+  }
+
+  function padScenePrefix(index) {
+    var value = String(index);
+    while (value.length < 2) {
+      value = "0" + value;
+    }
+    return value + "_";
+  }
+
+  // Исходный порядок из `data.js` запоминается один раз на фрагмент: он нужен,
+  // чтобы сброс порядка вернул данные на место, а не оставил текущую
+  // перестановку. Черновики, добавленные позже, получают место в конце.
+  function captureBaseOrder(conspect) {
+    var scenes = conspect.scenes || [];
+    var max = -1;
+    scenes.forEach(function (scene) {
+      if (typeof scene._baseOrder === "number" && scene._baseOrder > max) {
+        max = scene._baseOrder;
+      }
+    });
+    scenes.forEach(function (scene) {
+      if (typeof scene._baseOrder !== "number") {
+        max += 1;
+        scene._baseOrder = max;
+      }
+    });
+  }
+
+  function applySceneOrder(conspect) {
+    if (!conspect || !Array.isArray(conspect.scenes)) {
+      return;
+    }
+    captureBaseOrder(conspect);
+    var order = savedSceneOrder(conspect);
+    if (order) {
+      var positions = {};
+      order.forEach(function (file, index) {
+        if (!Object.prototype.hasOwnProperty.call(positions, file)) {
+          positions[file] = index;
+        }
+      });
+      conspect.scenes.sort(function (left, right) {
+        var leftIndex = Object.prototype.hasOwnProperty.call(positions, left.file)
+          ? positions[left.file]
+          : Infinity;
+        var rightIndex = Object.prototype.hasOwnProperty.call(positions, right.file)
+          ? positions[right.file]
+          : Infinity;
+        if (leftIndex !== rightIndex) {
+          return leftIndex - rightIndex;
+        }
+        return left._baseOrder - right._baseOrder;
+      });
+      conspect.scenes.forEach(function (scene, index) {
+        scene._orderPrefix = padScenePrefix(index);
+      });
+      return;
+    }
+    conspect.scenes.sort(function (left, right) {
+      return left._baseOrder - right._baseOrder;
+    });
+    conspect.scenes.forEach(function (scene) {
+      delete scene._orderPrefix;
+    });
+  }
+
+  function applyAllSceneOrders() {
+    data.subjects.forEach(function (subject) {
+      (subject.conspectuses || []).forEach(applySceneOrder);
+    });
   }
 
   function hasSceneMetaEdit(scene) {
@@ -1188,7 +1349,7 @@
   function nextScenePrefix(conspect) {
     var max = -1;
     (conspect.scenes || []).forEach(function (scene) {
-      var prefix = parseInt(sceneIdParts(scene).prefix, 10);
+      var prefix = parseInt(effectiveScenePrefix(scene), 10);
       if (!isNaN(prefix) && prefix > max) {
         max = prefix;
       }
@@ -1391,6 +1552,10 @@
       return item && item.id !== scene.id;
     });
     writeLocalScenesStore(store);
+    // Порядок ссылается на файлы: удалённый черновик не должен оставлять
+    // «дыру» в сохранённом списке.
+    removeSceneOrderFile(conspect, scene.file);
+    applySceneOrder(conspect);
 
     // Правки метаданных и озвучки привязаны к scene.file, а не к id:
     // после правки id ключ остаётся прежним.
@@ -1415,6 +1580,9 @@
       var scene = createLocalDraft(conspect);
       conspect.scenes.push(scene);
       storeLocalDraft(conspect, scene);
+      // Новый черновик встаёт в конец и получает следующий префикс.
+      appendSceneOrderFile(conspect, scene.file);
+      applySceneOrder(conspect);
       setSceneHash(sceneHref(subject, conspect, scene));
       render();
       window.scrollTo(0, 0);
@@ -1436,6 +1604,302 @@
         return;
       }
       deleteLocalDraft(subject, conspect, scene);
+    });
+  }
+
+  // Перетаскивание фрагментов. Порядок задаётся мышью в двух местах: в дереве
+  // навигации (активный конспект) и в списке карточек на странице конспекта.
+  // Оба списка живут в DOM одновременно, поэтому обработчики висят на
+  // document, а состояние перетаскивания общее: исходная карточка скрывается
+  // сразу в обоих списках.
+  var activeDragContext = null;
+  var dragState = null;
+
+  function dragItemFromEvent(event) {
+    var target = event.target;
+    return target && target.closest ? target.closest("[data-scene-file]") : null;
+  }
+
+  function dragListFromEvent(event) {
+    var target = event.target;
+    return target && target.closest ? target.closest("[data-scene-list]") : null;
+  }
+
+  function validDragItem(item) {
+    return !!(
+      item &&
+      dragState &&
+      item.getAttribute("data-conspect-id") === dragState.conspect.id &&
+      item.getAttribute("data-subject-id") === dragState.subjectId
+    );
+  }
+
+  function validDragList(list) {
+    return !!(
+      list &&
+      dragState &&
+      list.getAttribute("data-scene-list") === dragState.conspect.dir
+    );
+  }
+
+  function clearDropIndicators() {
+    Array.prototype.forEach.call(
+      document.querySelectorAll(".drop-before, .drop-after, .drop-end"),
+      function (element) {
+        element.classList.remove("drop-before", "drop-after", "drop-end");
+      }
+    );
+    if (dragState) {
+      dragState.dropTarget = null;
+    }
+  }
+
+  function cleanupSceneDrag() {
+    Array.prototype.forEach.call(
+      document.querySelectorAll(".is-dragging"),
+      function (element) {
+        element.classList.remove("is-dragging");
+      }
+    );
+    document.body.classList.remove("scene-dragging");
+    clearDropIndicators();
+    dragState = null;
+  }
+
+  function markDropIndicator(element, place) {
+    if (!dragState) {
+      return;
+    }
+    if (
+      dragState.dropTarget &&
+      dragState.dropTarget.element === element &&
+      dragState.dropTarget.place === place
+    ) {
+      return;
+    }
+    clearDropIndicators();
+    element.classList.add(place === "before" ? "drop-before" : "drop-after");
+    dragState.dropTarget = { element: element, place: place };
+  }
+
+  // Место вставки — по середине элемента под указателем; ниже последнего
+  // элемента (или в пустом списке) линия уходит в конец.
+  function sceneDropPoint(list, clientY) {
+    var items = Array.prototype.slice.call(
+      list.querySelectorAll("[data-scene-file]")
+    );
+    for (var index = 0; index < items.length; index += 1) {
+      var rect = items[index].getBoundingClientRect();
+      if (clientY < rect.top + rect.height / 2) {
+        return { element: items[index], place: "before" };
+      }
+    }
+    if (items.length) {
+      return { element: items[items.length - 1], place: "after" };
+    }
+    return { element: list, place: "end" };
+  }
+
+  function moveSceneFile(conspect, file, targetFile, place) {
+    var files = conspect.scenes.map(function (scene) {
+      return scene.file;
+    });
+    var from = files.indexOf(file);
+    if (from === -1) {
+      return false;
+    }
+    var next = files.slice();
+    next.splice(from, 1);
+    var insertAt = next.length;
+    if (place !== "end" && targetFile) {
+      var targetIndex = next.indexOf(targetFile);
+      if (targetIndex === -1) {
+        return false;
+      }
+      insertAt = place === "before" ? targetIndex : targetIndex + 1;
+    }
+    next.splice(insertAt, 0, file);
+    if (next.join("\n") === files.join("\n")) {
+      return false;
+    }
+    // Возврат к исходному порядку из data.js не оставляет локальной правки.
+    var base = conspect.scenes
+      .slice()
+      .sort(function (left, right) {
+        return left._baseOrder - right._baseOrder;
+      })
+      .map(function (scene) {
+        return scene.file;
+      });
+    storeSceneOrder(
+      conspect,
+      next.join("\n") === base.join("\n") ? [] : next
+    );
+    return true;
+  }
+
+  function commitSceneDrop(conspect, list, clientY) {
+    var point = sceneDropPoint(list, clientY);
+    var file = dragState.file;
+    if (
+      point.place !== "end" &&
+      point.element.getAttribute("data-scene-file") === file
+    ) {
+      return false;
+    }
+    var targetFile =
+      point.place === "end" ? null : point.element.getAttribute("data-scene-file");
+    return moveSceneFile(conspect, file, targetFile, point.place);
+  }
+
+  function attachSceneDragging() {
+    document.addEventListener("dragstart", function (event) {
+      if (!activeDragContext || !activeDragContext.conspect) {
+        return;
+      }
+      var item = dragItemFromEvent(event);
+      if (!item || !item.closest("[data-scene-list]")) {
+        return;
+      }
+      var file = item.getAttribute("data-scene-file");
+      if (
+        !file ||
+        item.getAttribute("data-conspect-id") !== activeDragContext.conspect.id ||
+        item.getAttribute("data-subject-id") !== activeDragContext.subject.id
+      ) {
+        return;
+      }
+      dragState = {
+        file: file,
+        subjectId: activeDragContext.subject.id,
+        conspect: activeDragContext.conspect,
+        dropTarget: null,
+      };
+      if (event.dataTransfer) {
+        try {
+          event.dataTransfer.effectAllowed = "move";
+          event.dataTransfer.setData("text/plain", file);
+        } catch (error) {
+          /* некоторые браузеры запрещают менять dataTransfer */
+        }
+      }
+      Array.prototype.forEach.call(
+        document.querySelectorAll("[data-scene-file]"),
+        function (element) {
+          if (element.getAttribute("data-scene-file") === file) {
+            element.classList.add("is-dragging");
+          }
+        }
+      );
+      document.body.classList.add("scene-dragging");
+    });
+
+    document.addEventListener("dragover", function (event) {
+      if (!dragState) {
+        return;
+      }
+      var item = dragItemFromEvent(event);
+      if (item && !validDragItem(item)) {
+        clearDropIndicators();
+        return;
+      }
+      var list = item ? item.closest("[data-scene-list]") : dragListFromEvent(event);
+      if (!validDragList(list)) {
+        clearDropIndicators();
+        return;
+      }
+      event.preventDefault();
+      if (event.dataTransfer) {
+        event.dataTransfer.dropEffect = "move";
+      }
+      var point = sceneDropPoint(list, event.clientY);
+      if (point.place === "end") {
+        if (
+          dragState.dropTarget &&
+          dragState.dropTarget.element === list &&
+          dragState.dropTarget.place === "end"
+        ) {
+          return;
+        }
+        clearDropIndicators();
+        list.classList.add("drop-end");
+        dragState.dropTarget = { element: list, place: "end" };
+        return;
+      }
+      if (point.element.getAttribute("data-scene-file") === dragState.file) {
+        // Над самим перетаскиваемым элементом линия не нужна.
+        clearDropIndicators();
+        return;
+      }
+      markDropIndicator(point.element, point.place);
+    });
+
+    document.addEventListener("drop", function (event) {
+      if (!dragState) {
+        return;
+      }
+      var item = dragItemFromEvent(event);
+      var list = item ? item.closest("[data-scene-list]") : dragListFromEvent(event);
+      if (!validDragList(list) || (item && !validDragItem(item))) {
+        cleanupSceneDrag();
+        return;
+      }
+      event.preventDefault();
+      var context = activeDragContext;
+      var conspect = dragState.conspect;
+      if (!context || !context.subject || context.conspect !== conspect) {
+        cleanupSceneDrag();
+        return;
+      }
+      var parts = parseHash();
+      var openScene = parts.length > 3 ? findScene(conspect, parts[3]) : null;
+      var scrollY = window.pageYOffset || window.scrollY || 0;
+      var changed = commitSceneDrop(conspect, list, event.clientY);
+      cleanupSceneDrag();
+      if (!changed) {
+        return;
+      }
+      applySceneOrder(conspect);
+      if (openScene) {
+        // Открытый фрагмент мог сменить префикс — hash ведёт на него же.
+        setSceneHash(sceneHref(context.subject, conspect, openScene));
+      }
+      render();
+      window.scrollTo(0, scrollY);
+    });
+
+    document.addEventListener("dragend", cleanupSceneDrag);
+    document.addEventListener("dragleave", function (event) {
+      if (!dragState) {
+        return;
+      }
+      var over =
+        typeof event.clientX === "number" && typeof event.clientY === "number"
+          ? document.elementFromPoint(event.clientX, event.clientY)
+          : null;
+      var list = over && over.closest ? over.closest("[data-scene-list]") : null;
+      if (!validDragList(list)) {
+        clearDropIndicators();
+      }
+    });
+  }
+
+  function attachSceneOrderReset(subject, conspect) {
+    var button = document.getElementById("scene-order-reset");
+    if (!button) {
+      return;
+    }
+    button.addEventListener("click", function () {
+      var scrollY = window.pageYOffset || window.scrollY || 0;
+      storeSceneOrder(conspect, []);
+      applySceneOrder(conspect);
+      var parts = parseHash();
+      var openScene = parts.length > 3 ? findScene(conspect, parts[3]) : null;
+      if (openScene) {
+        setSceneHash(sceneHref(subject, conspect, openScene));
+      }
+      render();
+      window.scrollTo(0, scrollY);
     });
   }
 
@@ -1477,10 +1941,15 @@
             html += ">" + esc(effectiveConspectTitle(conspect)) + "</a>";
 
             if (conspectActive) {
-              html += '<ul class="nav-scenes">';
+              html += '<ul class="nav-scenes" data-scene-list="' + esc(conspect.dir) + '">';
               conspect.scenes.forEach(function (scene) {
                 var sceneActive = state.scene && state.scene.id === scene.id;
-                html += '<li class="nav-scene"><a href="' + esc(sceneHref(subject, conspect, scene)) + '"';
+                html += '<li class="nav-scene" draggable="true"' +
+                  ' data-scene-file="' + esc(scene.file) + '"' +
+                  ' data-subject-id="' + esc(subject.id) + '"' +
+                  ' data-conspect-id="' + esc(conspect.id) + '"' +
+                  ' title="Перетащите, чтобы изменить порядок фрагмента">' +
+                  '<a draggable="false" href="' + esc(sceneHref(subject, conspect, scene)) + '"';
                 html += sceneActive ? ' class="active"' : "";
                 html += ">" + esc(sceneTitle(scene)) +
                   (isLocalScene(scene) ? '<span class="nav-draft">черновик</span>' : "") +
@@ -1632,6 +2101,19 @@
     return html + "</p>";
   }
 
+  function renderSceneOrderHint(conspect) {
+    var html = '<p class="hint scene-order-hint">';
+    if (hasSceneOrder(conspect)) {
+      html +=
+        "Порядок изменён только в этом браузере: id и пути пересчитаны, файлы в репозитории не переименованы. " +
+        '<button type="button" class="button-link" id="scene-order-reset">Вернуть порядок</button>';
+    } else {
+      html +=
+        "Перетащите карточку, чтобы изменить порядок фрагментов: id и пути пересчитаются только в этом браузере, файлы в репозитории не переименовываются.";
+    }
+    return html + "</p>";
+  }
+
   function renderConspect(subject, conspect) {
     var html = '<div class="page-head">';
     html += renderBreadcrumbs([
@@ -1659,10 +2141,15 @@
     html += renderStatusControl(conspect);
 
     html += "<h2>Фрагменты (" + conspect.scenes.length + ")</h2>";
-    html += '<ul class="scene-list">';
+    html += '<ul class="scene-list" data-scene-list="' + esc(conspect.dir) + '">';
     conspect.scenes.forEach(function (scene, index) {
       html += '<li class="scene-item' + (isLocalScene(scene) ? " is-draft" : "") +
-        '"><h3><a href="' + esc(sceneHref(subject, conspect, scene)) + '">';
+        '" draggable="true"' +
+        ' data-scene-file="' + esc(scene.file) + '"' +
+        ' data-subject-id="' + esc(subject.id) + '"' +
+        ' data-conspect-id="' + esc(conspect.id) + '"' +
+        ' title="Перетащите, чтобы изменить порядок фрагмента">' +
+        '<h3><a draggable="false" href="' + esc(sceneHref(subject, conspect, scene)) + '">';
       html += (index + 1) + ". " + esc(sceneTitle(scene)) + "</a></h3>";
       if (isLocalScene(scene)) {
         html += '<p class="scene-draft-note"><span class="badge badge-local">черновик в браузере</span></p>';
@@ -1672,6 +2159,9 @@
         '<span class="scene-meta-comments">комментариев: ' + commentCount(scene) + "</span></p></li>";
     });
     html += "</ul>";
+    if (conspect.scenes.length > 1 || hasSceneOrder(conspect)) {
+      html += renderSceneOrderHint(conspect);
+    }
 
     html += '<p class="add-scene-row"><button type="button" class="add-scene" id="add-scene">' +
       '<span class="add-scene-icon" aria-hidden="true">+</span>Добавить фрагмент</button></p>';
@@ -1722,7 +2212,7 @@
   }
 
   function renderSceneIdRow(conspect, scene) {
-    var parts = sceneIdParts(scene);
+    var prefix = effectiveScenePrefix(scene);
     var slug = effectiveSceneSlug(scene);
     var github =
       '<a class="scene-id-github" href="' +
@@ -1740,9 +2230,9 @@
     return (
       '<div class="scene-id-row">' +
       '<label class="scene-id-label" for="scene-id">id фрагмента</label>' +
-      (parts.prefix
+      (prefix
         ? '<span class="scene-id-prefix" title="Числовой префикс задаёт порядок и не редактируется">' +
-          esc(parts.prefix) +
+          esc(prefix) +
           "</span>"
         : "") +
       '<input type="text" id="scene-id" class="scene-id-input" value="' +
@@ -2162,7 +2652,7 @@
       return;
     }
     var status = document.getElementById("scene-id-status");
-    var parts = sceneIdParts(scene);
+    var prefix = effectiveScenePrefix(scene);
     var committing = false;
 
     function setStatus(message) {
@@ -2177,8 +2667,8 @@
       }
       committing = true;
       var slug = input.value.trim().toLowerCase();
-      if (parts.prefix && slug.indexOf(parts.prefix) === 0) {
-        slug = slug.slice(parts.prefix.length);
+      if (prefix && slug.indexOf(prefix) === 0) {
+        slug = slug.slice(prefix.length);
       }
       if (!slug) {
         input.classList.add("is-invalid");
@@ -2326,6 +2816,7 @@
   }
 
   function render() {
+    activeDragContext = null;
     var parts = parseHash();
     var state = { subject: null, conspect: null, scene: null };
 
@@ -2360,6 +2851,7 @@
       return;
     }
     state.conspect = conspect;
+    activeDragContext = { subject: subject, conspect: conspect };
 
     if (!parts[3]) {
       setTitle(effectiveConspectTitle(conspect));
@@ -2369,6 +2861,7 @@
       attachConspectMetaEditing(conspect);
       attachConspectTagEditing(conspect);
       attachAddScene(subject, conspect);
+      attachSceneOrderReset(subject, conspect);
       return;
     }
 
@@ -2404,11 +2897,15 @@
   // Черновики вливаются до первого render(), иначе их не будет в счётчиках,
   // навигации и хеш-маршрутах.
   mergeLocalScenes();
+  // Порядок применяется после слияния черновиков и до первого render():
+  // от него зависят id, пути, ссылки и навигация.
+  applyAllSceneOrders();
 
   applyTheme(document.documentElement.getAttribute("data-theme") || "light");
   attachThemeToggle();
   attachSidebarResize();
   attachLayoutResize();
+  attachSceneDragging();
 
   window.addEventListener("hashchange", function () {
     render();

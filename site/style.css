@@ -773,6 +773,78 @@ h2 {
   white-space: nowrap;
 }
 
+/* Перетаскивание фрагментов: порядок меняется мышью в дереве навигации и
+   в списке карточек. Исходная карточка скрыта в обоих списках (место
+   сохраняется, чтобы линия вставки считалась по геометрии), а место
+   вставки показывает акцентная линия 2 px вне потока. */
+.nav-scene,
+.scene-item {
+  position: relative;
+}
+
+.nav-scene[draggable="true"],
+.scene-item[draggable="true"] {
+  cursor: grab;
+}
+
+body.scene-dragging {
+  cursor: grabbing;
+  user-select: none;
+}
+
+body.scene-dragging .nav-scene,
+body.scene-dragging .scene-item,
+body.scene-dragging .nav-scene > a,
+body.scene-dragging .scene-item h3 a {
+  cursor: grabbing;
+}
+
+.nav-scene.is-dragging,
+.scene-item.is-dragging {
+  visibility: hidden;
+}
+
+.nav-scene.drop-before::before,
+.nav-scene.drop-after::after,
+.scene-item.drop-before::before,
+.scene-item.drop-after::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+.nav-scene.drop-before::before {
+  top: 0;
+}
+
+.nav-scene.drop-after::after {
+  bottom: 0;
+}
+
+.scene-item.drop-before::before {
+  top: -1px;
+}
+
+.scene-item.drop-after::after {
+  bottom: -1px;
+}
+
+/* Пустой список: линия в конце списка, если бросать не на карточку. */
+.scene-list.drop-end::after,
+.nav-scenes.drop-end::after {
+  content: "";
+  display: block;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+
 .section-head {
   display: flex;
   flex-wrap: wrap;
