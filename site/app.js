@@ -13,6 +13,87 @@
     archived: "в архиве",
   };
 
+  var THEME_KEY = "learningVisualization.theme";
+  var themeTransitionActive = false;
+
+  function applyTheme(theme) {
+    var root = document.documentElement;
+    if (theme === "dark" || theme === "light") {
+      root.setAttribute("data-theme", theme);
+    }
+    var button = document.getElementById("theme-toggle");
+    if (button) {
+      var dark = root.getAttribute("data-theme") === "dark";
+      button.textContent = dark ? "☀️" : "🌙";
+      button.title = dark ? "Светлая тема" : "Тёмная тема";
+      button.setAttribute(
+        "aria-label",
+        dark ? "Включить светлую тему" : "Включить тёмную тему"
+      );
+    }
+  }
+
+  function attachThemeToggle() {
+    var button = document.getElementById("theme-toggle");
+    if (!button) {
+      return;
+    }
+    button.addEventListener("click", function (event) {
+      if (themeTransitionActive) {
+        return;
+      }
+      var root = document.documentElement;
+      var next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      try {
+        window.localStorage.setItem(THEME_KEY, next);
+      } catch (error) {
+        /* приватный режим: тема применится, но не сохранится */
+      }
+
+      var reduceMotion =
+        window.matchMedia &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (!document.startViewTransition || reduceMotion) {
+        applyTheme(next);
+        return;
+      }
+
+      // Круг раскрывается от точки нажатия (от центра кнопки, если
+      // координат события нет, например при нажатии с клавиатуры).
+      var rect = button.getBoundingClientRect();
+      var x =
+        typeof event.clientX === "number" && event.clientX !== 0
+          ? event.clientX
+          : rect.left + rect.width / 2;
+      var y =
+        typeof event.clientY === "number" && event.clientY !== 0
+          ? event.clientY
+          : rect.top + rect.height / 2;
+      var radius = Math.hypot(
+        Math.max(x, window.innerWidth - x),
+        Math.max(y, window.innerHeight - y)
+      );
+
+      root.style.setProperty("--theme-x", x + "px");
+      root.style.setProperty("--theme-y", y + "px");
+      root.style.setProperty("--theme-r", radius + "px");
+
+      themeTransitionActive = true;
+      var transition = document.startViewTransition(function () {
+        applyTheme(next);
+      });
+      // Защита снимается, даже если finished не поддерживается.
+      var unlock = function () {
+        themeTransitionActive = false;
+      };
+      if (transition && transition.finished && transition.finished.then) {
+        transition.finished.then(unlock, unlock);
+      } else {
+        unlock();
+      }
+    });
+  }
+
   function esc(value) {
     return String(value === null || value === undefined ? "" : value)
       .replace(/&/g, "&amp;")
@@ -506,6 +587,9 @@
       '<h1>Данные не собраны</h1><p class="notice">Файл <code>site/data.js</code> отсутствует. Запустите <code>python tools/build_site.py</code> в корне репозитория.</p>';
     return;
   }
+
+  applyTheme(document.documentElement.getAttribute("data-theme") || "light");
+  attachThemeToggle();
 
   window.addEventListener("hashchange", function () {
     render();

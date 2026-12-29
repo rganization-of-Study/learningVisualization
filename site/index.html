@@ -6,11 +6,27 @@
   <title>learningVisualization — открытые видео-конспекты</title>
   <meta name="description" content="Открытая база видео-конспектов на Manim: предметы, конспекты и отдельные фрагменты с комментариями.">
   <link rel="stylesheet" href="style.css">
+  <script>
+    // Тема применяется до отрисовки страницы, чтобы не было мигания.
+    (function () {
+      var theme = "light";
+      try {
+        var saved = localStorage.getItem("learningVisualization.theme");
+        if (saved === "dark" || saved === "light") {
+          theme = saved;
+        } else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
+          theme = "dark";
+        }
+      } catch (error) {}
+      document.documentElement.setAttribute("data-theme", theme);
+    })();
+  </script>
 </head>
 <body>
   <header class="site-header">
     <a class="brand" href="#/">learningVisualization</a>
     <span class="tagline">открытые видео-конспекты</span>
+    <button id="theme-toggle" class="theme-toggle" type="button" title="Переключить тему"></button>
   </header>
 
   <div class="layout">
@@ -32,4 +48,3 @@
   <script src="app.js"></script>
 </body>
 </html>
-

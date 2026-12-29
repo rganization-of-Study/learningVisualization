@@ -152,6 +152,11 @@ python tools/build_site.py --check
 в файл через pull request — это описано в
 [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
+Оформление — светлая и тёмная темы. Кнопка в шапке переключает их
+радиальной волной: новый фон раскрывается кругом от точки нажатия
+(View Transitions API; без его поддержки тема меняется мгновенно).
+Выбор сохраняется в браузере, при первом визите учитывается системная тема.
+
 Публикация сайта настроена через GitHub Actions
 (`.github/workflows/pages.yml`). После первого запуска включите Pages:
 **Settings → Pages → Source: GitHub Actions**. Адрес сайта —
@@ -172,4 +177,3 @@ python tools/build_site.py --check
 ветка, один осмысленный коммит на функцию, зелёные проверки CI, заполненный
 `SCENE_META` и обновлённый `site/data.js`. Полные правила —
 в [`CONTRIBUTING.md`](CONTRIBUTING.md).
-

@@ -191,6 +191,12 @@ class LimitDefinition(Scene):
 4. Экранируй пользовательские строки при вставке в DOM.
 5. После правки проверь навигацию по хеш-маршрутам:
    `#/`, `#/subject/<s>`, `#/subject/<s>/<c>`, `#/subject/<s>/<c>/<scene>`.
+6. Тема: атрибут `data-theme` на `<html>`, кнопка `#theme-toggle` в шапке,
+   выбор — в `localStorage` (ключ `learningVisualization.theme`). Радиальная
+   анимация — View Transitions API (`document.startViewTransition`), точка
+   и радиус круга передаются в `--theme-x/--theme-y/--theme-r`. Inline-скрипт
+   в `<head>` `index.html` ставит тему до отрисовки и убирает мигание —
+   не удаляй его.
 
 ## Проверки
 
@@ -236,4 +242,3 @@ feat(data): add convergence example
 fix(data): correct epsilon formula
 docs: update contributor guide
 ```
-

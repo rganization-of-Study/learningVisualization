@@ -7,7 +7,25 @@
   --accent-dark: #1d4ed8;
   --accent-soft: #eff6ff;
   --code-bg: #f6f8fa;
+  --card-bg: #ffffff;
   --radius: 10px;
+  --theme-x: 50%;
+  --theme-y: 50%;
+  --theme-r: 150%;
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --bg: #0b1220;
+  --fg: #e5eaf3;
+  --muted: #98a2b3;
+  --line: #27324a;
+  --accent: #6ea8fe;
+  --accent-dark: #3b82f6;
+  --accent-soft: #16233c;
+  --code-bg: #111a2e;
+  --card-bg: #101a2d;
+  color-scheme: dark;
 }
 
 * {
@@ -62,6 +80,28 @@ code {
 .tagline {
   color: var(--muted);
   font-size: 0.9rem;
+}
+
+.theme-toggle {
+  align-self: center;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.3rem;
+  height: 2.3rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card-bg);
+  color: var(--fg);
+  font-size: 1.05rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.theme-toggle:hover {
+  border-color: var(--accent);
 }
 
 .layout {
@@ -187,7 +227,7 @@ h2 {
   padding: 1rem 1.1rem;
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  background: #fff;
+  background: var(--card-bg);
 }
 
 .card h3 {
@@ -240,6 +280,26 @@ h2 {
 .status-archived {
   background: #e5e7eb;
   color: #374151;
+}
+
+:root[data-theme="dark"] .status-draft {
+  background: #1f2a3d;
+  color: #9aa7b8;
+}
+
+:root[data-theme="dark"] .status-review {
+  background: #34270f;
+  color: #d9a441;
+}
+
+:root[data-theme="dark"] .status-published {
+  background: #12301f;
+  color: #4ade80;
+}
+
+:root[data-theme="dark"] .status-archived {
+  background: #1c2434;
+  color: #8b95a5;
 }
 
 .scene-list {
@@ -319,7 +379,7 @@ pre code {
 }
 
 .button-ghost {
-  background: #fff;
+  background: var(--card-bg);
   color: var(--accent);
 }
 
@@ -406,6 +466,45 @@ pre code {
   background: #fef2f2;
 }
 
+:root[data-theme="dark"] .noscript {
+  border-color: #7f1d1d;
+  background: #2a1215;
+}
+
+/* Радиальная смена темы: новый кадр раскрывается кругом от точки нажатия.
+   Координаты и радиус задаёт app.js перед document.startViewTransition. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
+  animation: theme-reveal 0.55s ease-in;
+}
+
+@keyframes theme-reveal {
+  from {
+    clip-path: circle(0px at var(--theme-x) var(--theme-y));
+  }
+
+  to {
+    clip-path: circle(var(--theme-r) at var(--theme-x) var(--theme-y));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
+  }
+}
+
 @media (max-width: 860px) {
   .layout {
     grid-template-columns: 1fr;
@@ -422,4 +521,3 @@ pre code {
     padding: 1.25rem 1.25rem 2.5rem;
   }
 }
-
