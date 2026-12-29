@@ -1038,6 +1038,26 @@
     return Math.min(layoutWidth, layoutMaxWidth());
   }
 
+  // Видимая линия маркеров — `position: fixed`, поэтому её X нельзя брать
+  // из ширины родителя: считаем координаты границ `.layout` во вьюпорте
+  // и передаём их в CSS-переменную каждого маркера.
+  function updateLayoutLineX() {
+    var layout = document.querySelector(".layout");
+    var leftHandle = document.getElementById("layout-resizer-left");
+    var rightHandle = document.getElementById("layout-resizer-right");
+    if (!layout || !leftHandle || !rightHandle) {
+      return;
+    }
+    if (window.innerWidth <= LAYOUT_NARROW) {
+      leftHandle.style.removeProperty("--layout-line-x");
+      rightHandle.style.removeProperty("--layout-line-x");
+      return;
+    }
+    var rect = layout.getBoundingClientRect();
+    leftHandle.style.setProperty("--layout-line-x", rect.left + "px");
+    rightHandle.style.setProperty("--layout-line-x", rect.right + "px");
+  }
+
   function renderLayoutWidth() {
     var root = document.documentElement;
     if (window.innerWidth <= LAYOUT_NARROW) {
@@ -1045,6 +1065,7 @@
       // настройки. Сохранённое значение не трогаем — на широком экране
       // оно вернётся.
       root.style.removeProperty("--layout-max");
+      updateLayoutLineX();
       return Math.min(layoutWidth, window.innerWidth);
     }
     var applied = displayedLayoutWidth();
@@ -1061,6 +1082,7 @@
       handle.setAttribute("aria-valuemax", max);
       handle.setAttribute("aria-valuetext", value);
     });
+    updateLayoutLineX();
     return applied;
   }
 
@@ -1170,6 +1192,12 @@
     window.addEventListener("resize", function () {
       renderLayoutWidth();
     });
+
+    // Появление/исчезновение вертикальной прокрутки меняет ширину `.layout`,
+    // а `window.resize` при этом не срабатывает.
+    if (typeof ResizeObserver === "function") {
+      new ResizeObserver(updateLayoutLineX).observe(layout);
+    }
   }
 
   function esc(value) {
@@ -1683,11 +1711,18 @@
   }
 
   // Место вставки — по середине элемента под указателем; ниже последнего
-  // элемента (или в пустом списке) линия уходит в конец.
+  // элемента (или в пустом списке) линия уходит в конец. Перетаскиваемый
+  // элемент схлопнут в ноль и исключается: иначе его нулевая высота
+  // перехватывала бы дроп в начало списка и на место источника.
   function sceneDropPoint(list, clientY) {
     var items = Array.prototype.slice.call(
       list.querySelectorAll("[data-scene-file]")
-    );
+    ).filter(function (element) {
+      return (
+        !dragState ||
+        element.getAttribute("data-scene-file") !== dragState.file
+      );
+    });
     for (var index = 0; index < items.length; index += 1) {
       var rect = items[index].getBoundingClientRect();
       if (clientY < rect.top + rect.height / 2) {

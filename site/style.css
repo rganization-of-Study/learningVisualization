@@ -169,8 +169,10 @@ body.sidebar-resizing {
 }
 
 /* Маркеры общей ширины страницы: невидимая в покое вертикальная линия
-   по центру высоты на левой и правой границе центрированного `.layout`.
-   Вся высота контейнера — зона захвата, видимая часть — штрих 2×48 px. */
+   по центру высоты вьюпорта на левой и правой границе центрированного
+   `.layout`. Вся высота контейнера — зона захвата, видимая часть — штрих
+   2×48 px. Линия `fixed` и не зависит от прокрутки, поэтому её X считает
+   JS (`--layout-line-x`): `left: 50%` родителя для fixed-элемента неверен. */
 .layout-resizer {
   position: absolute;
   top: 0;
@@ -191,16 +193,17 @@ body.sidebar-resizing {
 
 .layout-resizer::after {
   content: "";
-  position: absolute;
-  top: 50%;
-  left: 50%;
+  position: fixed;
+  top: 50vh;
+  left: var(--layout-line-x, 0);
   width: 2px;
   height: 48px;
-  margin: -24px 0 0 -1px;
+  margin-left: -1px;
   border-radius: 2px;
   background: var(--accent);
   opacity: 0;
   pointer-events: none;
+  transform: translateY(-50%);
   transition: opacity 0.15s ease;
 }
 
@@ -774,8 +777,8 @@ h2 {
 }
 
 /* Перетаскивание фрагментов: порядок меняется мышью в дереве навигации и
-   в списке карточек. Исходная карточка скрыта в обоих списках (место
-   сохраняется, чтобы линия вставки считалась по геометрии), а место
+   в списке карточек. Исходная карточка схлопывается в ноль в обоих списках,
+   поэтому остальные элементы сдвигаются и закрывают разрыв, а место
    вставки показывает акцентная линия 2 px вне потока. */
 .nav-scene,
 .scene-item {
@@ -801,7 +804,15 @@ body.scene-dragging .scene-item h3 a {
 
 .nav-scene.is-dragging,
 .scene-item.is-dragging {
-  visibility: hidden;
+  /* `display: none` на dragstart ломает drag в Chrome, поэтому исходный
+     элемент остаётся в DOM, но занимает ноль места. */
+  height: 0 !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  overflow: hidden !important;
+  visibility: hidden !important;
 }
 
 .nav-scene.drop-before::before,
