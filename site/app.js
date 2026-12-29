@@ -15,6 +15,11 @@
 
   var THEME_KEY = "learningVisualization.theme";
   var themeTransitionActive = false;
+  var SIDEBAR_KEY = "learningVisualization.sidebarWidth";
+  var SIDEBAR_MIN = 180;
+  var SIDEBAR_MAX = 480;
+  var SIDEBAR_DEFAULT = 280;
+  var sidebarWidth = SIDEBAR_DEFAULT;
 
   function applyTheme(theme) {
     var root = document.documentElement;
@@ -115,6 +120,105 @@
     } else {
       el.textContent = label;
     }
+  }
+
+  function storedNumber(key) {
+    try {
+      var value = parseInt(window.localStorage.getItem(key), 10);
+      return isNaN(value) ? null : value;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function applySidebarWidth(px, persist) {
+    var root = document.documentElement;
+    sidebarWidth = Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, Math.round(px)));
+    root.style.setProperty("--sidebar-w", sidebarWidth + "px");
+    var resizer = document.getElementById("sidebar-resizer");
+    if (resizer) {
+      resizer.setAttribute("aria-valuenow", String(sidebarWidth));
+    }
+    if (persist) {
+      try {
+        window.localStorage.setItem(SIDEBAR_KEY, String(sidebarWidth));
+      } catch (error) {
+        /* приватный режим: ширина применится, но не сохранится */
+      }
+    }
+    return sidebarWidth;
+  }
+
+  function attachSidebarResize() {
+    var resizer = document.getElementById("sidebar-resizer");
+    var layout = document.querySelector(".layout");
+    if (!resizer || !layout) {
+      return;
+    }
+    var saved = storedNumber(SIDEBAR_KEY);
+    if (saved) {
+      applySidebarWidth(saved, false);
+    }
+
+    var active = false;
+    var baseLeft = 0;
+
+    resizer.addEventListener("pointerdown", function (event) {
+      active = true;
+      baseLeft = layout.getBoundingClientRect().left;
+      try {
+        resizer.setPointerCapture(event.pointerId);
+      } catch (error) {
+        /* захват указателя может не поддерживаться */
+      }
+      resizer.classList.add("dragging");
+      document.body.classList.add("sidebar-resizing");
+      event.preventDefault();
+    });
+
+    resizer.addEventListener("pointermove", function (event) {
+      if (!active) {
+        return;
+      }
+      applySidebarWidth(event.clientX - baseLeft, false);
+    });
+
+    function stopDrag(event) {
+      if (!active) {
+        return;
+      }
+      active = false;
+      resizer.classList.remove("dragging");
+      document.body.classList.remove("sidebar-resizing");
+      try {
+        resizer.releasePointerCapture(event.pointerId);
+      } catch (error) {
+        /* указатель уже отпущен */
+      }
+      applySidebarWidth(sidebarWidth, true);
+    }
+
+    resizer.addEventListener("pointerup", stopDrag);
+    resizer.addEventListener("pointercancel", stopDrag);
+    resizer.addEventListener("dblclick", function () {
+      applySidebarWidth(SIDEBAR_DEFAULT, true);
+    });
+
+    resizer.addEventListener("keydown", function (event) {
+      var next = null;
+      if (event.key === "ArrowLeft") {
+        next = sidebarWidth - 16;
+      } else if (event.key === "ArrowRight") {
+        next = sidebarWidth + 16;
+      } else if (event.key === "Home") {
+        next = SIDEBAR_DEFAULT;
+      }
+      if (next === null) {
+        return;
+      }
+      event.preventDefault();
+      applySidebarWidth(next, true);
+    });
   }
 
   function esc(value) {
@@ -615,6 +719,7 @@
 
   applyTheme(document.documentElement.getAttribute("data-theme") || "light");
   attachThemeToggle();
+  attachSidebarResize();
 
   window.addEventListener("hashchange", function () {
     render();
