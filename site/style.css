@@ -327,6 +327,25 @@ h2 {
   color: var(--muted);
 }
 
+/* Страница конспекта: хлебные крошки и ссылка на исходники в одной строке,
+   ссылка прижата вправо. Отступы ряда повторяют отступы отдельного
+   `.breadcrumbs` (1em сверху, 1rem снизу). */
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem 1rem;
+  margin: 1em 0 1rem;
+}
+
+.page-head .breadcrumbs {
+  margin: 0;
+}
+
+.page-head-link {
+  margin-left: auto;
+}
+
 .muted {
   color: var(--muted);
 }
@@ -507,8 +526,20 @@ h2 {
 }
 
 .scene-item .scene-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
   color: var(--muted);
   font-size: 0.82rem;
+}
+
+.scene-meta-path {
+  min-width: 0;
+}
+
+.scene-meta-comments {
+  margin-left: auto;
+  white-space: nowrap;
 }
 
 .section-head {

@@ -826,6 +826,21 @@
     );
   }
 
+  function repoNewFileUrl(path, fileName) {
+    return (
+      "https://github.com/" +
+      config.owner +
+      "/" +
+      config.repo +
+      "/new/" +
+      config.branch +
+      "/" +
+      encodePath(path) +
+      "?filename=" +
+      encodeURIComponent(fileName)
+    );
+  }
+
   function repoHomeUrl() {
     return "https://github.com/" + config.owner + "/" + config.repo;
   }
@@ -922,6 +937,30 @@
 
   function commentCount(scene) {
     return (scene.comments || []).length;
+  }
+
+  // Следующий свободный числовой префикс фрагмента: максимум по существующим
+  // id плюс один, минимум две цифры. Для пустого конспекта — `00_`.
+  function nextScenePrefix(conspect) {
+    var max = -1;
+    (conspect.scenes || []).forEach(function (scene) {
+      var prefix = parseInt(sceneIdParts(scene).prefix, 10);
+      if (!isNaN(prefix) && prefix > max) {
+        max = prefix;
+      }
+    });
+    var next = String(max + 1);
+    while (next.length < 2) {
+      next = "0" + next;
+    }
+    return next + "_";
+  }
+
+  function newSceneUrl(conspect) {
+    return repoNewFileUrl(
+      conspect.dir + "/scenes",
+      nextScenePrefix(conspect) + "fragment.py"
+    );
   }
 
   function totalCounts() {
@@ -1093,11 +1132,14 @@
   }
 
   function renderConspect(subject, conspect) {
-    var html = renderBreadcrumbs([
+    var html = '<div class="page-head">';
+    html += renderBreadcrumbs([
       { label: "Все предметы", href: "#/" },
       { label: subject.title, href: subjectHref(subject) },
       { label: effectiveConspectTitle(conspect) },
     ]);
+    html += '<a class="page-head-link" href="' + esc(repoTreeUrl(conspect.dir)) + '" target="_blank" rel="noopener">Исходники конспекта на GitHub</a>';
+    html += "</div>";
     html += '<h1 class="inline-editable" id="conspect-title" tabindex="0" role="button" ' +
       'title="Двойной клик — изменить заголовок конспекта" ' +
       'aria-label="Заголовок конспекта. Двойной клик или Enter — изменить.">' +
@@ -1113,7 +1155,6 @@
     html += renderConspectMetaHint(conspect);
     html += renderBadges(conspect);
     html += renderStatusControl(conspect);
-    html += '<p><a href="' + esc(repoTreeUrl(conspect.dir)) + '" target="_blank" rel="noopener">Исходники конспекта на GitHub</a></p>';
 
     html += "<h2>Фрагменты (" + conspect.scenes.length + ")</h2>";
     html += '<ul class="scene-list">';
@@ -1121,9 +1162,15 @@
       html += '<li class="scene-item"><h3><a href="' + esc(sceneHref(subject, conspect, scene)) + '">';
       html += (index + 1) + ". " + esc(sceneTitle(scene)) + "</a></h3>";
       html += "<p>" + esc(sceneSummary(scene)) + "</p>";
-      html += '<p class="scene-meta">' + esc(scenePath(conspect, scene)) + " · комментариев: " + commentCount(scene) + "</p></li>";
+      html += '<p class="scene-meta"><span class="scene-meta-path">' + esc(scenePath(conspect, scene)) + "</span>" +
+        '<span class="scene-meta-comments">комментариев: ' + commentCount(scene) + "</span></p></li>";
     });
     html += "</ul>";
+
+    html += '<p><a class="button" href="' + esc(newSceneUrl(conspect)) + '" target="_blank" rel="noopener">Добавить фрагмент</a></p>';
+    html += '<p class="hint">Откроется создание файла на GitHub в папке <code>scenes</code> этого конспекта: номер <code>' +
+      esc(nextScenePrefix(conspect).replace(/_$/, "")) + "</code> уже подставлен. Формат фрагмента описан в " +
+      '<a href="' + esc(repoUrl("CONTRIBUTING.md")) + '" target="_blank" rel="noopener">CONTRIBUTING.md</a>.</p>';
 
     return html;
   }
