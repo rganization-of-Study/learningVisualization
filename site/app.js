@@ -29,9 +29,12 @@
       root.setAttribute("data-theme", theme);
     }
     var button = document.getElementById("theme-toggle");
+    var icon = document.getElementById("theme-icon");
     if (button) {
       var dark = root.getAttribute("data-theme") === "dark";
-      button.textContent = dark ? "☀️" : "🌙";
+      if (icon) {
+        icon.src = dark ? "assets/icons/sun.svg" : "assets/icons/moon.svg";
+      }
       button.title = dark ? "Светлая тема" : "Тёмная тема";
       button.setAttribute(
         "aria-label",
@@ -86,18 +89,26 @@
       root.style.setProperty("--theme-r", radius + "px");
 
       themeTransitionActive = true;
-      var transition = document.startViewTransition(function () {
-        applyTheme(next);
-      });
+      var applied = false;
+      function applyOnce() {
+        if (!applied) {
+          applied = true;
+          applyTheme(next);
+        }
+      }
+      var transition = document.startViewTransition(applyOnce);
+      // Страховка: в редких окружениях колбэк перехода не вызывается.
+      var fallback = window.setTimeout(applyOnce, 300);
       // Защита снимается, даже если finished не поддерживается.
       var unlock = function () {
+        window.clearTimeout(fallback);
         themeTransitionActive = false;
       };
       if (transition && transition.finished && transition.finished.then) {
         transition.finished.then(unlock, unlock);
-      } else {
-        unlock();
       }
+      // Страховка, если finished не разрешится (например, переход отменён).
+      window.setTimeout(unlock, 1200);
     });
   }
 

@@ -104,6 +104,12 @@ code {
   border-color: var(--accent);
 }
 
+.theme-icon {
+  display: block;
+  width: 20px;
+  height: 20px;
+}
+
 .layout {
   position: relative;
   display: grid;
