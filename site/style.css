@@ -105,6 +105,44 @@ html {
   font-size: 16px;
 }
 
+/* Firefox: стандартные тонкие скроллбары в цвет линий. В Chromium эти
+   свойства отключают WebKit-псевдоэлементы, поэтому они заданы только
+   для движков без поддержки ::-webkit-scrollbar. */
+@supports (-moz-appearance: none) {
+  html,
+  body,
+  .sidebar,
+  .content,
+  .code-scroll,
+  pre,
+  textarea {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line) transparent;
+  }
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--line);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--muted);
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
 body {
   margin: 0;
   color: var(--fg);
