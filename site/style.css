@@ -875,6 +875,27 @@ pre code {
   color: var(--fg);
 }
 
+/* Пользовательский и редактируемый текст (заголовки и описания фрагментов,
+   пути, комментарии, названия предметов и конспектов) выводится не только
+   в `.inline-editable`, но и в списках, навигации и карточках. Здесь те же
+   данные показываются повторно, поэтому длинные неразрывные токены (URL,
+   100 цифр подряд) тоже должны переноситься по символам.
+   `overflow-wrap: anywhere` рвёт обычные слова только при необходимости и,
+   в отличие от `word-break: break-all`, не ломает их без нужды; при этом он
+   уменьшает min-content, поэтому flex- и grid-элементы (`.scene-nav`,
+   `.comment-head`, `.card` в сетке) не распирают колонку. */
+.scene-item,
+.breadcrumbs,
+.nav-subject > a,
+.nav-conspect > a,
+.nav-scene > a,
+.scene-nav,
+.comment p,
+.comment-head,
+.card {
+  overflow-wrap: anywhere;
+}
+
 .hint {
   max-width: none;
   color: var(--muted);
