@@ -473,6 +473,116 @@ h2 {
   color: #d9a441;
 }
 
+/* Теги конспекта: плашка с текстом и крестиком. Внешний вид повторяет
+   остальные бейджи; длинный тег переносится внутри плашки, а не распирает
+   страницу. */
+.badge-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.1rem;
+  max-width: 100%;
+  padding: 0.1rem 0.3rem 0.1rem 0.55rem;
+  white-space: normal;
+}
+
+.badge-tag .tag-text {
+  min-width: 0;
+  padding: 0 0.05rem;
+  border-radius: 4px;
+  outline: none;
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+
+/* Наведение на текст: акцентная линия снизу, без рамки и заливки — текст
+   остаётся на месте, метрики не меняются. */
+.badge-tag .tag-text:hover {
+  box-shadow: inset 0 -1px 0 var(--accent);
+}
+
+.badge-tag .tag-text:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.badge-tag .tag-text[contenteditable] {
+  box-shadow: inset 0 -1px 0 var(--accent);
+  caret-color: var(--accent);
+  outline: none;
+}
+
+/* Плейсхолдер пустого нового тега виден только пока текст пуст. */
+.badge-tag .tag-text[contenteditable]:empty::before {
+  content: attr(data-placeholder);
+  color: var(--muted);
+  font-style: italic;
+}
+
+/* Крестик малозаметен в покое и становится явным при наведении и фокусе. */
+.badge-tag .tag-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.05rem;
+  height: 1.05rem;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 0.9rem;
+  line-height: 1;
+  opacity: 0.45;
+  cursor: pointer;
+}
+
+.badge-tag .tag-remove:hover,
+.badge-tag .tag-remove:focus-visible {
+  background: var(--card-bg);
+  opacity: 1;
+}
+
+.badge-tag .tag-remove:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* Пока тег переименовывают, крестик скрыт: случайное нажатие не удалит
+   плашку. visibility, а не display, сохраняет ширину и не сдвигает текст. */
+.badge-tag.is-editing .tag-remove {
+  visibility: hidden;
+}
+
+/* «+» — плашка того же размера с пунктирной рамкой. Отступы уменьшены на
+   толщину рамки, чтобы высота совпадала с остальными бейджами. */
+.badge-tag-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(0.1rem - 1px) calc(0.55rem - 1px);
+  border: 1px dashed var(--accent);
+  background: none;
+  font: inherit;
+  font-size: 0.76rem;
+  line-height: 1.6;
+  cursor: pointer;
+}
+
+.badge-tag-add:hover,
+.badge-tag-add:focus-visible {
+  background: var(--accent-soft);
+}
+
+.badge-tag-add:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.tags-hint {
+  margin: 0 0 0.85rem;
+}
+
 .status-control {
   display: flex;
   flex-wrap: wrap;

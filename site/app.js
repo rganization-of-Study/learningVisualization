@@ -24,6 +24,7 @@
   var NARRATION_KEY = "learningVisualization.narrationEdits";
   var SCENE_META_KEY = "learningVisualization.sceneMetaEdits";
   var CONSPECT_META_KEY = "learningVisualization.conspectMetaEdits";
+  var CONSPECT_TAGS_KEY = "learningVisualization.conspectTagEdits";
   var SCENE_ID_RE = /^[a-z0-9]+(?:_[a-z0-9]+)*$/;
   var EDIT_MARK_SVG =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
@@ -273,6 +274,76 @@
       delete edits[conspect.dir];
     }
     writeStore(CONSPECT_META_KEY, edits);
+  }
+
+  function normalizeTag(value) {
+    return String(value === null || value === undefined ? "" : value)
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function normalizeTagList(tags) {
+    var result = [];
+    if (!Array.isArray(tags)) {
+      return result;
+    }
+    tags.forEach(function (tag) {
+      var value = normalizeTag(tag);
+      if (value) {
+        result.push(value);
+      }
+    });
+    return result;
+  }
+
+  function sameTagList(left, right) {
+    if (left.length !== right.length) {
+      return false;
+    }
+    for (var index = 0; index < left.length; index += 1) {
+      if (left[index] !== right[index]) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function storedConspectTags(conspect) {
+    var stored = readStore(CONSPECT_TAGS_KEY)[conspect.dir];
+    return Array.isArray(stored) ? normalizeTagList(stored) : null;
+  }
+
+  function effectiveConspectTags(conspect) {
+    var local = storedConspectTags(conspect);
+    return local ? local : normalizeTagList(conspect.tags);
+  }
+
+  function hasConspectTagEdit(conspect) {
+    return storedConspectTags(conspect) !== null;
+  }
+
+  function writeTagStore(edits) {
+    if (Object.keys(edits).length) {
+      writeStore(CONSPECT_TAGS_KEY, edits);
+      return;
+    }
+    try {
+      // Пустой список конспектов не оставляет ключ в localStorage вовсе.
+      window.localStorage.removeItem(CONSPECT_TAGS_KEY);
+    } catch (error) {
+      /* приватный режим: значение применится, но не сохранится */
+    }
+  }
+
+  function storeConspectTags(conspect, tags) {
+    var edits = readStore(CONSPECT_TAGS_KEY);
+    var next = normalizeTagList(tags);
+    if (sameTagList(next, normalizeTagList(conspect.tags))) {
+      delete edits[conspect.dir];
+    } else {
+      edits[conspect.dir] = next;
+    }
+    writeTagStore(edits);
   }
 
   function getNarrationEdit(scene) {
@@ -1106,16 +1177,39 @@
   }
 
   function renderBadges(conspect) {
-    var html = '<div class="badges">';
+    var html = '<div class="badges" id="conspect-badges">';
     var status = effectiveStatus(conspect);
     html += '<span class="badge status-' + esc(status) + '">' + esc(STATUS_LABELS[status] || status) + "</span>";
     if (status !== (conspect.status || "draft")) {
       html += '<span class="badge badge-local">изменён локально</span>';
     }
-    (conspect.tags || []).forEach(function (tag) {
-      html += '<span class="badge">' + esc(tag) + "</span>";
+    effectiveConspectTags(conspect).forEach(function (tag, index) {
+      html += '<span class="badge badge-tag" data-tag="' + esc(tag) + '" data-tag-index="' + index + '">' +
+        '<span class="tag-text" tabindex="0" role="button" ' +
+        'title="Двойной клик — переименовать тег" ' +
+        'aria-label="Тег «' + esc(tag) + '». Двойной клик или Enter — переименовать.">' +
+        esc(tag) + "</span>" +
+        '<button type="button" class="tag-remove" title="Удалить тег" ' +
+        'aria-label="Удалить тег «' + esc(tag) + '»">×</button>' +
+        "</span>";
     });
+    html += '<button type="button" class="badge badge-tag-add" id="conspect-tag-add" ' +
+      'title="Добавить тег" aria-label="Добавить тег">+</button>';
     return html + "</div>";
+  }
+
+  function renderConspectTagsHint(conspect) {
+    var html = '<p class="hint tags-hint">';
+    if (hasConspectTagEdit(conspect)) {
+      html +=
+        "Теги изменены только в этом браузере — в репозитории остались исходные. " +
+        '<button type="button" class="button-link" id="conspect-tags-reset">Вернуть теги</button>';
+    } else {
+      html +=
+        "Двойной клик по тегу — переименовать; × удаляет, + добавляет. " +
+        "Изменения сохранятся только в этом браузере.";
+    }
+    return html + "</p>";
   }
 
   function renderConspectMetaHint(conspect) {
@@ -1154,6 +1248,7 @@
       "</p>";
     html += renderConspectMetaHint(conspect);
     html += renderBadges(conspect);
+    html += renderConspectTagsHint(conspect);
     html += renderStatusControl(conspect);
 
     html += "<h2>Фрагменты (" + conspect.scenes.length + ")</h2>";
@@ -1368,6 +1463,246 @@
         var edits = readStore(CONSPECT_META_KEY);
         delete edits[conspect.dir];
         writeStore(CONSPECT_META_KEY, edits);
+        render();
+      });
+    }
+  }
+
+  // Теги правятся прямо в плашке: переименование — двойной клик или
+  // Enter/F2 на тексте, удаление — крестик, добавление — «+». Плашка
+  // остаётся бейджем, поэтому полей ввода, модалок и `window.prompt` нет.
+  var activeTagText = null;
+  var suppressTagRender = false;
+
+  function selectTagText(element) {
+    try {
+      var range = document.createRange();
+      range.selectNodeContents(element);
+      var selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+    } catch (error) {
+      /* выделение может быть недоступно */
+    }
+  }
+
+  // Плашки могут содержать одинаковые теги, поэтому операции правки идут
+  // по индексу в effectiveConspectTags, а не по строковому значению тега.
+  function tagIndex(wrapper) {
+    var value = parseInt(wrapper.getAttribute("data-tag-index"), 10);
+    return isNaN(value) ? -1 : value;
+  }
+
+  function reindexTagWrappers(container) {
+    Array.prototype.slice
+      .call(container.querySelectorAll(".badge-tag"))
+      .forEach(function (wrapper, index) {
+        wrapper.setAttribute("data-tag-index", String(index));
+      });
+  }
+
+  function beginTagEditing(conspect, wrapper, text, isNew) {
+    if (text.isContentEditable) {
+      return;
+    }
+    var original = wrapper.getAttribute("data-tag") || "";
+    var cancelled = false;
+    var finished = false;
+
+    text.setAttribute("contenteditable", "plaintext-only");
+    wrapper.classList.add("is-editing");
+    text.focus({ preventScroll: true });
+    if (!isNew) {
+      selectTagText(text);
+    }
+    activeTagText = text;
+
+    function scheduleRender() {
+      // При переходе к «+» рендер откладывает вызывающий код, иначе новая
+      // плашка исчезла бы вместе с введённым в неё текстом.
+      if (suppressTagRender) {
+        return;
+      }
+      window.setTimeout(render, 60);
+    }
+
+    function finish() {
+      if (finished) {
+        return;
+      }
+      finished = true;
+      var value = normalizeTag(text.innerText || text.textContent || "");
+      text.removeEventListener("keydown", onKey);
+      text.removeAttribute("contenteditable");
+      wrapper.classList.remove("is-editing");
+      if (activeTagText === text) {
+        activeTagText = null;
+      }
+
+      var index = tagIndex(wrapper);
+
+      if (isNew) {
+        // Пустой тег не сохраняется: плашка просто исчезает.
+        if (cancelled || !value) {
+          if (wrapper.parentNode) {
+            wrapper.parentNode.removeChild(wrapper);
+          }
+          return;
+        }
+        text.textContent = value;
+        text.removeAttribute("data-placeholder");
+        var added = effectiveConspectTags(conspect);
+        if (index < 0 || index > added.length) {
+          index = added.length;
+        }
+        added.splice(index, 0, value);
+        storeConspectTags(conspect, added);
+        scheduleRender();
+        return;
+      }
+
+      if (cancelled) {
+        text.textContent = original;
+        return;
+      }
+
+      var tags = effectiveConspectTags(conspect);
+      if (index < 0 || index >= tags.length) {
+        text.textContent = original;
+        return;
+      }
+
+      if (!value) {
+        // Пустое значение удаляет только эту плашку.
+        tags.splice(index, 1);
+        storeConspectTags(conspect, tags);
+        var container = wrapper.parentNode;
+        if (container) {
+          container.removeChild(wrapper);
+          reindexTagWrappers(container);
+        }
+        scheduleRender();
+        return;
+      }
+
+      if (value === tags[index]) {
+        text.textContent = value;
+        return;
+      }
+
+      tags[index] = value;
+      storeConspectTags(conspect, tags);
+      text.textContent = value;
+      // Рендер после сохранения может быть отложен (переход к «+»),
+      // поэтому данные плашки обновляем сразу, без него.
+      wrapper.setAttribute("data-tag", value);
+      text.setAttribute(
+        "aria-label",
+        "Тег «" + value + "». Двойной клик или Enter — переименовать."
+      );
+      var cross = wrapper.querySelector(".tag-remove");
+      if (cross) {
+        cross.setAttribute("aria-label", "Удалить тег «" + value + "»");
+      }
+      scheduleRender();
+    }
+
+    function onKey(event) {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        text.blur();
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        cancelled = true;
+        text.blur();
+      }
+    }
+
+    text.addEventListener("keydown", onKey);
+    text.addEventListener("blur", finish, { once: true });
+  }
+
+  function attachConspectTagEditing(conspect) {
+    var badges = document.getElementById("conspect-badges");
+    if (!badges) {
+      return;
+    }
+
+    Array.prototype.slice
+      .call(badges.querySelectorAll(".badge-tag"))
+      .forEach(function (wrapper) {
+        var text = wrapper.querySelector(".tag-text");
+        var remove = wrapper.querySelector(".tag-remove");
+        if (text) {
+          text.addEventListener("dblclick", function (event) {
+            event.preventDefault();
+            beginTagEditing(conspect, wrapper, text, false);
+          });
+          text.addEventListener("keydown", function (event) {
+            if (
+              !text.isContentEditable &&
+              (event.key === "Enter" || event.key === "F2")
+            ) {
+              event.preventDefault();
+              beginTagEditing(conspect, wrapper, text, false);
+            }
+          });
+        }
+        if (remove) {
+          remove.addEventListener("click", function () {
+            var index = tagIndex(wrapper);
+            var tags = effectiveConspectTags(conspect);
+            if (index < 0 || index >= tags.length) {
+              return;
+            }
+            tags.splice(index, 1);
+            storeConspectTags(conspect, tags);
+            render();
+          });
+        }
+      });
+
+    var addButton = document.getElementById("conspect-tag-add");
+    if (addButton) {
+      // Кнопка не должна забирать фокус у открытой правки: иначе правка
+      // закроется и перерисует DOM раньше, чем начнётся новый тег.
+      addButton.addEventListener("mousedown", function (event) {
+        if (activeTagText && activeTagText.isContentEditable) {
+          event.preventDefault();
+        }
+      });
+      addButton.addEventListener("click", function () {
+        if (activeTagText && activeTagText.isContentEditable) {
+          suppressTagRender = true;
+          activeTagText.blur();
+          suppressTagRender = false;
+        }
+        var wrapper = document.createElement("span");
+        wrapper.className = "badge badge-tag is-editing";
+        wrapper.setAttribute("data-tag", "");
+        wrapper.setAttribute(
+          "data-tag-index",
+          String(effectiveConspectTags(conspect).length)
+        );
+        var text = document.createElement("span");
+        text.className = "tag-text";
+        text.setAttribute("data-placeholder", "новый тег");
+        text.setAttribute(
+          "title",
+          "Введите тег; Enter или клик вне — сохранить, Escape — отменить"
+        );
+        wrapper.appendChild(text);
+        badges.insertBefore(wrapper, addButton);
+        beginTagEditing(conspect, wrapper, text, true);
+      });
+    }
+
+    var reset = document.getElementById("conspect-tags-reset");
+    if (reset) {
+      reset.addEventListener("click", function () {
+        var edits = readStore(CONSPECT_TAGS_KEY);
+        delete edits[conspect.dir];
+        writeTagStore(edits);
         render();
       });
     }
@@ -1593,6 +1928,7 @@
       contentEl.innerHTML = renderConspect(subject, conspect);
       attachStatusControl(conspect);
       attachConspectMetaEditing(conspect);
+      attachConspectTagEditing(conspect);
       return;
     }
 
