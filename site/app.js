@@ -1037,7 +1037,7 @@
     return html + "</p>";
   }
 
-  function renderSceneIdRow(scene) {
+  function renderSceneIdRow(conspect, scene) {
     var parts = sceneIdParts(scene);
     var slug = effectiveSceneSlug(scene);
     return (
@@ -1056,6 +1056,9 @@
       'aria-label="id фрагмента" title="Строчные латинские буквы, цифры и подчёркивания" />' +
       '<span class="scene-id-suffix">.py</span>' +
       '<span class="scene-id-status" id="scene-id-status" role="status" aria-live="polite"></span>' +
+      '<a class="scene-id-github" href="' +
+      esc(repoUrl(scenePath(conspect, scene))) +
+      '" target="_blank" rel="noopener">Открыть на GitHub</a>' +
       "</div>"
     );
   }
@@ -1293,9 +1296,8 @@
       '<button type="button" class="copy-path" id="copy-path" title="Скопировать путь к файлу" aria-label="Скопировать путь к файлу">' +
       '<svg class="copy-path-icon copy-path-icon-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>' +
       '<svg class="copy-path-icon copy-path-icon-done" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg>' +
-      "</button></div>" +
-      '<a href="' + esc(repoUrl(scenePath(conspect, scene))) + '" target="_blank" rel="noopener">Открыть на GitHub</a></div>';
-    html += renderSceneIdRow(scene);
+      "</button></div></div>";
+    html += renderSceneIdRow(conspect, scene);
     html += "<pre><code>" + esc(scene.code) + "</code></pre>";
 
     html += renderComments(subject, conspect, scene);
