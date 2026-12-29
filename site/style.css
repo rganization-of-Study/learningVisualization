@@ -1449,11 +1449,16 @@ pre code {
 
 .code-lines {
   position: sticky;
-  left: 0;
-  z-index: 1;
+  /* left: -1px вместе с отрицательным margin сдвигает только фон колонки
+     на 1 px влево (край обрезается прокруткой), а padding возвращает
+     номера и код на прежние места. */
+  left: -1px;
+  z-index: 2;
   flex: 0 0 auto;
-  padding: 0 0.6rem 0 0.9rem;
+  margin-left: -1px;
+  padding: 0 0.6rem 0 calc(0.9rem + 1px);
   background: var(--code-bg);
+  background-clip: border-box;
   color: var(--muted);
   text-align: right;
   white-space: pre;
