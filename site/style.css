@@ -270,11 +270,22 @@ h2 {
   opacity: 1;
 }
 
+/* Правка «прямо в строке»: без заливки, рамки и скругления — надпись
+   остаётся на месте, тем же шрифтом и цветом. Ввод обозначают акцентная
+   каретка и тонкая линия снизу; box-shadow не влияет на метрики, поэтому
+   текст не сдвигается при входе в правку и выходе из неё. */
 .inline-editable.is-editing {
-  background: var(--accent-soft);
-  box-shadow: 0 0 0 1px var(--accent);
+  background: none;
+  box-shadow: inset 0 -1px 0 var(--accent);
+  caret-color: var(--accent);
   color: var(--fg);
   min-width: 4ch;
+}
+
+/* Кольцо :focus-visible в правке заменяет встроенная линия: рамки-поля
+   вокруг надписи быть не должно. */
+.inline-editable.is-editing:focus-visible {
+  box-shadow: inset 0 -1px 0 var(--accent);
 }
 
 .inline-editable.is-editing .inline-edit-mark {
@@ -284,6 +295,9 @@ h2 {
 .inline-editable-text[contenteditable] {
   outline: none;
   cursor: text;
+  /* Chrome задаёт contenteditable собственный overflow-wrap: break-word;
+     возвращаем `anywhere`, чтобы длинные токены переносились как в покое. */
+  overflow-wrap: anywhere;
 }
 
 /* Страница фрагмента: одинаковый зазор после h1 и после каждого h2. */
@@ -669,9 +683,17 @@ h2 {
   outline-offset: 2px;
 }
 
+/* Озвучка и в правке остаётся цитатой: акцентный бордюр слева и фон
+   --accent-soft сохраняются. Вместо рамки-поля — акцентная каретка и
+   тонкая линия снизу, не меняющие метрики текста. */
 .narration.is-editing {
-  background: var(--card-bg);
-  box-shadow: inset 0 0 0 1px var(--accent);
+  background: var(--accent-soft);
+  box-shadow: inset 0 -1px 0 var(--accent);
+  caret-color: var(--accent);
+}
+
+.narration.is-editing:focus-visible {
+  outline: none;
 }
 
 .narration-empty:empty {
