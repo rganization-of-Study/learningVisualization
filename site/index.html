@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>learningVisualization — открытые видео-конспекты</title>
   <meta name="description" content="Открытая база видео-конспектов на Manim: предметы, конспекты и отдельные фрагменты с комментариями.">
+  <link rel="icon" href="assets/icons/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
   <script>
     // Тема применяется до отрисовки страницы, чтобы не было мигания.
@@ -24,7 +25,14 @@
 </head>
 <body>
   <header class="site-header">
-    <a class="brand" href="#/">learningVisualization</a>
+    <a class="brand" href="#/">
+      <svg class="brand-logo" viewBox="0 0 28 28" width="28" height="28" aria-hidden="true" focusable="false">
+        <rect x="3" y="3" width="22" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/>
+        <path d="M10.5 7.5v9L17.5 12z" fill="var(--accent)"/>
+        <path d="M4 26 8.5 23.2 12.5 24.8 17 21.8 24 23.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span class="brand-text">learningVisualization</span>
+    </a>
     <span class="tagline">открытые видео-конспекты</span>
     <button id="theme-toggle" class="theme-toggle" type="button" title="Переключить тему">
       <img id="theme-icon" class="theme-icon" src="assets/icons/moon.svg" alt="" width="20" height="20">

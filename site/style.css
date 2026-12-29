@@ -64,16 +64,27 @@ code {
 
 .site-header {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 0.9rem;
   padding: 0.9rem 1.5rem;
   border-bottom: 1px solid var(--line);
 }
 
 .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex: 0 0 auto;
   color: var(--fg);
   font-size: 1.15rem;
   font-weight: 700;
+}
+
+.brand-logo {
+  display: block;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
 }
 
 .brand:hover {
@@ -1261,5 +1272,11 @@ pre code {
 
   .content {
     padding: 1.25rem 1.25rem 2.5rem;
+  }
+}
+
+@media (max-width: 560px) {
+  .tagline {
+    display: none;
   }
 }
