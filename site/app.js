@@ -34,6 +34,11 @@
   var CONSPECT_TAGS_KEY = "learningVisualization.conspectTagEdits";
   var LOCAL_SCENES_KEY = "learningVisualization.localScenes";
   var SCENE_ORDER_KEY = "learningVisualization.sceneOrder";
+  var REMOVED_SCENES_KEY = "learningVisualization.removedScenes";
+  // Скрытые фрагменты живут в localStorage как список файлов, а сами объекты
+  // сцен остаются в рантайм-кэше: так их можно вернуть без перезагрузки и
+  // сохранить `_orderPrefix`, `_baseOrder` и локальные правки.
+  var removedSceneCache = {};
   var CODE_KEY = "learningVisualization.codeEdits";
   var CODE_STYLE_KEY = "learningVisualization.codeStyle";
   var CODE_STYLES = ["classic", "soft", "contrast"];
@@ -557,6 +562,170 @@
         return item !== file;
       })
     );
+  }
+
+  // Скрытые фрагменты: конспект → список `scene.file`. Ключ конспекта
+  // удаляется, когда список опустел, а общий ключ — когда не осталось
+  // ни одного списка (как в writeLocalScenesStore и writeSceneOrderStore).
+  function readRemovedScenes() {
+    var store = readStore(REMOVED_SCENES_KEY);
+    return store && typeof store === "object" && !Array.isArray(store) ? store : {};
+  }
+
+  function writeRemovedScenesStore(store) {
+    var cleaned = {};
+    Object.keys(store).forEach(function (dir) {
+      var list = store[dir];
+      if (!Array.isArray(list)) {
+        return;
+      }
+      var files = list.filter(function (file) {
+        return typeof file === "string" && file;
+      });
+      if (files.length) {
+        cleaned[dir] = files;
+      }
+    });
+    if (Object.keys(cleaned).length) {
+      writeStore(REMOVED_SCENES_KEY, cleaned);
+      return;
+    }
+    try {
+      window.localStorage.removeItem(REMOVED_SCENES_KEY);
+    } catch (error) {
+      /* приватный режим: значение применится, но не сохранится */
+    }
+  }
+
+  function removedScenesForConspect(conspect) {
+    var store = readRemovedScenes();
+    var files = Array.isArray(store[conspect.dir]) ? store[conspect.dir] : [];
+    var cache = removedSceneCache[conspect.dir] || {};
+    var scenes = [];
+    files.forEach(function (file) {
+      if (cache[file]) {
+        scenes.push(cache[file]);
+      }
+    });
+    return scenes;
+  }
+
+  function findRemovedScene(conspect, id) {
+    var scenes = removedScenesForConspect(conspect);
+    for (var index = 0; index < scenes.length; index += 1) {
+      if (effectiveSceneId(scenes[index]) === id) {
+        return scenes[index];
+      }
+    }
+    return null;
+  }
+
+  // Вызывается после слияния черновиков и применения порядка, но до первого
+  // render(): иначе скрытые фрагменты попадут в счётчики, навигацию и ссылки.
+  // Список порядка не трогаем, а префиксы оставшихся не пересчитываем —
+  // id и пути видимых фрагментов не должны меняться.
+  function applyRemovedScenes() {
+    var store = readRemovedScenes();
+    var dirs = Object.keys(store);
+    if (!dirs.length) {
+      return;
+    }
+    dirs.forEach(function (dir) {
+      var list = Array.isArray(store[dir]) ? store[dir] : [];
+      var conspect = findConspectByDir(dir);
+      if (!conspect || !Array.isArray(conspect.scenes)) {
+        delete store[dir];
+        return;
+      }
+      var kept = [];
+      list.forEach(function (file) {
+        if (typeof file !== "string" || !file) {
+          return;
+        }
+        var index = -1;
+        for (var i = 0; i < conspect.scenes.length; i += 1) {
+          if (conspect.scenes[i].file === file) {
+            index = i;
+            break;
+          }
+        }
+        // Файла больше нет в data.js — запись устарела, возвращать нечего.
+        if (index === -1) {
+          return;
+        }
+        if (!removedSceneCache[dir]) {
+          removedSceneCache[dir] = {};
+        }
+        removedSceneCache[dir][file] = conspect.scenes[index];
+        conspect.scenes.splice(index, 1);
+        kept.push(file);
+      });
+      if (kept.length) {
+        store[dir] = kept;
+      } else {
+        delete store[dir];
+      }
+    });
+    writeRemovedScenesStore(store);
+  }
+
+  function hideScene(subject, conspect, scene) {
+    var store = readRemovedScenes();
+    var list = Array.isArray(store[conspect.dir]) ? store[conspect.dir] : [];
+    if (list.indexOf(scene.file) === -1) {
+      list.push(scene.file);
+    }
+    store[conspect.dir] = list;
+    writeRemovedScenesStore(store);
+    if (!removedSceneCache[conspect.dir]) {
+      removedSceneCache[conspect.dir] = {};
+    }
+    removedSceneCache[conspect.dir][scene.file] = scene;
+    var index = conspect.scenes.indexOf(scene);
+    if (index !== -1) {
+      conspect.scenes.splice(index, 1);
+    }
+    // Порядок и префиксы остальных не пересчитываются: applySceneOrder здесь
+    // не вызывается, иначе у видимых фрагментов сменились бы id и пути.
+    setSceneHash(conspectHref(subject, conspect));
+    render();
+  }
+
+  function restoreRemovedScene(conspect, file) {
+    var cache = removedSceneCache[conspect.dir] || {};
+    var scene = cache[file];
+    if (!scene) {
+      return;
+    }
+    var store = readRemovedScenes();
+    var list = Array.isArray(store[conspect.dir]) ? store[conspect.dir] : [];
+    list = list.filter(function (item) {
+      return item !== file;
+    });
+    if (list.length) {
+      store[conspect.dir] = list;
+    } else {
+      delete store[conspect.dir];
+    }
+    writeRemovedScenesStore(store);
+    delete cache[file];
+    if (!Object.keys(cache).length) {
+      delete removedSceneCache[conspect.dir];
+    }
+    conspect.scenes.push(scene);
+    // Если порядок задан и файла в нём почему-то нет, вставляем на место,
+    // которое фрагмент занимал по `_orderPrefix`, иначе — в конец.
+    var order = savedSceneOrder(conspect);
+    if (order && order.indexOf(file) === -1) {
+      var position = parseInt(scene._orderPrefix, 10);
+      if (isNaN(position) || position < 0 || position > order.length) {
+        position = order.length;
+      }
+      order.splice(position, 0, file);
+      storeSceneOrder(conspect, order);
+    }
+    applySceneOrder(conspect);
+    render();
   }
 
   function padScenePrefix(index) {
@@ -1689,6 +1858,18 @@
     });
   }
 
+  function attachRestoreRemovedScenes(conspect) {
+    var buttons = document.querySelectorAll("[data-restore-scene]");
+    Array.prototype.forEach.call(buttons, function (button) {
+      button.addEventListener("click", function () {
+        var file = button.getAttribute("data-restore-scene");
+        if (file) {
+          restoreRemovedScene(conspect, file);
+        }
+      });
+    });
+  }
+
   function attachLocalDraftActions(subject, conspect, scene) {
     var button = document.getElementById("delete-draft");
     if (!button) {
@@ -1704,6 +1885,25 @@
         return;
       }
       deleteLocalDraft(subject, conspect, scene);
+    });
+  }
+
+  function attachDeleteScene(subject, conspect, scene) {
+    var button = document.getElementById("delete-scene");
+    if (!button) {
+      return;
+    }
+    button.addEventListener("click", function () {
+      var confirmed = window.confirm(
+        "Удалить фрагмент «" +
+          sceneTitle(scene) +
+          "»? Он будет скрыт только в этом браузере, файл в репозитории останется. " +
+          "Вернуть можно на странице конспекта."
+      );
+      if (!confirmed) {
+        return;
+      }
+      hideScene(subject, conspect, scene);
     });
   }
 
@@ -2221,6 +2421,31 @@
     return html + "</p>";
   }
 
+  function renderRemovedScenes(conspect) {
+    var scenes = removedScenesForConspect(conspect);
+    if (!scenes.length) {
+      return "";
+    }
+    var html = '<section class="removed-scenes" id="removed-scenes">';
+    html += "<h2>Скрытые фрагменты (" + scenes.length + ")</h2>";
+    html += '<p class="hint">Скрыты только в этом браузере; файлы в репозитории не изменены.</p>';
+    html += '<ul class="removed-scenes-list">';
+    scenes.forEach(function (scene) {
+      var title = sceneTitle(scene);
+      html += '<li class="removed-scene">' +
+        '<span class="removed-scene-text">' +
+        '<span class="removed-scene-title">' + esc(title) + "</span>" +
+        '<span class="removed-scene-path">' + esc(scenePath(conspect, scene)) + "</span>" +
+        "</span>" +
+        '<button type="button" class="button-link restore-scene" ' +
+        'data-restore-scene="' + esc(scene.file) + '" ' +
+        'aria-label="Вернуть фрагмент «' + esc(title) + '»">Вернуть</button>' +
+        "</li>";
+    });
+    html += "</ul></section>";
+    return html;
+  }
+
   function renderConspect(subject, conspect) {
     var html = '<div class="page-head">';
     html += renderBreadcrumbs([
@@ -2266,6 +2491,7 @@
         '<span class="scene-meta-comments">комментариев: ' + commentCount(scene) + "</span></p></li>";
     });
     html += "</ul>";
+    html += renderRemovedScenes(conspect);
     if (conspect.scenes.length > 1 || hasSceneOrder(conspect)) {
       html += renderSceneOrderHint(conspect);
     }
@@ -3351,10 +3577,15 @@
       "</button></div></div>";
     html += renderSceneIdRow(conspect, scene);
     html += renderSceneCode(scene);
+    html += '<p class="draft-actions">';
     if (isLocalScene(scene)) {
-      html += '<p class="draft-actions">' +
-        '<button type="button" class="draft-delete" id="delete-draft">Удалить черновик</button>' +
+      html += '<button type="button" class="danger-action" id="delete-draft">Удалить черновик</button>' +
         '<span class="hint">Черновик хранится только в этом браузере (<code>localStorage</code>).</span>' +
+        "</p>";
+    } else {
+      html += '<button type="button" class="danger-action" id="delete-scene">Удалить фрагмент</button>' +
+        '<span class="hint">Скроется только в этом браузере; файл в репозитории не удаляется. ' +
+        "Вернуть можно на странице конспекта.</span>" +
         "</p>";
     }
 
@@ -3382,6 +3613,23 @@
       esc(message) +
       '</p><p><a href="#/">Вернуться к списку предметов</a></p>'
     );
+  }
+
+  function renderRemovedScenePage(subject, conspect, scene) {
+    var html = renderBreadcrumbs([
+      { label: "Все предметы", href: "#/" },
+      { label: subject.title, href: subjectHref(subject) },
+      { label: effectiveConspectTitle(conspect), href: conspectHref(subject, conspect) },
+      { label: "Фрагмент скрыт локально" },
+    ]);
+    html += "<h1>Фрагмент скрыт локально</h1>";
+    html += '<p class="muted">' + esc(sceneTitle(scene)) + "</p>";
+    html += '<p class="notice">Фрагмент скрыт только в этом браузере. Файл в репозитории ' +
+      "не удалён, а правки кода, озвучки и метаданных сохранены. Вернуть фрагмент можно " +
+      "на странице конспекта.</p>";
+    html += '<p><a href="' + esc(conspectHref(subject, conspect)) +
+      '">Открыть конспект и вернуть фрагмент</a></p>';
+    return html;
   }
 
   function render() {
@@ -3431,11 +3679,19 @@
       attachConspectTagEditing(conspect);
       attachAddScene(subject, conspect);
       attachSceneOrderReset(subject, conspect);
+      attachRestoreRemovedScenes(conspect);
       return;
     }
 
     var scene = findScene(conspect, parts[3]);
     if (!scene) {
+      var removed = findRemovedScene(conspect, parts[3]);
+      if (removed) {
+        setTitle("Фрагмент скрыт локально");
+        renderSidebar(state);
+        contentEl.innerHTML = renderRemovedScenePage(subject, conspect, removed);
+        return;
+      }
       setTitle("Страница не найдена");
       renderSidebar(state);
       contentEl.innerHTML = renderNotFound("Такого фрагмента нет в конспекте.");
@@ -3453,6 +3709,8 @@
     attachCopyPath(conspect, scene);
     if (isLocalScene(scene)) {
       attachLocalDraftActions(subject, conspect, scene);
+    } else {
+      attachDeleteScene(subject, conspect, scene);
     }
   }
 
@@ -3470,6 +3728,8 @@
   // Порядок применяется после слияния черновиков и до первого render():
   // от него зависят id, пути, ссылки и навигация.
   applyAllSceneOrders();
+  // Скрытые фрагменты убираются из данных после порядка и до первого render().
+  applyRemovedScenes();
 
   applyTheme(document.documentElement.getAttribute("data-theme") || "light");
   applyCodeStyle(
