@@ -442,7 +442,8 @@ h2 {
 }
 
 #scene-title .inline-edit-mark,
-#conspect-title .inline-edit-mark {
+#conspect-title .inline-edit-mark,
+#subject-title .inline-edit-mark {
   width: 18px;
   height: 18px;
 }
@@ -489,15 +490,17 @@ h2 {
   overflow-wrap: anywhere;
 }
 
-/* Страницы фрагмента и конспекта: одинаковый зазор после заголовка
-   и описания, как и после каждого h2. */
+/* Страницы фрагмента, конспекта и предмета: одинаковый зазор после
+   заголовка и описания, как и после каждого h2. */
 #scene-title,
-#conspect-title {
+#conspect-title,
+#subject-title {
   margin-bottom: var(--space-heading);
 }
 
 #scene-summary,
-#conspect-description {
+#conspect-description,
+#subject-description {
   margin: 0 0 var(--space-heading);
 }
 
@@ -515,9 +518,9 @@ h2 {
   color: var(--muted);
 }
 
-/* Страница конспекта: хлебные крошки и ссылка на исходники в одной строке,
-   ссылка прижата вправо. Отступы ряда повторяют отступы отдельного
-   `.breadcrumbs` (1em сверху, 1rem снизу). */
+/* Страницы конспекта и предмета: хлебные крошки и ссылка на исходники
+   в одной строке, ссылка прижата вправо. Отступы ряда повторяют отступы
+   отдельного `.breadcrumbs` (1em сверху, 1rem снизу). */
 .page-head {
   display: flex;
   flex-wrap: wrap;
