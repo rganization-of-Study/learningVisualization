@@ -3282,6 +3282,14 @@
     return html;
   }
 
+  function renderCodeHint(hasCode) {
+    return '<p class="hint code-hint">' +
+      (hasCode
+        ? "Двойной клик по коду — редактировать; клик вне или Ctrl+Enter — сохранить, Escape — отменить. Изменения сохранятся только в этом браузере."
+        : "Двойной клик по блоку — добавить код; клик вне или Ctrl+Enter — сохранить, Escape — отменить.") +
+      "</p>";
+  }
+
   function renderSceneCode(scene) {
     var code = effectiveSceneCode(scene);
     var hasCode = !!code.trim();
@@ -3290,6 +3298,7 @@
     var html = '<div class="code-block' + (hasCode ? " has-copy" : " code-block-empty") +
       '" id="scene-code" data-scene-file="' + esc(scene.file) +
       '" tabindex="0" role="button"' +
+      ' title="' + (hasCode ? "Двойной клик — редактировать код" : "Двойной клик — добавить код") + '"' +
       ' aria-label="Код фрагмента. Двойной клик или Enter — ' +
       (hasCode ? "редактировать." : "добавить код.") + '">';
     if (hasCode) {
@@ -3309,6 +3318,7 @@
     html += "</div>";
     html += "</div>";
     html += renderCodeStyleSwitch();
+    html += renderCodeHint(hasCode);
     html += renderCodeLocalNotice(scene);
     return html;
   }

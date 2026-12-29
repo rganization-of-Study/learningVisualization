@@ -1380,6 +1380,10 @@ pre code {
   border-color: var(--accent);
 }
 
+.code-block:not(.is-editing) .code-view {
+  cursor: text;
+}
+
 .code-copy {
   position: absolute;
   top: 0.3rem;
@@ -1540,6 +1544,10 @@ pre code {
 .code-style .code-style-option.is-active {
   color: var(--accent);
   font-weight: 600;
+}
+
+.code-hint {
+  margin: 0.35rem 0 0;
 }
 
 .code-local-notice {
