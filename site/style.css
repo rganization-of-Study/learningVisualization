@@ -1185,6 +1185,14 @@ body.scene-dragging .scene-item h3 a {
   font-family: ui-monospace, "Cascadia Code", Consolas, "SF Mono", monospace;
 }
 
+/* Префикс фокусируется только ради пояснения: сам он не редактируется,
+   поэтому кольцо фокуса должно быть заметным. */
+.scene-id-prefix:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .scene-id-input {
   max-width: 100%;
   /* Поле — flex-элемент: без min-width: 0 его автоматический минимум равен
@@ -2143,6 +2151,9 @@ pre code {
   z-index: 1000;
   top: 0;
   left: 0;
+  /* Фолбэк для браузеров без min()/calc(): простое ограничение, чтобы
+     подсказка не вылезала за экран; ниже — точное значение. */
+  max-width: 24rem;
   max-width: min(24rem, calc(100vw - 2rem));
   padding: 0.4rem 0.6rem;
   border: 1px solid var(--line);

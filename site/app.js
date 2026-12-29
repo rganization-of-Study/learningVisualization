@@ -3348,7 +3348,12 @@
         ' data-subject-id="' + esc(subject.id) + '"' +
         ' data-conspect-id="' + esc(conspect.id) + '"' +
         ' data-longhint="Перетащите, чтобы изменить порядок фрагментов: id и пути пересчитаются только в этом браузере, файлы в репозитории не переименовываются.">' +
-        '<h3><a draggable="false" href="' + esc(sceneHref(subject, conspect, scene)) + '">';
+        // У ссылки своя подсказка: ближайший data-longhint выигрывает
+        // у карточки, и о перетаскивании при наведении на заголовок
+        // речи не идёт.
+        '<h3><a draggable="false" data-longhint="Открыть фрагмент «' +
+        esc(sceneTitle(scene)) +
+        '»" href="' + esc(sceneHref(subject, conspect, scene)) + '">';
       html += (index + 1) + ". " + esc(sceneTitle(scene)) + "</a>";
       if (edited || isLocalScene(scene)) {
         html += '<span class="scene-badges">';
@@ -3433,7 +3438,10 @@
       '<div class="scene-id-row">' +
       '<label class="scene-id-label" for="scene-id">id фрагмента</label>' +
       (prefix
-        ? '<span class="scene-id-prefix" data-longhint="Числовой префикс задаёт порядок фрагментов и не редактируется">' +
+        ? '<span class="scene-id-prefix" tabindex="0" aria-label="Числовой префикс ' +
+          esc(prefix) +
+          ' задаёт порядок фрагментов и не редактируется" ' +
+          'data-longhint="Числовой префикс задаёт порядок фрагментов и не редактируется">' +
           esc(prefix) +
           "</span>"
         : "") +
@@ -4751,13 +4759,23 @@
   /* ---------- Подсказка по долгому наведению (data-longhint) ---------- */
 
   // Одна подсказка на документ: текст лежит в data-longhint элемента, а
-  // показывается она после задержки при наведении или сразу при фокусе
-  // с клавиатуры. Позицию считает скрипт, стили — .long-hint в style.css.
+  // показывается она после задержки при наведении, долгом нажатии на
+  // touch-экране или сразу при фокусе с клавиатуры. Позицию считает
+  // скрипт, стили — .long-hint в style.css.
   var LONG_HINT_DELAY = 650;
+  // Смещение пальца в пикселях, после которого долгое нажатие отменяется:
+  // иначе прокрутка списка показывала бы подсказку вместо скролла.
+  var LONG_HINT_TOUCH_SLOP = 10;
   var longHintEl = null;
   var longHintTimer = 0;
   var longHintPending = null;
   var longHintTarget = null;
+  // Состояние долгого нажатия: {x, y, timer, shown}. Хранится отдельно
+  // от longHintTimer, чтобы mouseover не сбрасывал таймер пальца.
+  var longHintTouch = null;
+  // После показа подсказки долгим нажатием следующий click гасится, иначе
+  // ссылка открылась бы от того же касания.
+  var longHintSuppressClick = false;
 
   function ensureLongHint() {
     if (!longHintEl) {
@@ -4770,11 +4788,21 @@
     return longHintEl;
   }
 
+  function cancelTouchLongHint() {
+    if (longHintTouch) {
+      if (longHintTouch.timer) {
+        window.clearTimeout(longHintTouch.timer);
+      }
+      longHintTouch = null;
+    }
+  }
+
   function hideLongHint() {
     if (longHintTimer) {
       window.clearTimeout(longHintTimer);
       longHintTimer = 0;
     }
+    cancelTouchLongHint();
     longHintPending = null;
     if (longHintTarget) {
       longHintTarget.removeAttribute("aria-describedby");
@@ -4833,10 +4861,24 @@
   }
 
   function longHintFrom(target) {
-    if (!target || !target.closest) {
+    if (!target || target.nodeType !== 1) {
       return null;
     }
-    return target.closest("[data-longhint]");
+    // Element.closest берёт ближайший предок с data-longhint: у ссылки
+    // фрагмента своя подсказка, поэтому текст карточки о перетаскивании
+    // на ней не показывается.
+    if (typeof target.closest === "function") {
+      return target.closest("[data-longhint]");
+    }
+    // Фолбэк для браузеров без closest: тот же обход предков вручную.
+    var node = target;
+    while (node && node.nodeType === 1) {
+      if (node.getAttribute("data-longhint")) {
+        return node;
+      }
+      node = node.parentElement;
+    }
+    return null;
   }
 
   function attachLongHints() {
@@ -4866,7 +4908,78 @@
       hideLongHint();
     });
 
+    // Касания: долгое нажатие пальцем или пером показывает ту же
+    // подсказку. Блок подсказки не ловит события (pointer-events: none),
+    // поэтому обычный тап по ссылке или кнопке работает как раньше,
+    // а показанный текст остаётся до следующего касания или прокрутки.
+    document.addEventListener("pointerdown", function (event) {
+      if (event.pointerType !== "touch" && event.pointerType !== "pen") {
+        return;
+      }
+      longHintSuppressClick = false;
+      cancelTouchLongHint();
+      var target = longHintFrom(event.target);
+      if (!target || target === longHintTarget) {
+        hideLongHint();
+        return;
+      }
+      hideLongHint();
+      var touch = {
+        x: event.clientX,
+        y: event.clientY,
+        timer: 0,
+        shown: false,
+      };
+      touch.timer = window.setTimeout(function () {
+        if (longHintTouch !== touch) {
+          return;
+        }
+        touch.timer = 0;
+        touch.shown = true;
+        longHintSuppressClick = true;
+        showLongHint(target);
+      }, LONG_HINT_DELAY);
+      longHintTouch = touch;
+    });
+
+    document.addEventListener("pointermove", function (event) {
+      if (!longHintTouch) {
+        return;
+      }
+      var dx = event.clientX - longHintTouch.x;
+      var dy = event.clientY - longHintTouch.y;
+      if (dx * dx + dy * dy < LONG_HINT_TOUCH_SLOP * LONG_HINT_TOUCH_SLOP) {
+        return;
+      }
+      cancelTouchLongHint();
+      hideLongHint();
+    });
+
+    document.addEventListener("pointerup", function () {
+      if (!longHintTouch) {
+        return;
+      }
+      var shown = longHintTouch.shown;
+      cancelTouchLongHint();
+      // Показанную подсказку оставляем: палец уже поднят, и текст нужно
+      // успеть прочитать; скроется она при следующем касании или скролле.
+      if (!shown) {
+        hideLongHint();
+      }
+    });
+
+    document.addEventListener("pointercancel", function () {
+      cancelTouchLongHint();
+      hideLongHint();
+    });
+
     document.addEventListener("focusin", function (event) {
+      // Фокус от касания не должен отменять таймер долгого нажатия
+      // и показывать подсказку раньше времени: этим управляет ветка
+      // pointer-событий выше.
+      if (longHintTouch) {
+        return;
+      }
       var target = longHintFrom(event.target);
       hideLongHint();
       // Только сам элемент с data-longhint: подсказка карточки про
@@ -4877,7 +4990,15 @@
     });
 
     document.addEventListener("focusout", hideLongHint);
-    document.addEventListener("click", hideLongHint, true);
+    document.addEventListener("click", function (event) {
+      if (longHintSuppressClick) {
+        longHintSuppressClick = false;
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      hideLongHint();
+    }, true);
     document.addEventListener("keydown", function (event) {
       if (event.key === "Escape") {
         hideLongHint();
