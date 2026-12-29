@@ -465,6 +465,11 @@ h2 {
   margin: 0.5rem 0 0.25rem;
 }
 
+#prompt-status {
+  margin-right: auto;
+  text-align: left;
+}
+
 #narration-section .narration-actions {
   margin-top: 1rem;
 }

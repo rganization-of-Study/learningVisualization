@@ -329,8 +329,8 @@
       '<label class="prompt-wish-label" for="prompt-wish">Пожелание к правке (необязательно)</label>' +
       '<textarea id="prompt-wish" class="prompt-wish" rows="2" placeholder="Например: сделай подписи крупнее и добавь пример с расходящейся последовательностью"></textarea>' +
       '<p class="narration-actions">' +
-      '<button type="button" class="button" id="copy-prompt">Скопировать промпт для нейросети</button> ' +
       '<span id="prompt-status" class="hint" role="status"></span>' +
+      '<button type="button" class="button" id="copy-prompt">Скопировать промпт для нейросети</button>' +
       "</p>" +
       '<details class="prompt-preview"><summary>Показать текст промпта</summary><pre><code id="prompt-preview"></code></pre></details>' +
       "</section>"
@@ -392,8 +392,8 @@
         '<button type="button" class="button-link" id="narration-reset">Вернуть оригинал</button>' +
         "</div>";
       html += '<p class="narration-actions">' +
-        '<button type="button" class="button button-ghost" id="narration-edit">Редактировать</button> ' +
-        '<button type="button" class="button button-ghost" id="narration-copy">Скопировать</button>' +
+        '<button type="button" class="button button-ghost" id="narration-copy">Скопировать</button> ' +
+        '<button type="button" class="button button-ghost" id="narration-edit">Редактировать</button>' +
         "</p>";
       if (original) {
         html += '<details class="narration-original"><summary>Оригинал из файла</summary>' +
@@ -402,8 +402,8 @@
     } else if (original) {
       html += '<blockquote class="narration">' + esc(original) + "</blockquote>";
       html += '<p class="narration-actions">' +
-        '<button type="button" class="button button-ghost" id="narration-edit">Редактировать</button> ' +
-        '<button type="button" class="button button-ghost" id="narration-copy">Скопировать</button>' +
+        '<button type="button" class="button button-ghost" id="narration-copy">Скопировать</button> ' +
+        '<button type="button" class="button button-ghost" id="narration-edit">Редактировать</button>' +
         "</p>";
     } else {
       html += '<p class="muted">Озвучка не описана в SCENE_META фрагмента.</p>';
