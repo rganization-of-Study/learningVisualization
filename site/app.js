@@ -36,10 +36,18 @@
   var LOCAL_SCENES_KEY = "learningVisualization.localScenes";
   var SCENE_ORDER_KEY = "learningVisualization.sceneOrder";
   var REMOVED_SCENES_KEY = "learningVisualization.removedScenes";
+  var LOCAL_SUBJECTS_KEY = "learningVisualization.localSubjects";
+  var REMOVED_SUBJECTS_KEY = "learningVisualization.removedSubjects";
   // Скрытые фрагменты живут в localStorage как список файлов, а сами объекты
   // сцен остаются в рантайм-кэше: так их можно вернуть без перезагрузки и
   // сохранить `_orderPrefix`, `_baseOrder` и локальные правки.
   var removedSceneCache = {};
+  // Скрытые предметы устроены так же: в localStorage — `dir: true`, а сами
+  // объекты предметов с конспектами и фрагментами живут в рантайм-кэше.
+  var removedSubjectCache = {};
+  // Форма нового предмета раскрыта прямо на главной и переживает render()
+  // только до перехода по хешу (его сбрасывает hashchange).
+  var subjectFormOpen = false;
   var CODE_KEY = "learningVisualization.codeEdits";
   var CODE_STYLE_KEY = "learningVisualization.codeStyle";
   var CODE_STYLES = ["classic", "soft", "contrast"];
@@ -722,6 +730,159 @@
       }
     });
     writeRemovedScenesStore(store);
+  }
+
+  // Скрытые предметы: в localStorage лежит объект `dir: true`
+  // (например, `{"data/mathematics": true}`), а сами объекты предметов
+  // остаются в рантайм-кэше — так их можно вернуть без перезагрузки вместе
+  // с конспектами, фрагментами и локальными правками.
+  function readRemovedSubjects() {
+    var store = readStore(REMOVED_SUBJECTS_KEY);
+    return store && typeof store === "object" && !Array.isArray(store) ? store : {};
+  }
+
+  // Пустой стор удаляет ключ, как writeRemovedScenesStore.
+  function writeRemovedSubjectsStore(store) {
+    var cleaned = {};
+    Object.keys(store).forEach(function (dir) {
+      if (store[dir] === true) {
+        cleaned[dir] = true;
+      }
+    });
+    if (Object.keys(cleaned).length) {
+      writeStore(REMOVED_SUBJECTS_KEY, cleaned);
+      return;
+    }
+    try {
+      window.localStorage.removeItem(REMOVED_SUBJECTS_KEY);
+    } catch (error) {
+      /* приватный режим: значение применится, но не сохранится */
+    }
+  }
+
+  function findSubjectByDir(dir) {
+    return (
+      data.subjects.find(function (subject) {
+        return subject.dir === dir;
+      }) || null
+    );
+  }
+
+  function findRemovedSubject(id) {
+    var dirs = Object.keys(removedSubjectCache);
+    for (var i = 0; i < dirs.length; i += 1) {
+      var subject = removedSubjectCache[dirs[i]];
+      if (subject && subject.id === id) {
+        return subject;
+      }
+    }
+    return null;
+  }
+
+  // Список для секции «Скрытые предметы»: по названию, как предметы в data.js.
+  function removedSubjectEntries() {
+    return Object.keys(removedSubjectCache)
+      .map(function (dir) {
+        return { dir: dir, subject: removedSubjectCache[dir] };
+      })
+      .filter(function (entry) {
+        return !!entry.subject;
+      })
+      .sort(function (a, b) {
+        var left = a.subject.title.toLowerCase();
+        var right = b.subject.title.toLowerCase();
+        if (left < right) {
+          return -1;
+        }
+        if (left > right) {
+          return 1;
+        }
+        return 0;
+      });
+  }
+
+  // Вызывается до первого render() после слияния локальных данных и
+  // скрытия фрагментов: скрытые предметы не должны попасть в счётчики и
+  // навигацию. Конспекты и их локальные правки не трогаем.
+  function applyRemovedSubjects() {
+    var store = readRemovedSubjects();
+    var dirs = Object.keys(store);
+    if (!dirs.length) {
+      return;
+    }
+    dirs.forEach(function (dir) {
+      if (store[dir] !== true) {
+        delete store[dir];
+        return;
+      }
+      var subject = findSubjectByDir(dir);
+      // Локальный предмет скрыть нельзя: он удаляется из localSubjects.
+      if (!subject || subject.local) {
+        delete store[dir];
+        return;
+      }
+      removedSubjectCache[dir] = subject;
+      var index = data.subjects.indexOf(subject);
+      if (index !== -1) {
+        data.subjects.splice(index, 1);
+      }
+    });
+    writeRemovedSubjectsStore(store);
+  }
+
+  function hideSubject(subject) {
+    var store = readRemovedSubjects();
+    store[subject.dir] = true;
+    writeRemovedSubjectsStore(store);
+    removedSubjectCache[subject.dir] = subject;
+    var index = data.subjects.indexOf(subject);
+    if (index !== -1) {
+      data.subjects.splice(index, 1);
+    }
+    setSceneHash("#/");
+    render();
+    window.scrollTo(0, 0);
+  }
+
+  function deleteLocalSubject(subject) {
+    var store = readLocalSubjects();
+    delete store[subject.id];
+    writeLocalSubjectsStore(store);
+    var index = data.subjects.indexOf(subject);
+    if (index !== -1) {
+      data.subjects.splice(index, 1);
+    }
+    setSceneHash("#/");
+    render();
+    window.scrollTo(0, 0);
+  }
+
+  function restoreRemovedSubject(dir) {
+    var subject = removedSubjectCache[dir];
+    if (!subject) {
+      return;
+    }
+    var store = readRemovedSubjects();
+    delete store[dir];
+    writeRemovedSubjectsStore(store);
+    delete removedSubjectCache[dir];
+    // Возвращаем предмет на место по названию: data.js сортирует предметы по
+    // заголовку, а локальные всегда идут в конце.
+    var index = data.subjects.length;
+    var title = subject.title.toLowerCase();
+    for (var i = 0; i < data.subjects.length; i += 1) {
+      var current = data.subjects[i];
+      if (current.local) {
+        index = i;
+        break;
+      }
+      if (current.title.toLowerCase() > title) {
+        index = i;
+        break;
+      }
+    }
+    data.subjects.splice(index, 0, subject);
+    render();
   }
 
   function hideScene(subject, conspect, scene) {
@@ -1896,6 +2057,127 @@
     writeLocalScenesStore(store);
   }
 
+  function readLocalSubjects() {
+    var store = readStore(LOCAL_SUBJECTS_KEY);
+    return store && typeof store === "object" && !Array.isArray(store) ? store : {};
+  }
+
+  // Пустой стор удаляет ключ, как writeLocalScenesStore.
+  function writeLocalSubjectsStore(store) {
+    var cleaned = {};
+    Object.keys(store).forEach(function (id) {
+      if (store[id] && typeof store[id] === "object" && !Array.isArray(store[id])) {
+        cleaned[id] = store[id];
+      }
+    });
+    if (Object.keys(cleaned).length) {
+      writeStore(LOCAL_SUBJECTS_KEY, cleaned);
+      return;
+    }
+    try {
+      window.localStorage.removeItem(LOCAL_SUBJECTS_KEY);
+    } catch (error) {
+      /* приватный режим: значение применится, но не сохранится */
+    }
+  }
+
+  // Пользовательский заголовок и описание: trim и схлопывание пробелов.
+  function normalizeSubjectField(value) {
+    return typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
+  }
+
+  // Запись из localStorage проверяется как черновик сцены: id — только
+  // `local-N`, заголовок обязателен, описание приводится к строке.
+  function normalizeLocalSubject(raw, id) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      return null;
+    }
+    if (!/^local-\d+$/.test(id || "")) {
+      return null;
+    }
+    var title = normalizeSubjectField(raw.title);
+    if (!title) {
+      return null;
+    }
+    return {
+      id: id,
+      title: title,
+      description: normalizeSubjectField(raw.description),
+    };
+  }
+
+  function localSubjectIdTaken(id) {
+    if (findSubject(id)) {
+      return true;
+    }
+    return Object.keys(removedSubjectCache).some(function (dir) {
+      var subject = removedSubjectCache[dir];
+      return !!subject && subject.id === id;
+    });
+  }
+
+  function nextLocalSubjectId() {
+    var number = 1;
+    while (localSubjectIdTaken("local-" + number)) {
+      number += 1;
+    }
+    return "local-" + number;
+  }
+
+  function createLocalSubject(title, description) {
+    var id = nextLocalSubjectId();
+    return {
+      id: id,
+      dir: "data/" + id,
+      title: title,
+      description: description,
+      conspectuses: [],
+      local: true,
+    };
+  }
+
+  function storeLocalSubject(subject) {
+    var store = readLocalSubjects();
+    store[subject.id] = {
+      id: subject.id,
+      title: subject.title,
+      description: subject.description,
+    };
+    writeLocalSubjectsStore(store);
+  }
+
+  // Вливает локальные предметы в данные до первого render(): они встают в
+  // конец списка. Если id совпал с существующим (например, с предметом из
+  // data.js), запись получает следующий свободный `local-N` — это сразу
+  // сохраняется в localStorage, как у черновиков фрагментов.
+  function mergeLocalSubjects() {
+    var store = readLocalSubjects();
+    var ids = Object.keys(store);
+    if (!ids.length) {
+      return;
+    }
+    var merged = {};
+    ids.forEach(function (key) {
+      var record = normalizeLocalSubject(store[key], key);
+      if (!record) {
+        return;
+      }
+      if (findSubject(record.id)) {
+        record.id = nextLocalSubjectId();
+      }
+      merged[record.id] = record;
+      data.subjects.push({
+        id: record.id,
+        dir: "data/" + record.id,
+        title: record.title,
+        description: record.description,
+        conspectuses: [],
+        local: true,
+      });
+    });
+    writeLocalSubjectsStore(merged);
+  }
+
   function deleteLocalDraft(subject, conspect, scene) {
     var index = conspect.scenes.indexOf(scene);
     if (index !== -1) {
@@ -1994,6 +2276,130 @@
         return;
       }
       hideScene(subject, conspect, scene);
+    });
+  }
+
+  function attachAddSubject() {
+    var button = document.getElementById("add-subject");
+    if (button) {
+      button.addEventListener("click", function () {
+        subjectFormOpen = true;
+        render();
+      });
+      return;
+    }
+    var form = document.getElementById("subject-form");
+    if (!form) {
+      return;
+    }
+    var titleInput = document.getElementById("new-subject-title");
+    var descriptionInput = document.getElementById("new-subject-description");
+    var errorEl = document.getElementById("subject-form-error");
+
+    function showError(message) {
+      if (errorEl) {
+        errorEl.textContent = message || "";
+      }
+      if (titleInput) {
+        if (message) {
+          titleInput.setAttribute("aria-invalid", "true");
+        } else {
+          titleInput.removeAttribute("aria-invalid");
+        }
+      }
+    }
+
+    function closeForm() {
+      subjectFormOpen = false;
+      render();
+      var addButton = document.getElementById("add-subject");
+      if (addButton) {
+        addButton.focus();
+      }
+    }
+
+    form.addEventListener("submit", function (event) {
+      event.preventDefault();
+      var title = normalizeSubjectField(titleInput ? titleInput.value : "");
+      var description = normalizeSubjectField(
+        descriptionInput ? descriptionInput.value : ""
+      );
+      if (!title) {
+        showError("Введите название предмета.");
+        if (titleInput) {
+          titleInput.focus();
+        }
+        return;
+      }
+      var subject = createLocalSubject(title, description);
+      data.subjects.push(subject);
+      storeLocalSubject(subject);
+      subjectFormOpen = false;
+      setSceneHash(subjectHref(subject));
+      render();
+      window.scrollTo(0, 0);
+    });
+
+    if (titleInput) {
+      titleInput.addEventListener("input", function () {
+        if (titleInput.value.replace(/\s+/g, " ").trim()) {
+          showError("");
+        }
+      });
+    }
+    var cancelButton = document.getElementById("subject-form-cancel");
+    if (cancelButton) {
+      cancelButton.addEventListener("click", closeForm);
+    }
+    form.addEventListener("keydown", function (event) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeForm();
+      }
+    });
+    if (titleInput) {
+      titleInput.focus();
+    }
+  }
+
+  function attachRestoreRemovedSubjects() {
+    var buttons = document.querySelectorAll("[data-restore-subject]");
+    Array.prototype.forEach.call(buttons, function (button) {
+      button.addEventListener("click", function () {
+        var dir = button.getAttribute("data-restore-subject");
+        if (dir) {
+          restoreRemovedSubject(dir);
+        }
+      });
+    });
+  }
+
+  function attachDeleteSubject(subject) {
+    var button = document.getElementById("delete-subject");
+    if (!button) {
+      return;
+    }
+    button.addEventListener("click", function () {
+      var message;
+      if (subject.local) {
+        message =
+          "Удалить предмет «" +
+          subject.title +
+          "»? Он создан только в этом браузере и будет удалён из него. Файлы в репозитории не изменяются.";
+      } else {
+        message =
+          "Скрыть предмет «" +
+          subject.title +
+          "» в этом браузере? Файлы в репозитории не изменяются; конспекты, фрагменты и локальные правки сохранятся. Вернуть предмет можно на главной.";
+      }
+      if (!window.confirm(message)) {
+        return;
+      }
+      if (subject.local) {
+        deleteLocalSubject(subject);
+      } else {
+        hideSubject(subject);
+      }
     });
   }
 
@@ -2386,6 +2792,70 @@
     );
   }
 
+  // Кнопка «Добавить предмет» и раскрывающаяся на её месте форма. Форма —
+  // часть разметки главной: без window.prompt и модальных окон.
+  function renderAddSubject() {
+    if (!subjectFormOpen) {
+      return (
+        '<p class="add-scene-row add-subject-row">' +
+        '<button type="button" class="add-scene" id="add-subject">' +
+        '<span class="add-scene-icon" aria-hidden="true">+</span>Добавить предмет</button></p>'
+      );
+    }
+    return (
+      '<form class="subject-form" id="subject-form" aria-label="Новый предмет" novalidate>' +
+      '<div class="subject-form-field">' +
+      '<label for="new-subject-title">Название</label>' +
+      '<input type="text" id="new-subject-title" name="title" autocomplete="off" ' +
+      'required autofocus aria-describedby="subject-form-hint subject-form-error">' +
+      "</div>" +
+      '<div class="subject-form-field">' +
+      '<label for="new-subject-description">Описание</label>' +
+      '<input type="text" id="new-subject-description" name="description" autocomplete="off" ' +
+      'aria-describedby="subject-form-hint">' +
+      "</div>" +
+      '<p class="hint" id="subject-form-hint">' +
+      "Предмет сохранится только в этом браузере и в репозиторий не попадёт.</p>" +
+      '<p class="subject-form-error" id="subject-form-error" role="alert"></p>' +
+      '<div class="subject-form-actions">' +
+      '<button type="submit" class="button" id="subject-form-submit">Создать</button>' +
+      '<button type="button" class="button button-ghost" id="subject-form-cancel">Отмена</button>' +
+      "</div></form>"
+    );
+  }
+
+  // Скрытые локально предметы на главной: та же секция и разметка строк, что
+  // у «Скрытых фрагментов», поэтому стили и переносы длинных слов общие.
+  function renderRemovedSubjects() {
+    var entries = removedSubjectEntries();
+    if (!entries.length) {
+      return "";
+    }
+    var html = '<section class="removed-scenes removed-subjects" id="removed-subjects">';
+    html += "<h2>Скрытые предметы (" + entries.length + ")</h2>";
+    html +=
+      '<p class="hint">Скрыты только в этом браузере; файлы в репозитории не изменены. ' +
+      "Конспекты, фрагменты и локальные правки вернутся вместе с предметом.</p>";
+    html += '<ul class="removed-scenes-list">';
+    entries.forEach(function (entry) {
+      var subject = entry.subject;
+      html +=
+        '<li class="removed-scene">' +
+        '<span class="removed-scene-text">' +
+        '<span class="removed-scene-title">' + esc(subject.title) + "</span>" +
+        '<span class="removed-scene-path">' + esc(subject.dir) + "</span>" +
+        "</span>" +
+        '<span class="removed-scene-side">' +
+        '<button type="button" class="button-link restore-subject" ' +
+        'data-restore-subject="' + esc(entry.dir) + '" ' +
+        'aria-label="Вернуть предмет «' + esc(subject.title) + '»">Вернуть</button>' +
+        "</span>" +
+        "</li>";
+    });
+    html += "</ul></section>";
+    return html;
+  }
+
   function renderHome() {
     var counts = totalCounts();
     var html = '<section class="hero"><h1>Видео-конспекты, которые можно править по фрагментам</h1>';
@@ -2417,7 +2887,11 @@
         if (edited) {
           html += '<span class="badge badge-local badge-pinned">изменён</span>';
         }
-        html += '<h3><a href="' + esc(subjectHref(subject)) + '">' + esc(effectiveSubjectTitle(subject)) + "</a></h3>";
+        html += '<h3><a href="' + esc(subjectHref(subject)) + '">' + esc(effectiveSubjectTitle(subject)) + "</a>" +
+          (subject.local
+            ? ' <span class="badge badge-local">черновик в браузере</span>'
+            : "") +
+          "</h3>";
         html += "<p>" + esc(effectiveSubjectDescription(subject)) + "</p>";
         html += '<p class="card-meta">' + subject.conspectuses.length + " " +
           plural(subject.conspectuses.length, "конспект", "конспекта", "конспектов") +
@@ -2426,6 +2900,9 @@
       });
       html += "</div>";
     }
+
+    html += renderAddSubject();
+    html += renderRemovedSubjects();
 
     return html;
   }
@@ -2436,7 +2913,9 @@
       { label: "Все предметы", href: "#/" },
       { label: effectiveSubjectTitle(subject) },
     ]);
-    html += '<a class="page-head-link" href="' + esc(repoTreeUrl(subject.dir)) + '" target="_blank" rel="noopener">Исходники предмета на GitHub</a>';
+    if (!subject.local) {
+      html += '<a class="page-head-link" href="' + esc(repoTreeUrl(subject.dir)) + '" target="_blank" rel="noopener">Исходники предмета на GitHub</a>';
+    }
     html += "</div>";
     html += '<h1 class="inline-editable" id="subject-title" tabindex="0" role="button" ' +
       'data-longhint="Двойной клик или Enter — изменить название; клик вне текста сохраняет правку. Изменение останется только в этом браузере." ' +
@@ -2471,6 +2950,9 @@
       });
       html += "</div>";
     }
+
+    html += '<p class="subject-danger-row">' +
+      '<button type="button" class="danger-action" id="delete-subject">Удалить предмет</button></p>';
 
     return html;
   }
@@ -3774,6 +4256,26 @@
     );
   }
 
+  function renderRemovedSubjectPage(subject) {
+    var html = renderBreadcrumbs([
+      { label: "Все предметы", href: "#/" },
+      { label: subject.title },
+    ]);
+    html += "<h1>Предмет скрыт локально</h1>";
+    html += '<p class="muted">' + esc(subject.title) + "</p>";
+    html +=
+      '<p class="notice">Предмет скрыт только в этом браузере. Файлы в репозитории не изменены, ' +
+      "а конспекты, фрагменты и локальные правки сохранены и вернутся вместе с предметом.</p>";
+    html +=
+      '<p><button type="button" class="button" data-restore-subject="' +
+      esc(subject.dir) +
+      '" aria-label="Вернуть предмет «' +
+      esc(subject.title) +
+      '»">Вернуть</button></p>';
+    html += '<p><a href="#/">Вернуться к списку предметов</a></p>';
+    return html;
+  }
+
   function renderRemovedScenePage(subject, conspect, scene) {
     var html = renderBreadcrumbs([
       { label: "Все предметы", href: "#/" },
@@ -3941,11 +4443,21 @@
       setTitle("");
       renderSidebar(state);
       contentEl.innerHTML = renderHome();
+      attachAddSubject();
+      attachRestoreRemovedSubjects();
       return;
     }
 
     var subject = findSubject(parts[1]);
     if (!subject) {
+      var hiddenSubject = findRemovedSubject(parts[1]);
+      if (hiddenSubject) {
+        setTitle("Предмет скрыт локально");
+        renderSidebar(state);
+        contentEl.innerHTML = renderRemovedSubjectPage(hiddenSubject);
+        attachRestoreRemovedSubjects();
+        return;
+      }
       setTitle("Страница не найдена");
       renderSidebar(state);
       contentEl.innerHTML = renderNotFound("Такого предмета нет в базе.");
@@ -3958,6 +4470,7 @@
       renderSidebar(state);
       contentEl.innerHTML = renderSubject(subject);
       attachSubjectMetaEditing(subject);
+      attachDeleteSubject(subject);
       return;
     }
 
@@ -4026,11 +4539,15 @@
   // Черновики вливаются до первого render(), иначе их не будет в счётчиках,
   // навигации и хеш-маршрутах.
   mergeLocalScenes();
+  mergeLocalSubjects();
   // Порядок применяется после слияния черновиков и до первого render():
   // от него зависят id, пути, ссылки и навигация.
   applyAllSceneOrders();
   // Скрытые фрагменты убираются из данных после порядка и до первого render().
   applyRemovedScenes();
+  // Скрытые предметы убираются последними: их конспекты уже прошли слияние
+  // черновиков, порядок и скрытие фрагментов.
+  applyRemovedSubjects();
 
   applyTheme(document.documentElement.getAttribute("data-theme") || "light");
   applyCodeStyle(
@@ -4044,6 +4561,7 @@
   attachLongHints();
 
   window.addEventListener("hashchange", function () {
+    subjectFormOpen = false;
     render();
     window.scrollTo(0, 0);
   });

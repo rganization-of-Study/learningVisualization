@@ -808,6 +808,75 @@ h2 {
   line-height: 1;
 }
 
+/* Форма нового локального предмета раскрывается на месте кнопки «Добавить
+   предмет», без модального окна. Ширина ограничена, чтобы поля не растягивались
+   на всю широкую страницу. */
+.subject-form {
+  max-width: 42rem;
+  margin: 1rem 0 0;
+  padding: 1rem 1.1rem;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius);
+}
+
+.subject-form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0 0 0.75rem;
+}
+
+.subject-form-field label {
+  font-size: 0.9rem;
+}
+
+.subject-form-field input {
+  width: 100%;
+  max-width: 100%;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card-bg);
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.92rem;
+}
+
+.subject-form-field input:focus {
+  border-color: var(--accent);
+  outline: none;
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.subject-form-field input[aria-invalid="true"] {
+  border-color: #dc2626;
+  box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.18);
+}
+
+.subject-form .hint {
+  margin: 0 0 0.5rem;
+}
+
+.subject-form-error {
+  margin: 0 0 0.5rem;
+  color: #b91c1c;
+  font-size: 0.85rem;
+}
+
+.subject-form-error:empty {
+  margin: 0;
+}
+
+:root[data-theme="dark"] .subject-form-error {
+  color: #fca5a5;
+}
+
+.subject-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
 .tags-hint {
   margin: 0 0 0.85rem;
 }
@@ -1174,6 +1243,19 @@ body.scene-dragging .scene-item h3 a {
   background: #2a1215;
 }
 
+/* «Удалить предмет» — отдельный ряд в конце страницы предмета: прижат
+   вправо, с отступом сверху. Это собственный класс, а не .draft-actions,
+   чтобы не менять раскладку действий на страницах фрагментов. */
+.subject-danger-row {
+  display: flex;
+  justify-content: flex-end;
+  margin: 2rem 0 0;
+}
+
+.subject-danger-row .danger-action {
+  max-width: 100%;
+}
+
 /* Скрытые локально фрагменты: отдельная секция на странице конспекта, чтобы
    список и счётчик видимых фрагментов не смешивались с «корзиной». */
 .removed-scenes {
@@ -1241,7 +1323,8 @@ body.scene-dragging .scene-item h3 a {
   font-size: 0.82rem;
 }
 
-.restore-scene {
+.restore-scene,
+.restore-subject {
   flex: 0 0 auto;
 }
 
