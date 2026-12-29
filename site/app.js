@@ -94,6 +94,29 @@
     });
   }
 
+  function updateVersionFooter() {
+    var el = document.getElementById("site-version");
+    if (!el) {
+      return;
+    }
+    var version = config.version ? esc(String(config.version)) : "";
+    if (!version) {
+      el.textContent = "неизвестна";
+      return;
+    }
+    var label = "v" + version;
+    if (config.owner && config.repo && config.branch) {
+      el.innerHTML =
+        '<a href="' +
+        esc(repoUrl("site/CHANGELOG.md")) +
+        '" target="_blank" rel="noopener">' +
+        label +
+        "</a>";
+    } else {
+      el.textContent = label;
+    }
+  }
+
   function esc(value) {
     return String(value === null || value === undefined ? "" : value)
       .replace(/&/g, "&amp;")
@@ -581,6 +604,8 @@
     contentEl.innerHTML = renderScene(subject, conspect, scene);
     attachCopyLink();
   }
+
+  updateVersionFooter();
 
   if (!window.LEARNING_DATA) {
     contentEl.innerHTML =

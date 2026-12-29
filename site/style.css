@@ -451,6 +451,21 @@ pre code {
   margin: 0;
 }
 
+.site-version {
+  margin-top: 0.4rem !important;
+  font-size: 0.8rem;
+}
+
+.site-version a {
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.site-version a:hover {
+  color: var(--accent);
+}
+
 .notice {
   padding: 0.85rem 1rem;
   border: 1px solid var(--line);

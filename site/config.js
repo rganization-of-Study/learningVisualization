@@ -1,5 +1,9 @@
 // Настройки сайта. Меняются без пересборки данных из data/.
 window.SITE_CONFIG = {
+  // Версия сайта (семантическая, касается только папки site/).
+  // Правила обновления и история — в CHANGELOG.md рядом с этим файлом.
+  version: "1.2.0",
+
   // Организация и репозиторий на GitHub — для ссылок на исходники и issues.
   owner: "rganization-of-Study",
   repo: "learningVisualization",
@@ -9,4 +13,3 @@ window.SITE_CONFIG = {
   // Должна существовать в настройках репозитория.
   commentsLabel: "comment",
 };
-
