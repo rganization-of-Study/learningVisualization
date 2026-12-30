@@ -2442,6 +2442,9 @@ body.commit-panel-open {
   align-items: baseline;
   inline-size: 9.6ch;
   min-inline-size: 9.6ch;
+  /* Зазор между стрелкой типа и `(`: отступ у самого контейнера типа,
+     чтобы не разрывать слитную строку `): сообщение`. */
+  margin-inline-end: 0.4rem;
   flex: 0 0 auto;
   cursor: pointer;
 }
