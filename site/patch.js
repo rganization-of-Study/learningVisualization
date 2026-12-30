@@ -1655,6 +1655,46 @@ window.LEARNING_PATCH = (function () {
           );
           return;
         }
+        // У черновика нет отдельного `scene.code`: правки заголовка, описания
+        // и озвучки лежат в sceneMetaEdits/narrationEdits по его будущему
+        // пути. Переносим их в SCENE_META так же, как у реальных фрагментов,
+        // иначе в патч попал бы код без правок, которые видит пользователь.
+        var draftMeta = isObject(edits.sceneMeta[path]) ? edits.sceneMeta[path] : {};
+        var draftValues = {};
+        if (typeof draftMeta.title === "string" && draftMeta.title.trim()) {
+          draftValues.title = draftMeta.title.trim();
+        }
+        if (typeof draftMeta.summary === "string" && draftMeta.summary.trim()) {
+          draftValues.summary = draftMeta.summary.trim();
+        }
+        var draftNarration = edits.narration[path];
+        if (typeof draftNarration === "string" && draftNarration.trim()) {
+          draftValues.narration = draftNarration;
+        }
+        if (typeof draftMeta.id === "string" && draftMeta.id.trim()) {
+          if (draftMeta.id.trim() !== match[2]) {
+            result.excluded.push({
+              title: "Переименования фрагментов",
+              detail:
+                path + " → " + draftMeta.id.trim() +
+                " (id и путь нового файла в патч не входят).",
+            });
+          }
+        }
+        if (Object.keys(draftValues).length) {
+          var draftPatched = patchSceneMeta(code, draftValues);
+          if (draftPatched) {
+            code = draftPatched;
+          }
+          info = sceneInfo(code);
+          if (!info.ok) {
+            skip(
+              "Черновик фрагмента «" + label + "» пропущен: правки SCENE_META " +
+                "не удалось наложить (" + info.errors.join("; ") + ")."
+            );
+            return;
+          }
+        }
         conspect.newScenes.push({
           id: id,
           file: path,
