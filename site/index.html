@@ -92,9 +92,13 @@
         репозитория. Проверьте список изменений и скачайте файл — применить его нужно командой
         <code>git am</code>. Локальные правки в браузере остаются на месте.</p>
       <div class="commit-form">
+        <label class="commit-label" for="commit-type">Тип</label>
+        <select class="commit-input commit-select" id="commit-type"></select>
         <label class="commit-label" for="commit-title">Название</label>
         <input class="commit-input" id="commit-title" type="text" maxlength="120"
           autocomplete="off" placeholder="Например: правки конспекта «Предел»">
+        <p class="commit-subject">Тема: <code id="commit-subject-preview">fix: …</code></p>
+        <p class="commit-subject-hint" id="commit-subject-hint" hidden></p>
         <label class="commit-label" for="commit-description">Описание</label>
         <textarea class="commit-input commit-textarea" id="commit-description" rows="3"
           placeholder="Необязательно: что и зачем изменено"></textarea>

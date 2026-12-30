@@ -6166,6 +6166,10 @@
   var commitLastFocus = null;
   var commitSyncTimer = 0;
   var commitBaseCache = null;
+  // Тип по умолчанию: патч с сайта обычно исправляет локальные правки.
+  var COMMIT_TYPE_DEFAULT = "fix";
+  // Запасное значение, если patch.js не отдал subjectLimit.
+  var COMMIT_SUBJECT_LIMIT = 72;
 
   function commitEl(id) {
     return document.getElementById(id);
@@ -6366,14 +6370,92 @@
       .join("");
   }
 
+  function commitSubjectLimit() {
+    return window.LEARNING_PATCH && window.LEARNING_PATCH.subjectLimit
+      ? window.LEARNING_PATCH.subjectLimit
+      : COMMIT_SUBJECT_LIMIT;
+  }
+
+  // <option> строятся из списка в patch.js: в app.js типов нет.
+  function fillCommitTypes() {
+    var select = commitEl("commit-type");
+    if (!select || !window.LEARNING_PATCH || !window.LEARNING_PATCH.commitTypes) {
+      return;
+    }
+    var html = "";
+    window.LEARNING_PATCH.commitTypes.forEach(function (item) {
+      html +=
+        '<option value="' + esc(item.id) + '">' +
+        esc(item.id + " — " + item.label) +
+        "</option>";
+    });
+    select.innerHTML = html;
+  }
+
+  function commitTypeValue() {
+    var select = commitEl("commit-type");
+    return select && select.value ? select.value : COMMIT_TYPE_DEFAULT;
+  }
+
+  // Итоговая тема и её длина: предпросмотр и проверка лимита считаются
+  // одной функцией, чтобы правило не разошлось.
+  function commitSubjectState() {
+    var titleInput = commitEl("commit-title");
+    var title = titleInput ? titleInput.value : "";
+    var type = commitTypeValue();
+    var state = {
+      subject: "",
+      placeholder: "",
+      tooLong: false,
+      limit: commitSubjectLimit(),
+    };
+    if (window.LEARNING_PATCH && window.LEARNING_PATCH.formatSubject) {
+      try {
+        state.subject = window.LEARNING_PATCH.formatSubject(type, title);
+        state.placeholder = window.LEARNING_PATCH.formatSubject(type, "…");
+      } catch (error) {
+        state.subject = "";
+        state.placeholder = "";
+      }
+    }
+    state.tooLong = !!state.subject && state.subject.length > state.limit;
+    return state;
+  }
+
+  function commitSubjectLimitText(state) {
+    return (
+      "Тема — " +
+      state.subject.length +
+      " символов, лимит " +
+      state.limit +
+      ". Сократите название."
+    );
+  }
+
+  function renderCommitSubject() {
+    var state = commitSubjectState();
+    var preview = commitEl("commit-subject-preview");
+    var hint = commitEl("commit-subject-hint");
+    if (preview) {
+      preview.textContent = state.subject || state.placeholder || "…";
+    }
+    if (hint) {
+      hint.hidden = !state.tooLong;
+      hint.textContent = state.tooLong ? commitSubjectLimitText(state) : "";
+    }
+    return state;
+  }
+
   function updateCommitState() {
     var title = commitEl("commit-title");
     var submit = commitEl("commit-submit");
     var copy = commitEl("commit-copy");
     var command = commitEl("commit-command");
+    var subject = renderCommitSubject();
     var ready = !!(commitReport && commitReport.files.length);
     if (submit) {
-      submit.disabled = !ready || !title || !title.value.trim();
+      submit.disabled =
+        !ready || !title || !title.value.trim() || subject.tooLong;
     }
     if (copy) {
       copy.disabled = !ready || !commitFileName;
@@ -6414,6 +6496,10 @@
     }
     if (description) {
       description.value = "";
+    }
+    var type = commitEl("commit-type");
+    if (type) {
+      type.value = COMMIT_TYPE_DEFAULT;
     }
     var result = commitEl("commit-result");
     if (result) {
@@ -6582,10 +6668,19 @@
       }
       return;
     }
+    var subject = renderCommitSubject();
+    if (subject.tooLong) {
+      if (titleInput) {
+        titleInput.focus();
+      }
+      showToast(commitSubjectLimitText(subject));
+      return;
+    }
     var description = commitEl("commit-description");
     var text;
     try {
       text = window.LEARNING_PATCH.formatPatch(commitReport, {
+        type: commitTypeValue(),
         title: title,
         description: description ? description.value : "",
       });
@@ -6625,6 +6720,7 @@
   }
 
   function attachCommitPanel() {
+    fillCommitTypes();
     var button = commitEl("commit-toggle");
     if (button) {
       button.addEventListener("click", openCommitPanel);
@@ -6648,6 +6744,10 @@
     var title = commitEl("commit-title");
     if (title) {
       title.addEventListener("input", updateCommitState);
+    }
+    var type = commitEl("commit-type");
+    if (type) {
+      type.addEventListener("change", updateCommitState);
     }
     var backdrop = commitEl("commit-backdrop");
     if (backdrop) {

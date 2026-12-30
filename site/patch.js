@@ -5,7 +5,8 @@
 // настройки репозитория, а на выход отдаёт:
 //   plan(input)  — что войдёт в патч (синхронно, без сети);
 //   build(plan)  — Promise с готовыми unified diff'ами и целевым data.js;
-//   formatPatch(report, {title, description}) — mailbox-файл для `git am`.
+//   formatPatch(report, {type, title, description}) — mailbox-файл для
+//   `git am`; тип коммита необязателен (без него тема — только название).
 //
 // Патч — это изменения файлов репозитория, а не дамп localStorage: порядок
 // фрагментов, скрытие, переименования id, комментарии и оформление в него
@@ -19,6 +20,23 @@ window.LEARNING_PATCH = (function () {
   var PATCH_FROM = "0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001";
   var PATCH_AUTHOR = "learningVisualization <noreply@learningvisualization.local>";
   var STATUSES = ["draft", "review", "published", "archived"];
+  // Типы коммитов по Conventional Commits — единственный список для сайта:
+  // app.js строит <option> из него, formatPatch проверяет тип по нему же.
+  var COMMIT_TYPES = [
+    { id: "feat", label: "новая функциональность" },
+    { id: "fix", label: "исправление" },
+    { id: "docs", label: "документация" },
+    { id: "style", label: "оформление" },
+    { id: "refactor", label: "рефакторинг" },
+    { id: "perf", label: "производительность" },
+    { id: "test", label: "тесты" },
+    { id: "build", label: "сборка" },
+    { id: "ci", label: "непрерывная интеграция" },
+    { id: "chore", label: "рутина" },
+    { id: "revert", label: "откат" },
+  ];
+  // Правило репозитория (CONTRIBUTING.md): тема коммита до 72 символов.
+  var SUBJECT_LIMIT = 72;
   var SCENE_BASES = {
     Scene: true,
     ThreeDScene: true,
@@ -2397,6 +2415,37 @@ window.LEARNING_PATCH = (function () {
       .trim();
   }
 
+  // Тип коммита по id; null — тип не задан. Неизвестный тип — ошибка:
+  // молча подставлять другой нельзя, иначе тема разойдётся с выбором.
+  function commitType(type) {
+    var id = String(type === null || type === undefined ? "" : type).trim();
+    if (!id) {
+      return null;
+    }
+    for (var index = 0; index < COMMIT_TYPES.length; index += 1) {
+      if (COMMIT_TYPES[index].id === id) {
+        return COMMIT_TYPES[index];
+      }
+    }
+    throw new Error(
+      "неизвестный тип коммита «" + id + "»: допустимы " +
+        COMMIT_TYPES.map(function (item) {
+          return item.id;
+        }).join(", ")
+    );
+  }
+
+  // Тема коммита: `<тип>: <название>`, без переводов строк и лишних
+  // пробелов. Без типа (старый вызов) — прежняя тема, только название.
+  function formatSubject(type, title) {
+    var subject = patchSubject(title);
+    var known = commitType(type);
+    if (!known) {
+      return subject;
+    }
+    return patchSubject(subject ? known.id + ": " + subject : "");
+  }
+
   function patchDescription(description) {
     return String(description || "")
       .replace(/\r\n?/g, "\n")
@@ -2418,13 +2467,13 @@ window.LEARNING_PATCH = (function () {
       .trim();
   }
 
-  // report — результат build(); meta: {title, description, date}.
+  // report — результат build(); meta: {type, title, description, date}.
   function formatPatch(report, meta) {
     if (!report || !Array.isArray(report.files) || !report.files.length) {
       throw new Error("нечего включать в патч");
     }
     var info = isObject(meta) ? meta : {};
-    var title = patchSubject(info.title);
+    var title = formatSubject(info.type, info.title);
     if (!title) {
       throw new Error("не задано название коммита");
     }
@@ -2477,6 +2526,10 @@ window.LEARNING_PATCH = (function () {
     fileName: fileName,
     statusLabel: statusLabel,
     countLabel: countLabel,
+    // Панель коммита берёт типы, лимит темы и сборку темы отсюда.
+    commitTypes: COMMIT_TYPES,
+    subjectLimit: SUBJECT_LIMIT,
+    formatSubject: formatSubject,
     // Разбор сцены без запуска Python — для проверки черновиков.
     sceneInfo: sceneInfo,
   };
