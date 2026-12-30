@@ -16,6 +16,15 @@
   --tok-call: #6639ba;
   --tok-self: #953800;
   --tok-const: #0550ae;
+  /* Diff панели коммита: мягкие фоны строк, чтобы текст оставался читаемым. */
+  --diff-add-bg: #e6ffec;
+  --diff-del-bg: #ffebe9;
+  --diff-add-mark: #1a7f37;
+  --diff-del-mark: #cf222e;
+  --diff-meta-fg: #6b7280;
+  --diff-meta-bg: #f1f3f5;
+  --diff-hunk-fg: #1d4ed8;
+  --diff-hunk-bg: #eff6ff;
   --card-bg: #ffffff;
   --radius: 10px;
   /* Вертикальный ритм страницы фрагмента: зазор перед h2-секцией и после
@@ -47,6 +56,14 @@
   --tok-call: #d2a8ff;
   --tok-self: #ffa657;
   --tok-const: #79c0ff;
+  --diff-add-bg: #10281a;
+  --diff-del-bg: #2b1618;
+  --diff-add-mark: #7ee787;
+  --diff-del-mark: #ffa198;
+  --diff-meta-fg: #8b949e;
+  --diff-meta-bg: #0d1524;
+  --diff-hunk-fg: #9ec1ff;
+  --diff-hunk-bg: #16233c;
   --card-bg: #101a2d;
   color-scheme: dark;
 }
@@ -2522,7 +2539,7 @@ body.commit-panel-open {
 
 .commit-diff {
   margin: 0;
-  padding: 0.6rem 0.75rem;
+  padding: 0.6rem 0;
   max-height: 320px;
   border-top: 1px solid var(--line);
   background: var(--code-bg);
@@ -2532,6 +2549,59 @@ body.commit-panel-open {
   white-space: pre;
   overflow: auto;
   tab-size: 4;
+}
+
+/* Обёртка задаёт ширину содержимого один раз: длинная строка расширяет
+   её, и фон каждой строки тянется вместе с горизонтальной прокруткой. */
+.commit-diff-body {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+}
+
+.commit-diff-line {
+  display: block;
+  width: 100%;
+  padding: 0 0.75rem;
+}
+
+/* Переводы строк живут в тексте, но не создают лишних строк в <pre>. */
+.commit-diff-eol {
+  display: none;
+}
+
+.commit-diff-mark {
+  display: inline-block;
+  width: 1.1rem;
+  margin-right: 0.35rem;
+  color: var(--muted);
+  text-align: center;
+}
+
+.commit-diff-line.is-add {
+  background: var(--diff-add-bg);
+}
+
+.commit-diff-line.is-del {
+  background: var(--diff-del-bg);
+}
+
+.commit-diff-line.is-add .commit-diff-mark {
+  color: var(--diff-add-mark);
+}
+
+.commit-diff-line.is-del .commit-diff-mark {
+  color: var(--diff-del-mark);
+}
+
+.commit-diff-line.is-meta {
+  background: var(--diff-meta-bg);
+  color: var(--diff-meta-fg);
+}
+
+.commit-diff-line.is-hunk {
+  background: var(--diff-hunk-bg);
+  color: var(--diff-hunk-fg);
 }
 
 .commit-block {
