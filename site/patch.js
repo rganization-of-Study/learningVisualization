@@ -23,14 +23,18 @@ window.LEARNING_PATCH = (function () {
   // Типы коммитов по Conventional Commits — единственный список для сайта:
   // app.js строит <option> из него, formatPatch проверяет тип по нему же.
   // Оставлены только типы, чьи изменения панель умеет собрать: патч-генератор
-  // меняет data/**/*.json, scenes/NN_*.py и пересобранный site/data.js.
-  // style, refactor, perf, test, build, ci и revert описывают файлы
-  // (site/*.css|js|html, tools/, тесты, CI, сборку), которых в патче
-  // из браузера не бывает, поэтому панель их не предлагает.
+  // меняет data/**/*.json, scenes/NN_*.py (код и SCENE_META) и пересобранный
+  // site/data.js. style/refactor/perf относятся к правкам кода сцен в
+  // редакторе, поэтому возможны. test, build, ci и revert удалены: тестов,
+  // файлов сборки/CI и истории git панель не создаёт — таких файлов в патче
+  // не бывает.
   var COMMIT_TYPES = [
     { id: "feat", label: "новый материал или возможность" },
     { id: "fix", label: "исправление" },
     { id: "docs", label: "описания, текст, озвучка" },
+    { id: "style", label: "форматирование кода" },
+    { id: "refactor", label: "рефакторинг кода" },
+    { id: "perf", label: "оптимизация" },
     { id: "chore", label: "теги, статус, метаданные" },
   ];
   // Правило репозитория (CONTRIBUTING.md): тема коммита до 72 символов.
