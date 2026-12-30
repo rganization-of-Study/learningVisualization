@@ -428,8 +428,9 @@ body.layout-resizing {
   font-weight: 600;
 }
 
+/* Зазор после h1 — тот же, что после h2: один ритм на всех страницах. */
 h1 {
-  margin: 0 0 0.6rem;
+  margin: 0 0 var(--space-heading);
   font-size: 1.8rem;
   line-height: 1.25;
 }
@@ -521,8 +522,9 @@ h2 {
   overflow-wrap: anywhere;
 }
 
-/* Страницы фрагмента, конспекта и предмета: одинаковый зазор после
-   заголовка и описания, как и после каждого h2. */
+/* Страницы фрагмента, конспекта и предмета, описание на главной: одинаковый
+   зазор после заголовка и описания, как и после каждого h2. Браузерный
+   margin абзаца (1em) здесь не годится: он больше ритма на 4 px. */
 #scene-title,
 #conspect-title,
 #subject-title {
@@ -531,7 +533,8 @@ h2 {
 
 #scene-summary,
 #conspect-description,
-#subject-description {
+#subject-description,
+.hero p {
   margin: 0 0 var(--space-heading);
 }
 
@@ -572,19 +575,18 @@ h2 {
   color: var(--muted);
 }
 
-.hero {
-  padding-bottom: 0.5rem;
-}
-
 .hero h1 {
   font-size: 2rem;
 }
 
+/* Полоса статистики: 2rem сверху и снизу, как перед h2-секцией. Раньше
+   зазор складывался из трёх слагаемых (margin абзаца, padding .hero и этот
+   margin) и доходил до 48 px. */
 .stats {
   display: flex;
   flex-wrap: wrap;
   gap: 2.5rem;
-  margin: 1.5rem 0 2rem;
+  margin: 2rem 0;
 }
 
 .stat b {
@@ -601,6 +603,13 @@ h2 {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 1rem;
+}
+
+/* Сетка карточек предмета — первый блок контента после шапки страницы:
+   отрыв от описания такой же, как перед h2-секцией. На главной перед
+   сеткой стоит h2, и этот зазор задаёт уже он. */
+.subject-grid {
+  margin-top: var(--space-section);
 }
 
 .card {
@@ -629,6 +638,9 @@ h2 {
 
 .card .card-meta {
   margin-top: auto;
+  /* Последний абзац карточки не добавляет свой margin снизу: иначе нижний
+     внутренний отступ вдвое больше верхнего. */
+  margin-bottom: 0;
   color: var(--muted);
   font-size: 0.82rem;
 }
@@ -806,9 +818,11 @@ h2 {
 }
 
 /* «Добавить фрагмент» — плашка в стиле «+» у тегов: пунктирная акцентная
-   рамка, прозрачный фон и иконка «+» слева от подписи. */
+   рамка, прозрачный фон и иконка «+» слева от подписи. Зазор сверху —
+   1.25rem, как у списка фрагментов; на странице предмета списка нет, поэтому
+   там он и задаёт отступ от сетки карточек. */
 .add-scene-row {
-  margin: 0.75rem 0 0.35rem;
+  margin: 1.25rem 0 0.35rem;
 }
 
 .add-scene {
@@ -845,7 +859,9 @@ h2 {
    на всю широкую страницу. */
 .subject-form {
   max-width: 42rem;
-  margin: 1rem 0 0;
+  /* Форма встаёт на место кнопки «Добавить предмет» и не должна сдвигать
+     содержимое: зазор тот же, что у строки с кнопкой. */
+  margin: 1.25rem 0 0;
   padding: 1rem 1.1rem;
   border: 1px dashed var(--line);
   border-radius: var(--radius);

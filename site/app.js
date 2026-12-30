@@ -3222,7 +3222,7 @@
     if (!subject.conspectuses.length) {
       html += '<p class="notice">У предмета пока нет конспектов.</p>';
     } else {
-      html += '<div class="card-grid">';
+      html += '<div class="card-grid subject-grid">';
       subject.conspectuses.forEach(function (conspect) {
         var edited = hasConspectLocalEdits(conspect);
         html += '<article class="card' + (edited ? " card-pinned" : "") + '">';
