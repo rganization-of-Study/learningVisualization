@@ -1,88 +1,132 @@
 name: Ingest comments
 
-# Переносит issue с меткой comment в comments.json конспекта и открывает PR.
+# Issue с меткой comment превращается в комментарий в comments.json.
+#   автор из организации -> коммит сразу в основную ветку;
+#   автор со стороны     -> pull request, модерация через merge.
 #
-# События:
-#   opened  — автор с правами создал issue сразу с меткой;
-#   labeled — мейнтейнер поставил метку после обсуждения;
-#   closed  — issue закрыли, метка уже стоит.
-#
-# Пуш в PR делает бот, поэтому сам PR не запускает ci.yml: workflow
-# выполняет check_data.py и build_site.py --check здесь же. Если нужны
-# штатные проверки CI в PR, добавьте секрет COMMENTS_TOKEN — PAT с правами
-# contents:write и pull-requests:write.
-#
-# В Settings -> Actions -> General должно быть разрешено создавать pull
-# request из workflow (Workflow permissions: Read and write).
+# Нужна GitHub App:
+#   Repository: Contents, Pull requests (read and write)
+#   Organization: Members (read-only)
+# Переменная APP_CLIENT_ID, секрет APP_PRIVATE_KEY.
+# App должна быть в bypass list ruleset основной ветки.
 
 on:
   issues:
-    types: [opened, labeled, closed]
+    # labeled: создание из шаблона с меткой comment (или метка добавлена позже)
+    types: [labeled, edited, reopened]
 
 permissions:
-  contents: write
+  contents: read
   issues: write
-  pull-requests: write
-
-concurrency:
-  group: comments-issue-${{ github.event.issue.number }}
-  cancel-in-progress: false
 
 jobs:
   ingest:
-    name: Issue #${{ github.event.issue.number }}
-    # Метка comment — это согласие на публикацию, а не побочный эффект
-    # ссылки с сайта: без метки ничего не переносим.
+    name: "Issue #${{ github.event.issue.number }}"
     if: >
       contains(github.event.issue.labels.*.name, 'comment') &&
       (github.event.action != 'labeled' || github.event.label.name == 'comment')
+    concurrency:
+      group: comments-issue-${{ github.event.issue.number }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
+    env:
+      ISSUE_BODY: ${{ github.event.issue.body }}
+      ISSUE_AUTHOR: ${{ github.event.issue.user.login }}
+      ISSUE_DATE: ${{ github.event.issue.created_at }}
+      ISSUE_URL: ${{ github.event.issue.html_url }}
+      ISSUE_NUMBER: ${{ github.event.issue.number }}
     steps:
+      - name: Get GitHub App token
+        id: app
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          token: ${{ steps.app.outputs.token }}
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
+      - name: Check organization membership
+        id: author
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          ORG: ${{ github.repository_owner }}
+        run: |
+          # Любая ошибка означает "не участник": комментарий уйдёт на модерацию.
+          if gh api "orgs/$ORG/members/$ISSUE_AUTHOR" --silent; then
+            echo "member=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "member=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # ---------- участник организации ----------
+      - name: Publish directly
+        id: publish
+        if: steps.author.outputs.member == 'true'
+        env:
+          BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          git config user.name "comments-bot"
+          git config user.email "comments-bot@users.noreply.github.com"
+          # Если кто-то запушил раньше нас, собираем всё заново поверх свежей ветки.
+          for attempt in 1 2 3 4 5; do
+            git fetch origin "$BRANCH"
+            git reset --hard "origin/$BRANCH"
+            git clean -fd data site
+            python tools/ingest_comment.py
+            python tools/build_site.py
+            python tools/check_data.py
+            python tools/build_site.py --check
+            git add -- ':(glob)data/**/comments.json' site/data.js
+            if git diff --cached --quiet; then
+              exit 0
+            fi
+            git commit -m "comments: publish issue #$ISSUE_NUMBER"
+            if git push origin "HEAD:$BRANCH"; then
+              echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep $((attempt * 3))
+          done
+          echo "Не удалось запушить после 5 попыток" >&2
+          exit 1
+
+      # ---------- внешний автор ----------
       - name: Read issue into comments.json
         id: ingest
-        env:
-          ISSUE_BODY: ${{ github.event.issue.body }}
-          ISSUE_AUTHOR: ${{ github.event.issue.user.login }}
-          ISSUE_DATE: ${{ github.event.issue.created_at }}
-          ISSUE_URL: ${{ github.event.issue.html_url }}
+        if: steps.author.outputs.member == 'false'
         run: python tools/ingest_comment.py
 
-      - name: Build site data
-        if: steps.ingest.outputs.result == 'added' || steps.ingest.outputs.result == 'updated'
-        run: python tools/build_site.py
-
-      - name: Validate data and site
+      - name: Build and validate
         if: steps.ingest.outputs.result == 'added' || steps.ingest.outputs.result == 'updated'
         run: |
+          python tools/build_site.py
           python tools/check_data.py
           python tools/build_site.py --check
 
       - name: Open or update pull request
         id: pr
         if: steps.ingest.outputs.result == 'added' || steps.ingest.outputs.result == 'updated'
-        uses: peter-evans/create-pull-request@v6
+        uses: peter-evans/create-pull-request@v8
         with:
-          token: ${{ secrets.COMMENTS_TOKEN || github.token }}
+          token: ${{ steps.app.outputs.token }}
           branch: comments/issue-${{ github.event.issue.number }}
           delete-branch: true
           commit-message: "comments: ingest issue #${{ github.event.issue.number }}"
           title: "comments: issue #${{ github.event.issue.number }}"
           body: |
-            Автоматический перенос комментария из #${{ github.event.issue.number }}.
+            Комментарий внешнего автора из #${{ github.event.issue.number }}.
 
             - фрагмент: `${{ steps.ingest.outputs.scene_id }}`
             - файл: `${{ steps.ingest.outputs.comments_file }}`
-            - проверки: `tools/check_data.py`, `tools/build_site.py --check`
-
-            Refs #${{ github.event.issue.number }}
           add-paths: |
             data/**/comments.json
             site/data.js
@@ -92,34 +136,35 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          ISSUE_NUMBER: ${{ github.event.issue.number }}
-          RESULT: ${{ steps.ingest.outputs.result }}
-          REASON: ${{ steps.ingest.outputs.reason }}
+          RESULT: ${{ steps.publish.outputs.result || steps.ingest.outputs.result }}
+          REASON: ${{ steps.publish.outputs.reason || steps.ingest.outputs.reason }}
+          SHA: ${{ steps.publish.outputs.sha }}
           PR_URL: ${{ steps.pr.outputs.pull-request-url }}
           JOB_STATUS: ${{ job.status }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           if [ "$JOB_STATUS" != "success" ]; then
-            body="Не удалось перенести комментарий: проверка завершилась со статусом «${JOB_STATUS}». Лог: ${RUN_URL}"
+            body="Не удалось обработать комментарий. Лог: ${RUN_URL}"
           else
             case "$RESULT" in
               added|updated)
-                body="Комментарий перенесён: ${REASON}.
-
-          Pull request: ${PR_URL:-не создан}"
+                if [ -n "$SHA" ]; then
+                  body="Комментарий опубликован: ${SHA}"
+                elif [ -n "$PR_URL" ]; then
+                  body="Комментарий отправлен на модерацию: ${PR_URL}"
+                else
+                  body="Изменений нет."
+                fi
                 ;;
               unchanged)
                 body="Комментарий уже записан, изменений нет."
                 ;;
               empty|invalid)
-                body="Комментарий не перенесён: ${REASON}.
-
-          Исправьте текст issue, затем снимите метку \`comment\` и поставьте её снова."
+                body="Комментарий не принят: ${REASON}. Отредактируйте текст issue."
                 ;;
               *)
                 body="Не удалось разобрать issue. Лог: ${RUN_URL}"
                 ;;
             esac
           fi
-          printf '%s\n' "$body" > "$RUNNER_TEMP/report.md"
-          gh issue comment "$ISSUE_NUMBER" --body-file "$RUNNER_TEMP/report.md"
+          gh issue comment "$ISSUE_NUMBER" --body "$body"
