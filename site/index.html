@@ -92,13 +92,35 @@
         репозитория. Проверьте список изменений и скачайте файл — применить его нужно командой
         <code>git am</code>. Локальные правки в браузере остаются на месте.</p>
       <div class="commit-form">
-        <label class="commit-label" for="commit-type">Тип</label>
-        <select class="commit-input commit-select" id="commit-type"></select>
-        <label class="commit-label" for="commit-title">Название</label>
-        <input class="commit-input" id="commit-title" type="text" maxlength="120"
-          autocomplete="off" placeholder="Например: правки конспекта «Предел»">
-        <p class="commit-subject">Тема: <code id="commit-subject-preview">fix: …</code></p>
-        <p class="commit-subject-hint" id="commit-subject-hint" hidden></p>
+        <div class="commit-subject" id="commit-subject" role="group"
+          aria-labelledby="commit-subject-label">
+          <span class="visually-hidden" id="commit-subject-label">Тема коммита</span>
+          <span class="commit-subject-type">
+            <span class="commit-subject-type-value" id="commit-type-value"
+              aria-hidden="true">fix</span>
+            <select class="commit-subject-type-select" id="commit-type"
+              aria-label="Тип коммита"></select>
+          </span>
+          <span class="commit-subject-scope-wrap is-empty" id="commit-scope-wrap">
+            <span class="commit-subject-paren" aria-hidden="true">(</span>
+            <input class="commit-subject-scope" id="commit-scope" type="text" maxlength="20"
+              autocomplete="off" spellcheck="false" placeholder="раздел"
+              aria-label="Раздел темы в скобках, необязательно">
+            <span class="commit-subject-scope-ghost" id="commit-scope-ghost"
+              aria-hidden="true"></span>
+            <span class="commit-subject-paren" aria-hidden="true">)</span>
+          </span>
+          <span class="commit-subject-colon" aria-hidden="true">:&nbsp;</span>
+          <input class="commit-subject-message" id="commit-title" type="text" maxlength="120"
+            autocomplete="off" placeholder="что изменено" aria-label="Сообщение коммита"
+            aria-required="true" aria-describedby="commit-subject-count commit-subject-hint">
+        </div>
+        <p class="commit-subject-note" id="commit-subject-type-note" aria-hidden="true">fix — исправление</p>
+        <p class="commit-subject-meta">
+          <span class="commit-subject-count" id="commit-subject-count">0 / 72</span>
+          <span class="commit-subject-scope-note" id="commit-subject-scope-note">Раздел подставляется по выбранным файлам</span>
+        </p>
+        <p class="commit-subject-hint" id="commit-subject-hint" role="status" hidden></p>
         <label class="commit-label" for="commit-description">Описание</label>
         <textarea class="commit-input commit-textarea" id="commit-description" rows="3"
           placeholder="Необязательно: что и зачем изменено"></textarea>

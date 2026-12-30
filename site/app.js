@@ -6189,6 +6189,17 @@
   var COMMIT_TYPE_DEFAULT = "fix";
   // Запасное значение, если patch.js не отдал subjectLimit.
   var COMMIT_SUBJECT_LIMIT = 72;
+  // Раздел в скобках: длина (как в patch.js) и признак ручной правки.
+  // Пока пользователь не трогал раздел, он подставляется по выбранным файлам.
+  var COMMIT_SCOPE_LIMIT = 20;
+  var commitScopeTouched = false;
+  // Верхняя папка правок → раздел темы. Корневые *.md дают `docs`.
+  var COMMIT_SCOPE_TOPS = {
+    data: "data",
+    site: "site",
+    tools: "tools",
+    ".github": "ci",
+  };
 
   function commitEl(id) {
     return document.getElementById(id);
@@ -6672,6 +6683,8 @@
     if (hint) {
       hint.hidden = !(commitPanelOpen && total > 0 && chosen === 0);
     }
+    // Раздел темы следует за выбором файлов, пока его не правили вручную.
+    commitUpdateScopeAuto(commitSelectedPaths());
     updateCommitState();
   }
 
@@ -7106,6 +7119,123 @@
       : COMMIT_SUBJECT_LIMIT;
   }
 
+  /* ---------- Раздел темы коммита ---------- */
+
+  // Нормализация живёт в patch.js — там же, где собирается тема. Запасной
+  // вариант нужен только если patch.js не загрузился.
+  function commitNormalizeScope(value) {
+    if (window.LEARNING_PATCH && window.LEARNING_PATCH.normalizeScope) {
+      return window.LEARNING_PATCH.normalizeScope(value);
+    }
+    return String(value == null ? "" : value)
+      .replace(/\s+/g, "-")
+      .trim()
+      .replace(/^-+|-+$/g, "")
+      .slice(0, COMMIT_SCOPE_LIMIT);
+  }
+
+  // Раздел по выбранным файлам: верхняя папка. site/data.js собирается
+  // всегда и не должен определять раздел; корневой *.md — это `docs`.
+  // Одна верхняя папка → её раздел, несколько → раздела нет.
+  function commitScopeFromPaths(paths) {
+    var list = Array.isArray(paths) ? paths : [];
+    var tops = {};
+    list.forEach(function (path) {
+      var value = String(path == null ? "" : path);
+      if (!value || value === "site/data.js") {
+        return;
+      }
+      if (value.indexOf("/") === -1) {
+        if (/\.md$/i.test(value)) {
+          tops.docs = true;
+        }
+        return;
+      }
+      tops[value.split("/")[0]] = true;
+    });
+    var keys = Object.keys(tops);
+    if (keys.length !== 1) {
+      return "";
+    }
+    return commitNormalizeScope(COMMIT_SCOPE_TOPS[keys[0]] || keys[0]);
+  }
+
+  // Подпись под строкой: почему раздел такой.
+  function commitScopeNote(value) {
+    var note = commitEl("commit-subject-scope-note");
+    if (!note) {
+      return;
+    }
+    if (commitScopeTouched) {
+      note.textContent = "Раздел изменён вручную";
+    } else if (value) {
+      note.textContent = "Раздел подставляется по выбранным файлам";
+    } else {
+      note.textContent = "Раздел не определён — можно ввести";
+    }
+  }
+
+  // Автоширина поля раздела по его значению: ghost повторяет текст
+  // невидимой копией, поэтому ширина считается по фактическому шрифту.
+  function commitSyncScopeWidth() {
+    var input = commitEl("commit-scope");
+    var ghost = commitEl("commit-scope-ghost");
+    if (!input) {
+      return;
+    }
+    var value = input.value;
+    if (ghost) {
+      ghost.textContent = value;
+    }
+    if (!value) {
+      input.style.width = "";
+      return;
+    }
+    var width = ghost ? ghost.getBoundingClientRect().width : 0;
+    input.style.width = Math.ceil(width + 1) + "px";
+  }
+
+  function commitScopeChanged() {
+    var input = commitEl("commit-scope");
+    var wrap = commitEl("commit-scope-wrap");
+    if (!input) {
+      return;
+    }
+    var value = commitNormalizeScope(input.value);
+    if (wrap) {
+      wrap.classList.toggle("is-empty", !value);
+    }
+    commitSyncScopeWidth();
+    commitScopeNote(value);
+  }
+
+  // Нормализовать поле после ввода: blur, change и конец композиции.
+  function commitScopeNormalizeValue() {
+    var input = commitEl("commit-scope");
+    if (!input) {
+      return;
+    }
+    var clean = commitNormalizeScope(input.value);
+    if (input.value !== clean) {
+      input.value = clean;
+    }
+    commitScopeChanged();
+    updateCommitState();
+  }
+
+  // Автоподстановка раздела: только пока пользователь его не правил.
+  function commitUpdateScopeAuto(paths) {
+    if (commitScopeTouched) {
+      return;
+    }
+    var input = commitEl("commit-scope");
+    if (!input) {
+      return;
+    }
+    input.value = commitScopeFromPaths(paths);
+    commitScopeChanged();
+  }
+
   // <option> строятся из списка в patch.js: в app.js типов нет.
   function fillCommitTypes() {
     var select = commitEl("commit-type");
@@ -7120,6 +7250,8 @@
         "</option>";
     });
     select.innerHTML = html;
+    select.value = COMMIT_TYPE_DEFAULT;
+    commitRenderType();
   }
 
   function commitTypeValue() {
@@ -7127,28 +7259,77 @@
     return select && select.value ? select.value : COMMIT_TYPE_DEFAULT;
   }
 
+  function commitTypeInfo(type) {
+    var list =
+      window.LEARNING_PATCH && window.LEARNING_PATCH.commitTypes
+        ? window.LEARNING_PATCH.commitTypes
+        : [];
+    for (var index = 0; index < list.length; index += 1) {
+      if (list[index].id === type) {
+        return list[index];
+      }
+    }
+    return null;
+  }
+
+  // В строке виден только код, полная подпись — в списке, note и aria-label.
+  function commitRenderType() {
+    var value = commitEl("commit-type-value");
+    var note = commitEl("commit-subject-type-note");
+    var select = commitEl("commit-type");
+    var type = commitTypeValue();
+    var info = commitTypeInfo(type);
+    var label = info ? info.id + " — " + info.label : type;
+    if (value) {
+      value.textContent = type;
+    }
+    if (note) {
+      note.textContent = label;
+    }
+    if (select) {
+      select.title = label;
+      select.setAttribute("aria-label", "Тип коммита: " + label);
+    }
+  }
+
   // Итоговая тема и её длина: предпросмотр и проверка лимита считаются
   // одной функцией, чтобы правило не разошлось.
   function commitSubjectState() {
     var titleInput = commitEl("commit-title");
-    var title = titleInput ? titleInput.value : "";
+    var scopeInput = commitEl("commit-scope");
+    var rawTitle = titleInput ? titleInput.value : "";
     var type = commitTypeValue();
+    var scope = commitNormalizeScope(scopeInput ? scopeInput.value : "");
     var state = {
+      type: type,
+      scope: scope,
+      title: "",
+      prefix: "",
       subject: "",
-      placeholder: "",
+      length: 0,
       tooLong: false,
+      empty: true,
       limit: commitSubjectLimit(),
     };
-    if (window.LEARNING_PATCH && window.LEARNING_PATCH.formatSubject) {
+    var patch = window.LEARNING_PATCH;
+    if (patch && patch.formatSubject) {
       try {
-        state.subject = window.LEARNING_PATCH.formatSubject(type, title);
-        state.placeholder = window.LEARNING_PATCH.formatSubject(type, "…");
+        // Без типа formatSubject возвращает нормализованное сообщение —
+        // оно и есть «название» для проверки на пустоту.
+        state.title = patch.formatSubject("", rawTitle);
+        state.prefix = patch.subjectPrefix ? patch.subjectPrefix(type, scope) : "";
+        state.subject = patch.formatSubject(type, rawTitle, scope);
       } catch (error) {
+        state.title = "";
+        state.prefix = "";
         state.subject = "";
-        state.placeholder = "";
       }
     }
-    state.tooLong = !!state.subject && state.subject.length > state.limit;
+    // Длина считается по итоговой теме, а не по prefix + сообщение: иначе
+    // граница 72 разъедется с тем, что реально уйдёт в патч.
+    state.length = state.subject.length;
+    state.tooLong = state.length > state.limit;
+    state.empty = !state.title;
     return state;
   }
 
@@ -7158,37 +7339,47 @@
       state.subject.length +
       " символов, лимит " +
       state.limit +
-      ". Сократите название."
+      ". Сократите сообщение."
     );
   }
 
   function renderCommitSubject() {
     var state = commitSubjectState();
-    var preview = commitEl("commit-subject-preview");
+    var count = commitEl("commit-subject-count");
     var hint = commitEl("commit-subject-hint");
-    if (preview) {
-      preview.textContent = state.subject || state.placeholder || "…";
+    var titleInput = commitEl("commit-title");
+    var line = commitEl("commit-subject");
+    if (count) {
+      count.textContent = state.length + " / " + state.limit;
     }
     if (hint) {
       hint.hidden = !state.tooLong;
       hint.textContent = state.tooLong ? commitSubjectLimitText(state) : "";
     }
+    if (titleInput) {
+      if (state.tooLong) {
+        titleInput.setAttribute("aria-invalid", "true");
+      } else {
+        titleInput.removeAttribute("aria-invalid");
+      }
+    }
+    if (line) {
+      line.classList.toggle("is-over-limit", state.tooLong);
+    }
     return state;
   }
 
   function updateCommitState() {
-    var title = commitEl("commit-title");
     var submit = commitEl("commit-submit");
     var copy = commitEl("commit-copy");
     var command = commitEl("commit-command");
-    var subject = renderCommitSubject();
+    var state = renderCommitSubject();
     var ready =
       !commitCalculating &&
       commitSelectionCount() > 0 &&
       !!(commitReport && commitReport.files.length);
     if (submit) {
-      submit.disabled =
-        !ready || !title || !title.value.trim() || subject.tooLong;
+      submit.disabled = !ready || state.empty || state.tooLong;
     }
     if (copy) {
       copy.disabled = !ready || !commitFileName;
@@ -7382,16 +7573,30 @@
 
     var title = commitEl("commit-title");
     var description = commitEl("commit-description");
+    var scope = commitEl("commit-scope");
+    // Панель открывается с чистого листа: ручная правка раздела сбрасывается,
+    // раздел заново подставится по плану.
+    commitScopeTouched = false;
     if (title) {
       title.value = "";
     }
     if (description) {
       description.value = "";
     }
+    if (scope) {
+      scope.value = "";
+      scope.style.width = "";
+    }
     var type = commitEl("commit-type");
     if (type) {
       type.value = COMMIT_TYPE_DEFAULT;
     }
+    commitRenderType();
+    commitUpdateScopeAuto(
+      plan.files.map(function (file) {
+        return file.path;
+      })
+    );
     var result = commitEl("commit-result");
     if (result) {
       result.hidden = true;
@@ -7536,28 +7741,28 @@
     ) {
       return;
     }
+    var state = renderCommitSubject();
     var titleInput = commitEl("commit-title");
-    var title = titleInput ? titleInput.value.trim() : "";
-    if (!title) {
+    if (state.empty) {
       if (titleInput) {
         titleInput.focus();
       }
       return;
     }
-    var subject = renderCommitSubject();
-    if (subject.tooLong) {
+    if (state.tooLong) {
       if (titleInput) {
         titleInput.focus();
       }
-      showToast(commitSubjectLimitText(subject));
+      showToast(commitSubjectLimitText(state));
       return;
     }
     var description = commitEl("commit-description");
     var text;
     try {
       text = window.LEARNING_PATCH.formatPatch(commitReport, {
-        type: commitTypeValue(),
-        title: title,
+        type: state.type,
+        title: state.title,
+        scope: state.scope,
         description: description ? description.value : "",
       });
     } catch (error) {
@@ -7635,8 +7840,77 @@
     }
     var type = commitEl("commit-type");
     if (type) {
-      type.addEventListener("change", updateCommitState);
+      type.addEventListener("change", function () {
+        commitRenderType();
+        updateCommitState();
+      });
     }
+    var scope = commitEl("commit-scope");
+    if (scope) {
+      // Скобки и двоеточие принадлежат оформлению строки — в значении
+      // раздела их быть не должно, даже если пользователь их напечатал.
+      scope.addEventListener("beforeinput", function (event) {
+        if (event.inputType !== "insertText") {
+          return;
+        }
+        var data = event.data;
+        if (data && data.length === 1 && /[():]/.test(data)) {
+          event.preventDefault();
+        }
+      });
+      scope.addEventListener("paste", function (event) {
+        event.preventDefault();
+        var text = event.clipboardData ? event.clipboardData.getData("text") : "";
+        var clean = commitNormalizeScope(text);
+        commitScopeTouched = true;
+        var start = scope.selectionStart == null ? scope.value.length : scope.selectionStart;
+        var end = scope.selectionEnd == null ? start : scope.selectionEnd;
+        scope.setRangeText(clean, start, end, "end");
+        commitScopeNormalizeValue();
+      });
+      scope.addEventListener("input", function (event) {
+        // Во время IME-композиции значение ещё не итоговое: правим только
+        // ширину, нормализация — на compositionend.
+        if (event.isComposing) {
+          commitSyncScopeWidth();
+          return;
+        }
+        commitScopeTouched = true;
+        commitScopeChanged();
+        updateCommitState();
+      });
+      scope.addEventListener("compositionend", commitScopeNormalizeValue);
+      scope.addEventListener("blur", commitScopeNormalizeValue);
+      scope.addEventListener("change", commitScopeNormalizeValue);
+    }
+    var subjectLine = commitEl("commit-subject");
+    if (subjectLine) {
+      // Клик по пустому месту строки ведёт в сообщение, клик по обёртке
+      // раздела (не по самому полю) — в раздел.
+      subjectLine.addEventListener("click", function (event) {
+        var target = event.target;
+        if (!target || !target.tagName) {
+          return;
+        }
+        if (target.tagName === "INPUT" || target.tagName === "SELECT") {
+          return;
+        }
+        if (target.closest && target.closest(".commit-subject-type")) {
+          return;
+        }
+        var scopeWrap = commitEl("commit-scope-wrap");
+        if (scopeWrap && scopeWrap.contains(target)) {
+          if (scope) {
+            scope.focus();
+          }
+          return;
+        }
+        if (title) {
+          title.focus();
+        }
+      });
+    }
+    window.addEventListener("resize", commitSyncScopeWidth);
     var backdrop = commitEl("commit-backdrop");
     if (backdrop) {
       backdrop.addEventListener("click", function (event) {
@@ -7659,6 +7933,19 @@
             files: commitReport ? commitReport.files.length : 0,
             name: commitFileName,
           };
+        },
+        subject: commitSubjectState,
+        scopeFromPaths: commitScopeFromPaths,
+        selectedPaths: commitSelectedPaths,
+        setScope: function (value) {
+          var input = commitEl("commit-scope");
+          if (!input) {
+            return;
+          }
+          commitScopeTouched = true;
+          input.value = value == null ? "" : String(value);
+          commitScopeChanged();
+          updateCommitState();
         },
       };
     }

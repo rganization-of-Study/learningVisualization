@@ -5,8 +5,9 @@
 // настройки репозитория, а на выход отдаёт:
 //   plan(input)  — что войдёт в патч (синхронно, без сети);
 //   build(plan)  — Promise с готовыми unified diff'ами и целевым data.js;
-//   formatPatch(report, {type, title, description}) — mailbox-файл для
-//   `git am`; тип коммита необязателен (без него тема — только название).
+//   formatPatch(report, {type, title, scope, description}) — mailbox-файл
+//   для `git am`; тип и раздел необязательны (без типа тема — только
+//   название; без раздела скобок в теме нет).
 //
 // Патч — это изменения файлов репозитория, а не дамп localStorage: порядок
 // фрагментов, скрытие, переименования id, комментарии и оформление в него
@@ -39,6 +40,8 @@ window.LEARNING_PATCH = (function () {
   ];
   // Правило репозитория (CONTRIBUTING.md): тема коммита до 72 символов.
   var SUBJECT_LIMIT = 72;
+  // Раздел в скобках — короткий: верхняя папка правок или ручной ввод.
+  var SCOPE_LIMIT = 20;
   var SCENE_BASES = {
     Scene: true,
     ThreeDScene: true,
@@ -2530,15 +2533,36 @@ window.LEARNING_PATCH = (function () {
     );
   }
 
-  // Тема коммита: `<тип>: <название>`, без переводов строк и лишних
-  // пробелов. Без типа (старый вызов) — прежняя тема, только название.
-  function formatSubject(type, title) {
-    var subject = patchSubject(title);
+  // Раздел в скобках (`fix(data): …`) нормализуется: без служебных
+  // символов, пробелов внутри и лишних дефисов по краям.
+  function normalizeScope(scope) {
+    return String(scope == null ? "" : scope)
+      .replace(/[\u0000-\u001f\u007f]/g, "")
+      .replace(/[()]/g, "")
+      .replace(/:/g, "")
+      .replace(/\s+/g, "-")
+      .trim()
+      .replace(/^-+|-+$/g, "")
+      .slice(0, SCOPE_LIMIT);
+  }
+
+  // Префикс темы: `тип` или `тип(раздел)`, затем `": "`. Без типа — пусто:
+  // старые вызовы formatSubject(type, title) остаются без префикса.
+  function subjectPrefix(type, scope) {
     var known = commitType(type);
-    if (!known) {
-      return subject;
-    }
-    return patchSubject(subject ? known.id + ": " + subject : "");
+    if (!known) return "";
+    var clean = normalizeScope(scope);
+    return known.id + (clean ? "(" + clean + ")" : "") + ": ";
+  }
+
+  // Тема коммита: `<тип>(<раздел>): <сообщение>`, без переводов строк
+  // и лишних пробелов. Без типа (старый вызов) — прежняя тема, только
+  // название; третий аргумент необязателен.
+  function formatSubject(type, title, scope) {
+    var subject = patchSubject(title);
+    var prefix = subjectPrefix(type, scope);
+    if (!prefix) return subject;
+    return patchSubject(subject ? prefix + subject : "");
   }
 
   function patchDescription(description) {
@@ -2562,15 +2586,22 @@ window.LEARNING_PATCH = (function () {
       .trim();
   }
 
-  // report — результат build(); meta: {type, title, description, date}.
+  // report — результат build(); meta: {type, title, scope, description, date}.
   function formatPatch(report, meta) {
     if (!report || !Array.isArray(report.files) || !report.files.length) {
       throw new Error("нечего включать в патч");
     }
     var info = isObject(meta) ? meta : {};
-    var title = formatSubject(info.type, info.title);
+    var title = formatSubject(info.type, info.title, info.scope);
     if (!title) {
       throw new Error("не задано название коммита");
+    }
+    // Жёсткий предохранитель: панель тоже проверяет лимит, но патч можно
+    // собрать и в обход неё — длинная тема ломает правило репозитория.
+    if (title.length > SUBJECT_LIMIT) {
+      throw new Error(
+        "тема коммита длиннее " + SUBJECT_LIMIT + " символов"
+      );
     }
     var when = info.date instanceof Date ? info.date : new Date();
     var lines = [];
@@ -2624,7 +2655,10 @@ window.LEARNING_PATCH = (function () {
     // Панель коммита берёт типы, лимит темы и сборку темы отсюда.
     commitTypes: COMMIT_TYPES,
     subjectLimit: SUBJECT_LIMIT,
+    scopeLimit: SCOPE_LIMIT,
     formatSubject: formatSubject,
+    normalizeScope: normalizeScope,
+    subjectPrefix: subjectPrefix,
     // Разбор сцены без запуска Python — для проверки черновиков.
     sceneInfo: sceneInfo,
   };
