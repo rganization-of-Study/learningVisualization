@@ -2436,6 +2436,55 @@ body.commit-panel-open {
   color: var(--fg);
 }
 
+/* Выбор файлов: общий чекбокс, пояснение к пустому выбору и чекбоксы
+   в строках списка. Ширина галочки фиксирована, чтобы длинный путь
+   переносился, а не выдавливал строку за пределы панели. */
+.commit-select-all {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  flex: 0 0 auto;
+  margin: 0 0 0.5rem;
+  font-size: 0.85rem;
+}
+
+.commit-select-all input,
+.commit-file-checkbox {
+  flex: 0 0 auto;
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.commit-select-all input:disabled,
+.commit-file-checkbox:disabled {
+  cursor: default;
+}
+
+.commit-select-all label {
+  cursor: pointer;
+}
+
+.commit-select-all-hint {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.commit-empty-hint {
+  flex: 0 0 auto;
+  margin: 0 0 0.5rem;
+  color: #b45309;
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+:root[data-theme="dark"] .commit-empty-hint {
+  color: #fbbf24;
+}
+
 .commit-files {
   flex: 1 1 auto;
   min-height: 0;
@@ -2452,6 +2501,16 @@ body.commit-panel-open {
   border-radius: 8px;
   background: var(--card-bg);
   overflow: hidden;
+}
+
+.commit-file.is-excluded {
+  opacity: 0.6;
+}
+
+.commit-file-check {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
 }
 
 .commit-file > summary,

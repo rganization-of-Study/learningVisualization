@@ -1353,6 +1353,98 @@ window.LEARNING_PATCH = (function () {
     };
   }
 
+  // Выбор файлов в панели коммита. `include` — список путей, которые должны
+  // попасть в патч; null/не задан означает «все файлы», пустой список — ни
+  // одного. Фильтруются сами правки, а не готовый отчёт: site/data.js
+  // собирается из plan.subjects, поэтому он всегда соответствует выбору.
+  function selectedPaths(include) {
+    if (include === null || include === undefined || !Array.isArray(include)) {
+      return null;
+    }
+    var selected = {};
+    include.forEach(function (path) {
+      if (typeof path === "string" && path) {
+        selected[path] = true;
+      }
+    });
+    return selected;
+  }
+
+  function filterEdits(edits, include) {
+    var selected = selectedPaths(include);
+    if (!selected) {
+      return edits;
+    }
+    // Копия без мутации входа: план не должен менять сырые сторы.
+    function filterPart(key, pathFor) {
+      var source = edits[key];
+      var target = {};
+      Object.keys(source).forEach(function (name) {
+        if (selected[pathFor(name)]) {
+          target[name] = source[name];
+        }
+      });
+      return target;
+    }
+    var result = {
+      subjectMeta: filterPart("subjectMeta", function (dir) {
+        return dir + "/subject.json";
+      }),
+      conspectMeta: filterPart("conspectMeta", function (dir) {
+        return dir + "/conspect.json";
+      }),
+      conspectTags: filterPart("conspectTags", function (dir) {
+        return dir + "/conspect.json";
+      }),
+      status: filterPart("status", function (dir) {
+        return dir + "/conspect.json";
+      }),
+      sceneMeta: filterPart("sceneMeta", function (file) {
+        return file;
+      }),
+      narration: filterPart("narration", function (file) {
+        return file;
+      }),
+      code: filterPart("code", function (file) {
+        return file;
+      }),
+      localScenes: {},
+      localSubjects: {},
+      localConspects: filterPart("localConspects", function (dir) {
+        return dir + "/conspect.json";
+      }),
+    };
+    Object.keys(edits.localSubjects).forEach(function (key) {
+      var record = edits.localSubjects[key];
+      if (!isObject(record)) {
+        return;
+      }
+      var id = typeof record.id === "string" ? record.id.trim() : "";
+      if (selected["data/" + id + "/subject.json"]) {
+        result.localSubjects[key] = record;
+      }
+    });
+    // У черновиков один файл на запись: оставляем только выбранные пути,
+    // а пустую группу убираем целиком.
+    Object.keys(edits.localScenes).forEach(function (dir) {
+      var list = edits.localScenes[dir];
+      if (!Array.isArray(list)) {
+        return;
+      }
+      var kept = list.filter(function (raw) {
+        if (!isObject(raw) || typeof raw.id !== "string") {
+          return false;
+        }
+        var id = raw.id.trim();
+        return !!id && !!selected[dir + "/scenes/" + id + ".py"];
+      });
+      if (kept.length) {
+        result.localScenes[dir] = kept;
+      }
+    });
+    return result;
+  }
+
   function baseIndex(base) {
     var subjects = Array.isArray(base.subjects) ? base.subjects : [];
     var byDir = {};
@@ -1405,11 +1497,12 @@ window.LEARNING_PATCH = (function () {
     return 0;
   }
 
-  function plan(input) {
-    var options = isObject(input) ? input : {};
-    var edits = normalizeEdits(options.edits);
-    var config = isObject(options.config) ? options.config : {};
-    var base = isObject(options.base) ? options.base : { subjects: [] };
+  function plan(input, options) {
+    var source = isObject(input) ? input : {};
+    var settings = isObject(options) ? options : {};
+    var edits = filterEdits(normalizeEdits(source.edits), settings.include);
+    var config = isObject(source.config) ? source.config : {};
+    var base = isObject(source.base) ? source.base : { subjects: [] };
     var index = baseIndex(base);
     var result = {
       warnings: [],
@@ -2018,7 +2111,7 @@ window.LEARNING_PATCH = (function () {
       });
     });
 
-    collectExcluded(result, options.excluded, index);
+    collectExcluded(result, source.excluded, index);
     result.editCount = result.files.length;
     return result;
   }

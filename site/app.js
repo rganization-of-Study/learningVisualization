@@ -6162,10 +6162,20 @@
   var commitPanelOpen = false;
   var commitBuildToken = 0;
   var commitReport = null;
+  var commitFullPlan = null;
+  // Карта выбора: путь файла → включён ли он в патч. null — выбор ещё не
+  // инициализирован (при открытии панели включены все файлы).
+  var commitSelection = null;
+  var commitOpenFiles = {};
+  var commitListScroll = 0;
+  var commitRefreshTimer = 0;
   var commitFileName = "";
   var commitLastFocus = null;
   var commitSyncTimer = 0;
   var commitBaseCache = null;
+  // Задержка пересчёта: build ходит в сеть за исходными JSON, поэтому
+  // переключение чекбоксов не должно запускать запрос на каждый клик.
+  var COMMIT_REFRESH_DELAY = 250;
   // Тип по умолчанию: патч с сайта обычно исправляет локальные правки.
   var COMMIT_TYPE_DEFAULT = "fix";
   // Запасное значение, если patch.js не отдал subjectLimit.
@@ -6234,12 +6244,18 @@
     };
   }
 
-  function buildCommitPlan() {
+  // include === undefined — прежний вызов «весь план»; массив путей —
+  // план только по выбранным правкам (site/data.js пересоберётся из них).
+  function buildCommitPlan(include) {
     if (!window.LEARNING_PATCH || !historyBaseData) {
       return null;
     }
     try {
-      return window.LEARNING_PATCH.plan(commitInput());
+      var input = commitInput();
+      if (include === undefined) {
+        return window.LEARNING_PATCH.plan(input);
+      }
+      return window.LEARNING_PATCH.plan(input, { include: include });
     } catch (error) {
       return null;
     }
@@ -6517,41 +6533,335 @@
     return html.join("");
   }
 
-  function renderCommitPreview(plan) {
-    if (!plan.files.length) {
-      return '<p class="hint">Изменений нет.</p>';
-    }
-    var html = "";
-    plan.files.forEach(function (file) {
-      html +=
-        '<div class="commit-file"><div class="commit-file-summary">' +
-        '<span class="commit-file-status' + commitStatusClass(file.status) + '">' +
-        esc(window.LEARNING_PATCH.statusLabel(file.status)) + "</span>" +
-        '<span class="commit-file-path">' + esc(file.path) + "</span>" +
-        '<span class="commit-file-count">…</span>' +
-        "</div></div>";
+  /* ---------- Выбор файлов для патча ---------- */
+
+  function commitSelectableFiles(plan) {
+    var files = plan && Array.isArray(plan.files) ? plan.files : [];
+    return files.filter(function (file) {
+      return file.path !== "site/data.js";
     });
-    return html;
   }
 
-  function renderCommitFiles(files) {
-    if (!files.length) {
-      return '<p class="hint">Изменений нет.</p>';
+  function commitSelectedPaths() {
+    var paths = [];
+    if (!commitSelection) {
+      return paths;
     }
-    var html = "";
-    files.forEach(function (file) {
-      html +=
-        '<details class="commit-file"><summary>' +
-        '<span class="commit-file-status' + commitStatusClass(file.status) + '">' +
-        esc(window.LEARNING_PATCH.statusLabel(file.status)) + "</span>" +
-        '<span class="commit-file-path">' + esc(file.path) + "</span>" +
-        '<span class="commit-file-count">' +
-        esc(window.LEARNING_PATCH.countLabel(file.additions, file.deletions)) +
-        "</span></summary>" +
-        commitDiffHtml(file.patch, file.path) +
-        "</details>";
+    Object.keys(commitSelection).forEach(function (path) {
+      if (commitSelection[path]) {
+        paths.push(path);
+      }
     });
-    return html;
+    return paths;
+  }
+
+  function commitSelectionCount() {
+    return commitSelectedPaths().length;
+  }
+
+  // Новые файлы включаются по умолчанию, исчезнувшие из плана — убираются.
+  function commitSyncSelection(plan) {
+    var paths = {};
+    commitSelectableFiles(plan).forEach(function (file) {
+      paths[file.path] = true;
+    });
+    var next = {};
+    Object.keys(paths).forEach(function (path) {
+      next[path] = commitSelection && commitSelection[path] === false ? false : true;
+    });
+    commitSelection = next;
+  }
+
+  // Зависимости новых черновиков: фрагмент не входит в патч без своего
+  // нового конспекта, конспект — без нового предмета. Связи строятся только
+  // по добавленным файлам полного плана.
+  function commitDependencies(plan) {
+    var added = {};
+    commitSelectableFiles(plan).forEach(function (file) {
+      if (file.status === "added") {
+        added[file.path] = true;
+      }
+    });
+    var parents = {};
+    Object.keys(added).forEach(function (path) {
+      var parent = "";
+      var scene = /^(.*)\/scenes\/[^/]+\.py$/.exec(path);
+      if (scene) {
+        parent = scene[1] + "/conspect.json";
+      } else if (/\/conspect\.json$/.test(path)) {
+        parent = path.replace(/\/[^/]+\/conspect\.json$/, "/subject.json");
+      }
+      if (parent && added[parent]) {
+        parents[path] = parent;
+      }
+    });
+    return parents;
+  }
+
+  function commitApplyDependencies(path, checked, parents) {
+    var children = {};
+    Object.keys(parents).forEach(function (child) {
+      var parent = parents[child];
+      if (!children[parent]) {
+        children[parent] = [];
+      }
+      children[parent].push(child);
+    });
+    function uncheck(child) {
+      if (commitSelection[child] === false) {
+        return;
+      }
+      commitSelection[child] = false;
+      (children[child] || []).forEach(uncheck);
+    }
+    function check(child) {
+      if (commitSelection[child] === true) {
+        return;
+      }
+      commitSelection[child] = true;
+      if (parents[child]) {
+        check(parents[child]);
+      }
+    }
+    if (checked) {
+      check(path);
+    } else {
+      uncheck(path);
+    }
+  }
+
+  function commitUpdateCheckboxes() {
+    var files = commitEl("commit-files");
+    if (!files) {
+      return;
+    }
+    var inputs = files.querySelectorAll("input.commit-file-checkbox");
+    Array.prototype.forEach.call(inputs, function (input) {
+      var path = input.getAttribute("data-path");
+      if (!path || path === "site/data.js") {
+        input.checked = true;
+        return;
+      }
+      input.checked = !!commitSelection && commitSelection[path] !== false;
+    });
+  }
+
+  function commitUpdateSelectionUi() {
+    var master = commitEl("commit-select-all");
+    var row = commitEl("commit-select-all-row");
+    var hint = commitEl("commit-empty-hint");
+    var total = commitSelection ? Object.keys(commitSelection).length : 0;
+    var chosen = commitSelectionCount();
+    if (master) {
+      master.disabled = !total;
+      master.checked = total > 0 && chosen === total;
+      master.indeterminate = chosen > 0 && chosen < total;
+    }
+    if (row) {
+      row.hidden = !total;
+    }
+    if (hint) {
+      hint.hidden = !(commitPanelOpen && total > 0 && chosen === 0);
+    }
+    updateCommitState();
+  }
+
+  function commitSetCalculating() {
+    var summary = commitEl("commit-summary");
+    if (summary) {
+      summary.textContent = "Считаем изменения…";
+    }
+  }
+
+  // Переключение чекбокса: зависимости, состояние кнопок и отложенный
+  // пересчёт. Незавершённая сборка относится к прежнему выбору — отменяем.
+  function commitToggleFile(input) {
+    var path = input.getAttribute("data-path");
+    if (!path || path === "site/data.js" || !commitSelection) {
+      return;
+    }
+    var checked = !!input.checked;
+    commitApplyDependencies(path, checked, commitDependencies(commitFullPlan));
+    commitUpdateCheckboxes();
+    commitBuildToken += 1;
+    commitReport = null;
+    commitSetCalculating();
+    commitUpdateSelectionUi();
+    commitScheduleRefresh(false);
+  }
+
+  function commitToggleAll(checked) {
+    if (!commitSelection) {
+      return;
+    }
+    Object.keys(commitSelection).forEach(function (path) {
+      commitSelection[path] = checked;
+    });
+    commitUpdateCheckboxes();
+    commitBuildToken += 1;
+    commitReport = null;
+    commitSetCalculating();
+    commitUpdateSelectionUi();
+    commitScheduleRefresh(false);
+  }
+
+  function commitBindFileCheckboxes(files) {
+    var inputs = files.querySelectorAll("input.commit-file-checkbox");
+    Array.prototype.forEach.call(inputs, function (input) {
+      // Клик по чекбоксу не должен открывать или закрывать <details>.
+      input.addEventListener("click", function (event) {
+        event.stopPropagation();
+      });
+      input.addEventListener("change", function () {
+        commitToggleFile(input);
+      });
+    });
+  }
+
+  function commitRememberOpen() {
+    var files = commitEl("commit-files");
+    if (!files) {
+      return;
+    }
+    var nodes = files.querySelectorAll("details.commit-file");
+    Array.prototype.forEach.call(nodes, function (node) {
+      var path = node.getAttribute("data-path");
+      if (!path) {
+        return;
+      }
+      if (node.open) {
+        commitOpenFiles[path] = true;
+      } else {
+        delete commitOpenFiles[path];
+      }
+    });
+  }
+
+  function commitRestoreOpen(files) {
+    var nodes = files.querySelectorAll("details.commit-file");
+    Array.prototype.forEach.call(nodes, function (node) {
+      var path = node.getAttribute("data-path");
+      if (path && commitOpenFiles[path]) {
+        node.open = true;
+      }
+    });
+  }
+
+  function commitReportFile(report, path) {
+    if (!report || !Array.isArray(report.files)) {
+      return null;
+    }
+    for (var index = 0; index < report.files.length; index += 1) {
+      if (report.files[index].path === path) {
+        return report.files[index];
+      }
+    }
+    return null;
+  }
+
+  function commitCheckboxHtml(path, checked, locked) {
+    return (
+      '<span class="commit-file-check">' +
+      '<input type="checkbox" class="commit-file-checkbox" data-path="' +
+      esc(path) +
+      '"' +
+      (locked ? " checked disabled" : checked ? " checked" : "") +
+      ' aria-label="Включить в патч: ' +
+      esc(path) +
+      '"' +
+      (locked
+        ? ' title="Файл собирается из выбранных изменений и всегда входит в патч"'
+        : "") +
+      ">" +
+      "</span>"
+    );
+  }
+
+  function commitFileHtml(file, checked, reportFile) {
+    var locked = file.path === "site/data.js";
+    var head =
+      commitCheckboxHtml(file.path, checked, locked) +
+      '<span class="commit-file-status' + commitStatusClass(file.status) + '">' +
+      esc(window.LEARNING_PATCH.statusLabel(file.status)) +
+      "</span>" +
+      '<span class="commit-file-path">' +
+      esc(file.path) +
+      "</span>" +
+      '<span class="commit-file-count">' +
+      esc(
+        reportFile
+          ? window.LEARNING_PATCH.countLabel(
+              reportFile.additions,
+              reportFile.deletions
+            )
+          : checked
+          ? "…"
+          : "—"
+      ) +
+      "</span>";
+    if (!checked) {
+      return (
+        '<div class="commit-file is-excluded" data-path="' +
+        esc(file.path) +
+        '"><div class="commit-file-summary">' +
+        head +
+        "</div></div>"
+      );
+    }
+    if (!reportFile) {
+      return (
+        '<div class="commit-file is-pending" data-path="' +
+        esc(file.path) +
+        '"><div class="commit-file-summary">' +
+        head +
+        "</div></div>"
+      );
+    }
+    return (
+      '<details class="commit-file" data-path="' +
+      esc(file.path) +
+      '"><summary>' +
+      head +
+      "</summary>" +
+      commitDiffHtml(reportFile.patch, reportFile.path) +
+      "</details>"
+    );
+  }
+
+  // Список всегда показывает все файлы полного плана: снятая галочка
+  // оставляет строку на месте, чтобы файл можно было включить обратно.
+  function commitRenderFiles() {
+    var files = commitEl("commit-files");
+    if (!files) {
+      return;
+    }
+    commitRememberOpen();
+    commitListScroll = files.scrollTop;
+    var html = "";
+    if (commitFullPlan && commitFullPlan.files.length) {
+      commitFullPlan.files.forEach(function (file) {
+        var checked = !!commitSelection && commitSelection[file.path] !== false;
+        html += commitFileHtml(
+          file,
+          checked,
+          commitReportFile(commitReport, file.path)
+        );
+      });
+      if (commitSelectionCount()) {
+        html += commitFileHtml(
+          { path: "site/data.js", status: "modified" },
+          true,
+          commitReportFile(commitReport, "site/data.js")
+        );
+      }
+    }
+    if (!html) {
+      html = '<p class="hint">Изменений нет.</p>';
+    }
+    files.innerHTML = html;
+    commitBindFileCheckboxes(files);
+    files.scrollTop = commitListScroll;
+    commitRestoreOpen(files);
   }
 
   function commitSummaryHtml(report) {
@@ -6679,7 +6989,8 @@
     var copy = commitEl("commit-copy");
     var command = commitEl("commit-command");
     var subject = renderCommitSubject();
-    var ready = !!(commitReport && commitReport.files.length);
+    var ready =
+      commitSelectionCount() > 0 && !!(commitReport && commitReport.files.length);
     if (submit) {
       submit.disabled =
         !ready || !title || !title.value.trim() || subject.tooLong;
@@ -6694,6 +7005,127 @@
     }
   }
 
+  // Пересчёт: полный план (все правки) задаёт список файлов и зависимости,
+  // а build получает план только по выбранным путям. Поэтому payload и
+  // site/data.js собираются из того же подмножества правок, что и патч.
+  function runCommitRefresh() {
+    if (!commitPanelOpen) {
+      return;
+    }
+    commitBuildToken += 1;
+    var token = commitBuildToken;
+    commitSetCalculating();
+    var fullPlan = buildCommitPlan();
+    commitFullPlan = fullPlan;
+    if (!fullPlan || !fullPlan.files.length) {
+      commitSelection = {};
+      commitReport = null;
+      commitOpenFiles = {};
+      commitRenderFiles();
+      renderCommitExcluded(fullPlan ? fullPlan.excluded : []);
+      renderCommitWarnings(fullPlan || { warnings: [], skipped: [] });
+      commitUpdateSelectionUi();
+      return;
+    }
+    commitSyncSelection(fullPlan);
+    var selected = commitSelectedPaths();
+    var plan = buildCommitPlan(selected);
+    commitReport = null;
+    if (!plan) {
+      var summary = commitEl("commit-summary");
+      if (summary) {
+        summary.textContent = "Не удалось собрать план патча";
+      }
+      commitUpdateSelectionUi();
+      return;
+    }
+    // План мог пропустить выбранный путь (например, у нового конспекта не
+    // осталось ни одного фрагмента): галочка не должна обещать файл,
+    // которого нет в патче.
+    var present = {};
+    plan.files.forEach(function (file) {
+      present[file.path] = true;
+    });
+    Object.keys(commitSelection).forEach(function (path) {
+      if (commitSelection[path] && !present[path]) {
+        commitSelection[path] = false;
+      }
+    });
+    commitRenderFiles();
+    renderCommitExcluded(plan.excluded);
+    renderCommitWarnings(plan);
+    commitUpdateSelectionUi();
+    if (!commitSelectionCount()) {
+      commitSetEmptySummary();
+      return;
+    }
+    window.LEARNING_PATCH.build(plan).then(
+      function (report) {
+        if (!commitPanelOpen || token !== commitBuildToken) {
+          return;
+        }
+        commitReport = report;
+        // Отчёт — окончательный список: путь без diff'а выключаем.
+        var reportPaths = {};
+        report.files.forEach(function (file) {
+          reportPaths[file.path] = true;
+        });
+        Object.keys(commitSelection).forEach(function (path) {
+          if (commitSelection[path] && !reportPaths[path]) {
+            commitSelection[path] = false;
+          }
+        });
+        commitRenderFiles();
+        renderCommitExcluded(report.excluded);
+        renderCommitWarnings(report);
+        var summary = commitEl("commit-summary");
+        if (summary) {
+          summary.innerHTML = commitSummaryHtml(report);
+        }
+        commitUpdateSelectionUi();
+      },
+      function (error) {
+        if (!commitPanelOpen || token !== commitBuildToken) {
+          return;
+        }
+        var summary = commitEl("commit-summary");
+        if (summary) {
+          summary.textContent =
+            "Не удалось собрать патч: " +
+            (error && error.message ? error.message : "неизвестная ошибка");
+        }
+      }
+    );
+  }
+
+  function commitSetEmptySummary() {
+    var summary = commitEl("commit-summary");
+    if (summary) {
+      summary.innerHTML = commitSummaryHtml({
+        files: [],
+        totals: { additions: 0, deletions: 0 },
+      });
+    }
+  }
+
+  function commitScheduleRefresh(immediate) {
+    if (commitRefreshTimer) {
+      window.clearTimeout(commitRefreshTimer);
+      commitRefreshTimer = 0;
+    }
+    if (!commitPanelOpen) {
+      return;
+    }
+    if (immediate) {
+      runCommitRefresh();
+      return;
+    }
+    commitRefreshTimer = window.setTimeout(function () {
+      commitRefreshTimer = 0;
+      runCommitRefresh();
+    }, COMMIT_REFRESH_DELAY);
+  }
+
   function openCommitPanel() {
     if (commitPanelOpen) {
       return;
@@ -6705,10 +7137,13 @@
     }
     commitPanelOpen = true;
     commitReport = null;
+    commitFullPlan = null;
+    commitSelection = null;
+    commitOpenFiles = {};
+    commitListScroll = 0;
     commitLastFocus = document.activeElement;
     commitFileName = window.LEARNING_PATCH.fileName(new Date());
     commitBuildToken += 1;
-    var token = commitBuildToken;
 
     var backdrop = commitEl("commit-backdrop");
     if (backdrop) {
@@ -6733,48 +7168,16 @@
       result.hidden = true;
       result.innerHTML = "";
     }
-    var summary = commitEl("commit-summary");
-    if (summary) {
-      summary.innerHTML = "Считаем изменения…";
-    }
     var files = commitEl("commit-files");
     if (files) {
-      files.innerHTML = renderCommitPreview(plan);
+      files.innerHTML = "";
     }
-    renderCommitExcluded(plan.excluded);
-    renderCommitWarnings(plan);
-    updateCommitState();
+    commitSetCalculating();
+    commitUpdateSelectionUi();
     if (title) {
       title.focus();
     }
-
-    window.LEARNING_PATCH.build(plan).then(
-      function (report) {
-        if (!commitPanelOpen || token !== commitBuildToken) {
-          return;
-        }
-        commitReport = report;
-        if (summary) {
-          summary.innerHTML = commitSummaryHtml(report);
-        }
-        if (files) {
-          files.innerHTML = renderCommitFiles(report.files);
-        }
-        renderCommitExcluded(report.excluded);
-        renderCommitWarnings(report);
-        updateCommitState();
-      },
-      function (error) {
-        if (!commitPanelOpen || token !== commitBuildToken) {
-          return;
-        }
-        if (summary) {
-          summary.textContent =
-            "Не удалось собрать патч: " +
-            (error && error.message ? error.message : "неизвестная ошибка");
-        }
-      }
-    );
+    commitScheduleRefresh(true);
   }
 
   function closeCommitPanel() {
@@ -6782,8 +7185,15 @@
       return;
     }
     commitPanelOpen = false;
+    if (commitRefreshTimer) {
+      window.clearTimeout(commitRefreshTimer);
+      commitRefreshTimer = 0;
+    }
     commitBuildToken += 1;
     commitReport = null;
+    commitFullPlan = null;
+    commitSelection = null;
+    commitOpenFiles = {};
     var backdrop = commitEl("commit-backdrop");
     if (backdrop) {
       backdrop.hidden = true;
@@ -6884,7 +7294,11 @@
   }
 
   function commitNow() {
-    if (!commitReport || !commitReport.files.length) {
+    if (
+      !commitReport ||
+      !commitReport.files.length ||
+      !commitSelectionCount()
+    ) {
       return;
     }
     var titleInput = commitEl("commit-title");
@@ -6931,7 +7345,12 @@
   }
 
   function copyCommitCommand() {
-    if (!commitFileName) {
+    if (
+      !commitFileName ||
+      !commitSelectionCount() ||
+      !commitReport ||
+      !commitReport.files.length
+    ) {
       return;
     }
     var command = "git am " + commitFileName;
@@ -6967,6 +7386,12 @@
     var copy = commitEl("commit-copy");
     if (copy) {
       copy.addEventListener("click", copyCommitCommand);
+    }
+    var selectAll = commitEl("commit-select-all");
+    if (selectAll) {
+      selectAll.addEventListener("change", function () {
+        commitToggleAll(!!selectAll.checked);
+      });
     }
     var title = commitEl("commit-title");
     if (title) {

@@ -104,6 +104,12 @@
           placeholder="Необязательно: что и зачем изменено"></textarea>
       </div>
       <div class="commit-summary" id="commit-summary" aria-live="polite">Считаем изменения…</div>
+      <div class="commit-select-all" id="commit-select-all-row" hidden>
+        <input type="checkbox" id="commit-select-all" checked disabled>
+        <label for="commit-select-all">Выбрать все</label>
+        <span class="commit-select-all-hint">site/data.js входит в патч всегда</span>
+      </div>
+      <p class="commit-empty-hint" id="commit-empty-hint" hidden>Ни один файл не выбран</p>
       <div class="commit-files" id="commit-files"></div>
       <section class="commit-block commit-excluded" id="commit-excluded" hidden>
         <h3>Не войдут в патч</h3>
