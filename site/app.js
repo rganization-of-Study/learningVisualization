@@ -46,9 +46,6 @@
   // Скрытые предметы устроены так же: в localStorage — `dir: true`, а сами
   // объекты предметов с конспектами и фрагментами живут в рантайм-кэше.
   var removedSubjectCache = {};
-  // Форма нового предмета раскрыта прямо на главной и переживает render()
-  // только до перехода по хешу (его сбрасывает hashchange).
-  var subjectFormOpen = false;
   var CODE_KEY = "learningVisualization.codeEdits";
   var CODE_STYLE_KEY = "learningVisualization.codeStyle";
   var CODE_STYLES = ["classic", "soft", "contrast"];
@@ -986,6 +983,9 @@
   }
 
   function deleteLocalSubject(subject) {
+    // Локальный предмет — владелец своих конспектов и фрагментов: вместе
+    // с ним чистятся все локальные данные внутри его `dir`.
+    cleanLocalSubjectData(subject);
     var store = readLocalSubjects();
     delete store[subject.id];
     writeLocalSubjectsStore(store);
@@ -2500,6 +2500,15 @@
 
   // Правки фрагментов конспекта лежат под ключами `dir/scenes/...`:
   // удаление черновика конспекта не должно оставлять их в localStorage.
+  // Пустой стор удаляется ключом, а не остаётся как `{}`.
+  function writeOrRemoveStore(key, store) {
+    if (Object.keys(store).length) {
+      writeStore(key, store);
+      return;
+    }
+    removeStoreKey(key);
+  }
+
   function removeStorePathEntries(key, prefix) {
     var store = readStore(key);
     var removed = false;
@@ -2510,7 +2519,7 @@
       }
     });
     if (removed) {
-      writeStore(key, store);
+      writeOrRemoveStore(key, store);
     }
     return removed;
   }
@@ -2542,7 +2551,7 @@
     var meta = readStore(CONSPECT_META_KEY);
     if (Object.prototype.hasOwnProperty.call(meta, dir)) {
       delete meta[dir];
-      writeStore(CONSPECT_META_KEY, meta);
+      writeOrRemoveStore(CONSPECT_META_KEY, meta);
     }
 
     var tags = readStore(CONSPECT_TAGS_KEY);
@@ -2554,12 +2563,91 @@
     var status = readStore(STATUS_KEY);
     if (Object.prototype.hasOwnProperty.call(status, dir)) {
       delete status[dir];
-      writeStore(STATUS_KEY, status);
+      writeOrRemoveStore(STATUS_KEY, status);
     }
 
     removeStorePathEntries(NARRATION_KEY, dir + "/");
     removeStorePathEntries(CODE_KEY, dir + "/");
     removeStorePathEntries(SCENE_META_KEY, dir + "/");
+  }
+
+  // Удаляет из стора все ключи с префиксом пути. Возвращает true, если
+  // что-то изменилось: лишнюю запись в localStorage не делаем.
+  function removeMatchingKeys(store, prefix) {
+    var removed = false;
+    Object.keys(store).forEach(function (key) {
+      if (key.indexOf(prefix) === 0) {
+        delete store[key];
+        removed = true;
+      }
+    });
+    return removed;
+  }
+
+  // Локальный предмет уносит с собой все свои черновики конспектов и
+  // фрагментов, порядок, скрытые фрагменты и правки по их `dir`/файлам.
+  // Вызывается внутри performAction, поэтому отмена возвращает всё снимком.
+  function cleanLocalSubjectData(subject) {
+    var prefix = subject.dir + "/";
+
+    var conspects = readLocalConspects();
+    var conspectDirs = [];
+    Object.keys(conspects).forEach(function (dir) {
+      var record = conspects[dir];
+      if (dir.indexOf(prefix) === 0 || (record && record.subjectId === subject.id)) {
+        conspectDirs.push(dir);
+        delete conspects[dir];
+      }
+    });
+    writeLocalConspectsStore(conspects);
+    (subject.conspectuses || []).forEach(function (conspect) {
+      if (conspect && conspect.dir && conspectDirs.indexOf(conspect.dir) === -1) {
+        conspectDirs.push(conspect.dir);
+      }
+    });
+    conspectDirs.forEach(cleanConspectLocalData);
+
+    // Осиротевшие записи внутри предмета: их конспекта уже нет в данных.
+    var localScenes = readLocalScenes();
+    if (removeMatchingKeys(localScenes, prefix)) {
+      writeLocalScenesStore(localScenes);
+    }
+    var order = readSceneOrders();
+    if (removeMatchingKeys(order, prefix)) {
+      writeSceneOrderStore(order);
+    }
+    var removedScenes = readRemovedScenes();
+    if (removeMatchingKeys(removedScenes, prefix)) {
+      writeRemovedScenesStore(removedScenes);
+    }
+    Object.keys(removedSceneCache).forEach(function (dir) {
+      if (dir.indexOf(prefix) === 0) {
+        delete removedSceneCache[dir];
+      }
+    });
+
+    var conspectMeta = readStore(CONSPECT_META_KEY);
+    if (removeMatchingKeys(conspectMeta, prefix)) {
+      writeOrRemoveStore(CONSPECT_META_KEY, conspectMeta);
+    }
+    var tags = readStore(CONSPECT_TAGS_KEY);
+    if (removeMatchingKeys(tags, prefix)) {
+      writeTagStore(tags);
+    }
+    var status = readStore(STATUS_KEY);
+    if (removeMatchingKeys(status, prefix)) {
+      writeOrRemoveStore(STATUS_KEY, status);
+    }
+
+    var subjectMeta = readStore(SUBJECT_META_KEY);
+    if (Object.prototype.hasOwnProperty.call(subjectMeta, subject.dir)) {
+      delete subjectMeta[subject.dir];
+      writeOrRemoveStore(SUBJECT_META_KEY, subjectMeta);
+    }
+
+    removeStorePathEntries(NARRATION_KEY, prefix);
+    removeStorePathEntries(CODE_KEY, prefix);
+    removeStorePathEntries(SCENE_META_KEY, prefix);
   }
 
   function deleteLocalConspect(subject, conspect) {
@@ -2775,96 +2863,28 @@
 
   function attachAddSubject() {
     var button = document.getElementById("add-subject");
-    if (button) {
-      button.addEventListener("click", function () {
-        subjectFormOpen = true;
-        render();
-      });
+    if (!button) {
       return;
     }
-    var form = document.getElementById("subject-form");
-    if (!form) {
-      return;
-    }
-    var titleInput = document.getElementById("new-subject-title");
-    var descriptionInput = document.getElementById("new-subject-description");
-    var errorEl = document.getElementById("subject-form-error");
-
-    function showError(message) {
-      if (errorEl) {
-        errorEl.textContent = message || "";
-      }
-      if (titleInput) {
-        if (message) {
-          titleInput.setAttribute("aria-invalid", "true");
-        } else {
-          titleInput.removeAttribute("aria-invalid");
-        }
-      }
-    }
-
-    function closeForm() {
-      subjectFormOpen = false;
-      render();
-      var addButton = document.getElementById("add-subject");
-      if (addButton) {
-        addButton.focus();
-      }
-    }
-
-    form.addEventListener("submit", function (event) {
-      event.preventDefault();
-      var title = normalizeSubjectField(titleInput ? titleInput.value : "");
-      var description = normalizeSubjectField(
-        descriptionInput ? descriptionInput.value : ""
-      );
-      if (!title) {
-        showError("Введите название предмета.");
-        if (titleInput) {
-          titleInput.focus();
-        }
-        return;
-      }
-      var subject = createLocalSubject(title, description);
+    button.addEventListener("click", function () {
+      var subject = createLocalSubject("Новый предмет", "");
       performAction(
         {
           type: "subject-create",
-          action: "Добавлен предмет «" + title + "»",
-          object: title,
+          action: "Добавлен предмет «Новый предмет»",
+          object: "Новый предмет",
           href: subjectHref(subject),
           ref: subjectRef(subject),
         },
         function () {
           data.subjects.push(subject);
           storeLocalSubject(subject);
+          setSceneHash(subjectHref(subject));
+          render();
+          window.scrollTo(0, 0);
         }
       );
-      subjectFormOpen = false;
-      setSceneHash(subjectHref(subject));
-      render();
-      window.scrollTo(0, 0);
     });
-
-    if (titleInput) {
-      titleInput.addEventListener("input", function () {
-        if (titleInput.value.replace(/\s+/g, " ").trim()) {
-          showError("");
-        }
-      });
-    }
-    var cancelButton = document.getElementById("subject-form-cancel");
-    if (cancelButton) {
-      cancelButton.addEventListener("click", closeForm);
-    }
-    form.addEventListener("keydown", function (event) {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        closeForm();
-      }
-    });
-    if (titleInput) {
-      titleInput.focus();
-    }
   }
 
   function attachRestoreRemovedSubjects() {
@@ -3362,35 +3382,14 @@
     );
   }
 
-  // Кнопка «Добавить предмет» и раскрывающаяся на её месте форма. Форма —
-  // часть разметки главной: без window.prompt и модальных окон.
+  // Кнопка «Добавить предмет»: сразу создаёт черновик с названием
+  // «Новый предмет», без формы ввода. Название и описание правятся на месте.
   function renderAddSubject() {
-    if (!subjectFormOpen) {
-      return (
-        '<p class="add-scene-row add-subject-row">' +
-        '<button type="button" class="add-scene" id="add-subject">' +
-        '<span class="add-scene-icon" aria-hidden="true">+</span>Добавить предмет</button></p>'
-      );
-    }
     return (
-      '<form class="subject-form" id="subject-form" aria-label="Новый предмет" novalidate>' +
-      '<div class="subject-form-field">' +
-      '<label for="new-subject-title">Название</label>' +
-      '<input type="text" id="new-subject-title" name="title" autocomplete="off" ' +
-      'required autofocus aria-describedby="subject-form-hint subject-form-error">' +
-      "</div>" +
-      '<div class="subject-form-field">' +
-      '<label for="new-subject-description">Описание</label>' +
-      '<input type="text" id="new-subject-description" name="description" autocomplete="off" ' +
-      'aria-describedby="subject-form-hint">' +
-      "</div>" +
-      '<p class="hint" id="subject-form-hint">' +
-      "Предмет сохранится только в этом браузере и в репозиторий не попадёт.</p>" +
-      '<p class="subject-form-error" id="subject-form-error" role="alert"></p>' +
-      '<div class="subject-form-actions">' +
-      '<button type="submit" class="button" id="subject-form-submit">Создать</button>' +
-      '<button type="button" class="button button-ghost" id="subject-form-cancel">Отмена</button>' +
-      "</div></form>"
+      '<p class="add-scene-row add-subject-row">' +
+      '<button type="button" class="add-scene" id="add-subject" ' +
+      'data-longhint="Предмет появится только в этом браузере и в репозиторий не попадёт: черновик хранится в localStorage и переживает перезагрузку. Название и описание правятся прямо на странице, удалить предмет можно там же.">' +
+      '<span class="add-scene-icon" aria-hidden="true">+</span>Добавить предмет</button></p>'
     );
   }
 
@@ -6283,7 +6282,6 @@
   window.addEventListener("storage", clearStoreCache);
 
   window.addEventListener("hashchange", function () {
-    subjectFormOpen = false;
     render();
     window.scrollTo(0, 0);
   });
