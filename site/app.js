@@ -27,6 +27,15 @@
   // Совпадает с media query в style.css: там же скрыты маркеры.
   var LAYOUT_NARROW = 860;
   var layoutWidth = LAYOUT_DEFAULT;
+  var COMMIT_PANEL_SIZE_KEY = "learningVisualization.commitPanelSize";
+  var COMMIT_PANEL_WIDTH = 780;
+  var COMMIT_PANEL_HEIGHT = 720;
+  var COMMIT_PANEL_MIN_WIDTH = 420;
+  var COMMIT_PANEL_MIN_HEIGHT = 320;
+  // Совпадает с padding: 1rem у .commit-backdrop (html { font-size: 16px }).
+  var COMMIT_PANEL_INSET = 32;
+  // Совпадает с media query в style.css: на ≤560px панель занимает весь экран.
+  var COMMIT_PANEL_MOBILE = 560;
   var STATUS_KEY = "learningVisualization.statusOverrides";
   var NARRATION_KEY = "learningVisualization.narrationEdits";
   var SCENE_META_KEY = "learningVisualization.sceneMetaEdits";
@@ -69,6 +78,7 @@
     THEME_KEY,
     SIDEBAR_KEY,
     LAYOUT_KEY,
+    COMMIT_PANEL_SIZE_KEY,
     CODE_STYLE_KEY,
     HISTORY_KEY,
     REDO_KEY,
@@ -6180,6 +6190,11 @@
   var commitScrollIntent = null;
   // Куда вернуть фокус после перерисовки: путь файла и вид элемента.
   var commitFocusIntent = null;
+  // Размер панели коммита, выбранный пользователем. null — размер из CSS
+  // (width/height: min(...)); при перезагрузке значение читается из
+  // localStorage. Таймер склеивает изменения размера при перетаскивании.
+  var commitPanelSize = null;
+  var commitPanelResizeTimer = 0;
   var commitSyncTimer = 0;
   var commitBaseCache = null;
   // Задержка пересчёта: build ходит в сеть за исходными JSON, поэтому
@@ -6205,6 +6220,170 @@
     return document.getElementById(id);
   }
 
+  // Размер панели коммита. CSS задаёт его явно (width/height: min(...)), а
+  // JS только подставляет сохранённое пользователем значение, зажатое под
+  // текущий вьюпорт, и запоминает размер после перетаскивания за угол.
+  function commitPanelIsMobile() {
+    if (typeof window.matchMedia === "function") {
+      return window.matchMedia(
+        "(max-width: " + COMMIT_PANEL_MOBILE + "px)"
+      ).matches;
+    }
+    return window.innerWidth <= COMMIT_PANEL_MOBILE;
+  }
+
+  function commitPanelBounds() {
+    var maxWidth = Math.max(0, window.innerWidth - COMMIT_PANEL_INSET);
+    var maxHeight = Math.max(0, window.innerHeight - COMMIT_PANEL_INSET);
+    return {
+      minWidth: Math.min(COMMIT_PANEL_MIN_WIDTH, maxWidth),
+      minHeight: Math.min(COMMIT_PANEL_MIN_HEIGHT, maxHeight),
+      maxWidth: maxWidth,
+      maxHeight: maxHeight,
+    };
+  }
+
+  function commitPanelClamp(width, height) {
+    var bounds = commitPanelBounds();
+    return {
+      width: Math.round(
+        Math.min(bounds.maxWidth, Math.max(bounds.minWidth, width))
+      ),
+      height: Math.round(
+        Math.min(bounds.maxHeight, Math.max(bounds.minHeight, height))
+      ),
+    };
+  }
+
+  // Размер по умолчанию из CSS: 780×720, но не больше вьюпорта минус
+  // отступы подложки (по 1rem с каждой стороны).
+  function commitPanelDefaultSize() {
+    var bounds = commitPanelBounds();
+    return commitPanelClamp(
+      Math.min(COMMIT_PANEL_WIDTH, bounds.maxWidth),
+      Math.min(COMMIT_PANEL_HEIGHT, bounds.maxHeight)
+    );
+  }
+
+  function commitPanelForgetSize() {
+    try {
+      window.localStorage.removeItem(COMMIT_PANEL_SIZE_KEY);
+    } catch (error) {
+      /* приватный режим: ключа всё равно нет */
+    }
+    invalidateStoreKey(COMMIT_PANEL_SIZE_KEY);
+    scheduleCommitSync();
+  }
+
+  // Значение хранится объектом {width, height} в px. Битое или нечисловое
+  // значение сбрасывается; выход за пределы вьюпорта — это не ошибка,
+  // такой размер зажимается при применении.
+  function readCommitPanelSize() {
+    var raw;
+    try {
+      raw = window.localStorage.getItem(COMMIT_PANEL_SIZE_KEY);
+    } catch (error) {
+      return null;
+    }
+    if (raw === null) {
+      return null;
+    }
+    var parsed = null;
+    try {
+      parsed = JSON.parse(raw);
+    } catch (error) {
+      parsed = null;
+    }
+    var valid =
+      parsed &&
+      typeof parsed === "object" &&
+      !Array.isArray(parsed) &&
+      typeof parsed.width === "number" &&
+      typeof parsed.height === "number" &&
+      isFinite(parsed.width) &&
+      isFinite(parsed.height) &&
+      parsed.width > 0 &&
+      parsed.height > 0;
+    if (!valid) {
+      commitPanelForgetSize();
+      return null;
+    }
+    return { width: parsed.width, height: parsed.height };
+  }
+
+  function writeCommitPanelSize(size) {
+    try {
+      window.localStorage.setItem(
+        COMMIT_PANEL_SIZE_KEY,
+        JSON.stringify({ width: size.width, height: size.height })
+      );
+    } catch (error) {
+      /* приватный режим: размер применится, но не сохранится */
+    }
+    invalidateStoreKey(COMMIT_PANEL_SIZE_KEY);
+    scheduleCommitSync();
+  }
+
+  // Текущий целевой размер: сохранённый (с клампингом) или размер из CSS.
+  function commitPanelTargetSize() {
+    return commitPanelSize
+      ? commitPanelClamp(commitPanelSize.width, commitPanelSize.height)
+      : commitPanelDefaultSize();
+  }
+
+  // Ставит inline width/height. На мобильном и без сохранённого размера
+  // свойства снимаются, чтобы работали правила CSS (медиазапрос и min()).
+  function commitPanelApplySize() {
+    var dialog = commitEl("commit-dialog");
+    if (!dialog) {
+      return;
+    }
+    if (commitPanelIsMobile() || !commitPanelSize) {
+      dialog.style.removeProperty("width");
+      dialog.style.removeProperty("height");
+      return;
+    }
+    var size = commitPanelTargetSize();
+    dialog.style.width = size.width + "px";
+    dialog.style.height = size.height + "px";
+  }
+
+  // После перетаскивания за угол браузер сам выставляет inline width/height.
+  // Сверяем фактический размер с целевым: отличие значит, что пользователь
+  // изменил панель, и этот размер нужно запомнить.
+  function commitPanelRememberSize() {
+    if (commitPanelResizeTimer) {
+      window.clearTimeout(commitPanelResizeTimer);
+      commitPanelResizeTimer = 0;
+    }
+    var dialog = commitEl("commit-dialog");
+    if (!commitPanelOpen || !dialog || commitPanelIsMobile()) {
+      return;
+    }
+    var rect = dialog.getBoundingClientRect();
+    var width = Math.round(rect.width);
+    var height = Math.round(rect.height);
+    var target = commitPanelTargetSize();
+    if (
+      Math.abs(width - target.width) <= 1 &&
+      Math.abs(height - target.height) <= 1
+    ) {
+      return;
+    }
+    commitPanelSize = commitPanelClamp(width, height);
+    writeCommitPanelSize(commitPanelSize);
+  }
+
+  function commitPanelScheduleRememberSize() {
+    if (!commitPanelOpen || commitPanelIsMobile()) {
+      return;
+    }
+    if (commitPanelResizeTimer) {
+      window.clearTimeout(commitPanelResizeTimer);
+    }
+    commitPanelResizeTimer = window.setTimeout(commitPanelRememberSize, 120);
+  }
+
   // Оформление — тоже локальная настройка: в патч оно не входит, но блок
   // «Не войдут в патч» должен честно сказать, что такие ключи есть.
   function commitPresentation() {
@@ -6219,6 +6398,7 @@
       stored(THEME_KEY) ||
       stored(SIDEBAR_KEY) ||
       stored(LAYOUT_KEY) ||
+      stored(COMMIT_PANEL_SIZE_KEY) ||
       stored(CODE_STYLE_KEY)
     );
   }
@@ -7554,6 +7734,10 @@
       return;
     }
     commitPanelOpen = true;
+    // Размер читается один раз при открытии: панель сразу получает
+    // финальные width/height, а не подстраивается под ещё не пришедший отчёт.
+    commitPanelSize = readCommitPanelSize();
+    commitPanelApplySize();
     commitReport = null;
     commitCalculating = false;
     commitScrollIntent = null;
@@ -7618,6 +7802,9 @@
     if (!commitPanelOpen) {
       return;
     }
+    // Если панель закрыли сразу после перетаскивания, не теряем последний
+    // размер из-за ещё не сработавшего таймера.
+    commitPanelRememberSize();
     commitPanelOpen = false;
     if (commitRefreshTimer) {
       window.clearTimeout(commitRefreshTimer);
@@ -7631,6 +7818,12 @@
     commitFullPlan = null;
     commitSelection = null;
     commitOpenFiles = {};
+    var dialog = commitEl("commit-dialog");
+    if (dialog) {
+      dialog.style.removeProperty("width");
+      dialog.style.removeProperty("height");
+    }
+    commitPanelSize = null;
     var backdrop = commitEl("commit-backdrop");
     if (backdrop) {
       backdrop.hidden = true;
@@ -7808,6 +8001,33 @@
 
   function attachCommitPanel() {
     fillCommitTypes();
+    // Вьюпорт/зум изменились — сохранённый размер заново зажимается под
+    // новые границы; на ≤560px inline-размер снимается, и работает CSS
+    // полноэкранной панели.
+    window.addEventListener("resize", function () {
+      if (!commitPanelOpen) {
+        return;
+      }
+      if (commitPanelResizeTimer) {
+        window.clearTimeout(commitPanelResizeTimer);
+        commitPanelResizeTimer = 0;
+      }
+      commitPanelApplySize();
+    });
+    var dialog = commitEl("commit-dialog");
+    if (dialog) {
+      if (typeof ResizeObserver === "function") {
+        // Нативный resize: both меняет inline-размер без событий на ручке,
+        // поэтому ловим новую геометрию наблюдателем за размером.
+        new ResizeObserver(function () {
+          commitPanelScheduleRememberSize();
+        }).observe(dialog);
+      } else {
+        window.addEventListener("mouseup", function () {
+          commitPanelScheduleRememberSize();
+        });
+      }
+    }
     var button = commitEl("commit-toggle");
     if (button) {
       button.addEventListener("click", openCommitPanel);
@@ -7913,10 +8133,28 @@
     window.addEventListener("resize", commitSyncScopeWidth);
     var backdrop = commitEl("commit-backdrop");
     if (backdrop) {
-      backdrop.addEventListener("click", function (event) {
-        if (event.target === backdrop) {
-          closeCommitPanel();
+      // Закрываем панель только если нажатие началось на самой подложке.
+      // Иначе отпускание указателя после перетаскивания ручки размера
+      // (mousedown был на диалоге, а mouseup оказался уже за ним) порождало
+      // click с target === backdrop и закрывало панель. Программный
+      // backdrop.click() (detail === 0) по-прежнему закрывает её.
+      var backdropPressed = false;
+      backdrop.addEventListener("pointerdown", function (event) {
+        backdropPressed = event.target === backdrop;
+      });
+      backdrop.addEventListener("mousedown", function (event) {
+        if (typeof window.PointerEvent !== "function") {
+          backdropPressed = event.target === backdrop;
         }
+      });
+      backdrop.addEventListener("click", function (event) {
+        if (event.target !== backdrop) {
+          return;
+        }
+        if (event.detail > 0 && !backdropPressed) {
+          return;
+        }
+        closeCommitPanel();
       });
     }
     document.addEventListener("keydown", onCommitKeydown);

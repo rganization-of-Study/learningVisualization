@@ -2302,8 +2302,15 @@ body.commit-panel-open {
 .commit-dialog {
   display: flex;
   flex-direction: column;
-  width: 100%;
-  max-width: 780px;
+  /* Размер панели не зависит от содержимого: пока грузятся план, отчёт и
+     diff'ы, панель остаётся 780×720 (или меньше, если не помещается во
+     вьюпорт). Нижний правый угол можно тянуть: resize: both меняет ширину
+     и высоту, а flex-центрирование подложки удерживает панель по центру. */
+  width: min(780px, calc(100vw - 2rem));
+  height: min(720px, calc(100vh - 2rem));
+  min-width: min(420px, calc(100vw - 2rem));
+  min-height: min(320px, calc(100vh - 2rem));
+  max-width: calc(100vw - 2rem);
   max-height: calc(100vh - 2rem);
   margin: auto;
   padding: 1.1rem 1.25rem 0;
@@ -2313,6 +2320,7 @@ body.commit-panel-open {
   color: var(--fg);
   box-shadow: 0 20px 60px rgba(15, 23, 42, 0.32);
   overflow-y: auto;
+  resize: both;
   overflow-wrap: anywhere;
   /* Ползунок не сдвигает содержимое, прокрутка не уходит на страницу. */
   scrollbar-gutter: stable;
@@ -2937,6 +2945,13 @@ body.commit-panel-open {
   margin: 0.2rem 0;
 }
 
+/* Растяжка перед подвалом: при коротком содержимом она занимает свободное
+   место и прижимает подвал к низу панели, а при длинном остаётся теми же
+   0.9rem отступа, что раньше давал margin-top у подвала. */
+.commit-footer-gap {
+  flex: 1 0 0.9rem;
+}
+
 .commit-footer {
   position: sticky;
   bottom: 0;
@@ -2946,7 +2961,7 @@ body.commit-panel-open {
   flex-wrap: wrap;
   gap: 0.6rem;
   flex: 0 0 auto;
-  margin-top: 0.9rem;
+  margin-top: 0;
   padding: 0.75rem 0 1rem;
   border-top: 1px solid var(--line);
   background: var(--bg);
@@ -3021,12 +3036,17 @@ body.commit-panel-open {
   }
 
   .commit-dialog {
+    width: 100%;
+    height: auto;
+    min-width: 0;
+    min-height: 100%;
     max-width: none;
     max-height: none;
-    min-height: 100%;
     padding: 0.9rem 1rem 0;
     border: 0;
     border-radius: 0;
+    /* На весь экран: ручка размера не нужна и не должна перехватывать жесты. */
+    resize: none;
     /* Диалог занимает весь экран, но не прокручивается сам: без auto
        contain обрывает цепочку жестов, и подложка не скроллится. */
     overscroll-behavior: auto;
