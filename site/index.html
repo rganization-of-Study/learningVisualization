@@ -95,13 +95,13 @@
         <div class="commit-subject" id="commit-subject" role="group"
           aria-labelledby="commit-subject-label">
           <span class="visually-hidden" id="commit-subject-label">Тема коммита</span>
-          <span class="commit-subject-type">
+          <span class="commit-subject-part commit-subject-type">
             <span class="commit-subject-type-value" id="commit-type-value"
               aria-hidden="true">fix</span>
             <select class="commit-subject-type-select" id="commit-type"
               aria-label="Тип коммита"></select>
           </span>
-          <span class="commit-subject-scope-wrap is-empty" id="commit-scope-wrap">
+          <span class="commit-subject-part commit-subject-scope-wrap is-empty" id="commit-scope-wrap">
             <span class="commit-subject-paren" aria-hidden="true">(</span>
             <input class="commit-subject-scope" id="commit-scope" type="text" maxlength="20"
               autocomplete="off" spellcheck="false" placeholder="раздел"
@@ -111,10 +111,12 @@
               aria-hidden="true"></span>
             <span class="commit-subject-paren" aria-hidden="true">)</span>
           </span>
-          <span class="commit-subject-colon" aria-hidden="true">:&nbsp;</span>
-          <input class="commit-subject-message" id="commit-title" type="text" maxlength="120"
-            autocomplete="off" placeholder="что изменено" aria-label="Сообщение коммита"
-            aria-required="true" aria-describedby="commit-subject-count commit-subject-hint">
+          <span class="commit-subject-part commit-subject-message-wrap">
+            <span class="commit-subject-colon" aria-hidden="true">:&nbsp;</span>
+            <input class="commit-subject-message" id="commit-title" type="text" maxlength="120"
+              autocomplete="off" placeholder="что изменено" aria-label="Сообщение коммита"
+              aria-required="true" aria-describedby="commit-subject-count commit-subject-hint">
+          </span>
         </div>
         <p class="commit-subject-note" id="commit-subject-type-note" aria-hidden="true">fix — исправление</p>
         <p class="commit-subject-meta">

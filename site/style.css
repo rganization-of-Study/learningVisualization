@@ -2412,29 +2412,39 @@ body.commit-panel-open {
   resize: vertical;
 }
 
-/* Тема коммита — одна неразрывная строка `тип(раздел): сообщение`.
-   Рамок и полей нет: части строки читаются как инлайн-текст, но тип и
-   раздел остаются кликабельными и доступными с клавиатуры. */
+/* Тема коммита — одна неразрывная строка `тип(раздел): сообщение`, но
+   визуально разделённая на три части-поля. Рамок и заливок нет, как у
+   инлайн-редакторов названий: у каждой части своя тонкая линия снизу,
+   которая появляется на hover и становится акцентной в фокусе. */
 .commit-subject {
   display: flex;
-  align-items: baseline;
+  align-items: stretch;
   flex-wrap: nowrap;
-  gap: 0;
+  gap: 0.5rem;
   width: 100%;
   min-width: 0;
-  padding: 0.3rem 0 0.35rem;
-  border-bottom: 1px solid transparent;
   font-size: 0.95rem;
   line-height: 1.5;
   white-space: nowrap;
   cursor: text;
 }
 
-.commit-subject:hover {
+/* Часть строки темы: тип, раздел или сообщение. Общая высота и общая
+   линия снизу задаются одинаковыми padding и line-height, а не общей
+   границей строки. */
+.commit-subject-part {
+  display: inline-flex;
+  align-items: baseline;
+  min-width: 0;
+  padding: 0.3rem 0 0.35rem;
+  border-bottom: 1px solid transparent;
+}
+
+.commit-subject-part:hover {
   border-bottom-color: var(--line);
 }
 
-.commit-subject:focus-within {
+.commit-subject-part:focus-within {
   border-bottom-color: var(--accent);
 }
 
@@ -2455,9 +2465,8 @@ body.commit-panel-open {
   align-items: baseline;
   inline-size: 9.6ch;
   min-inline-size: 9.6ch;
-  /* Зазор между стрелкой типа и `(`: отступ у самого контейнера типа,
-     чтобы не разрывать слитную строку `): сообщение`. */
-  margin-inline-end: 0.4rem;
+  /* Зазор до следующей части даёт `gap` строки: отдельный margin здесь
+     вернул бы двойной отступ. */
   flex: 0 0 auto;
   cursor: pointer;
 }
@@ -2522,7 +2531,6 @@ body.commit-panel-open {
   background: none;
   color: var(--muted);
   font: inherit;
-  font-size: 0.92em;
   outline: none;
   caret-color: var(--accent);
 }
@@ -2547,7 +2555,6 @@ body.commit-panel-open {
   visibility: hidden;
   white-space: pre;
   font: inherit;
-  font-size: 0.92em;
   pointer-events: none;
 }
 
@@ -2575,6 +2582,10 @@ body.commit-panel-open {
   color: var(--muted);
   white-space: pre;
   flex: 0 0 auto;
+}
+
+.commit-subject-message-wrap {
+  flex: 1 1 0;
 }
 
 .commit-subject-message {
@@ -2618,9 +2629,10 @@ body.commit-panel-open {
   font-variant-numeric: tabular-nums;
 }
 
-/* Переполнение лимита: линия и счётчик меняют цвет, текст остаётся
-   читаемым. */
-.commit-subject.is-over-limit {
+/* Переполнение лимита: линии всех частей и счётчик меняют цвет, текст
+   остаётся читаемым. Правило идёт после :focus-within, чтобы
+   предупреждение не перекрывалось акцентом. */
+.commit-subject.is-over-limit .commit-subject-part {
   border-bottom-color: #b45309;
 }
 
@@ -2628,7 +2640,7 @@ body.commit-panel-open {
   color: #b45309;
 }
 
-:root[data-theme="dark"] .commit-subject.is-over-limit {
+:root[data-theme="dark"] .commit-subject.is-over-limit .commit-subject-part {
   border-bottom-color: #fbbf24;
 }
 
