@@ -57,15 +57,15 @@ jobs:
       - name: Check organization membership
         id: author
         env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-          ORG: ${{ github.repository_owner }}
+          ASSOCIATION: ${{ github.event.issue.author_association }}
+          USER: ${{ github.event.issue.user.login }}
         run: |
-          # Любая ошибка означает "не участник": комментарий уйдёт на модерацию.
-          if gh api "orgs/$ORG/members/$ISSUE_AUTHOR" --silent; then
-            echo "member=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "member=false" >> "$GITHUB_OUTPUT"
-          fi
+          echo "автор $USER: author_association=$ASSOCIATION"
+          case "$ASSOCIATION" in
+            # Добавьте |OWNER|COLLABORATOR, если доверяете и им.
+            MEMBER) echo "member=true"  >> "$GITHUB_OUTPUT" ;;
+            *)      echo "member=false" >> "$GITHUB_OUTPUT" ;;
+          esac
 
       # ---------- участник организации ----------
       - name: Publish directly
