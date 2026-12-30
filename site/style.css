@@ -2306,6 +2306,14 @@ body.commit-panel-open {
      padding-inline) и мобильное переопределение, поэтому отступ задан
      переменной: одна точка правки вместо пары магических чисел. */
   --commit-pad-x: 1.25rem;
+  /* Вертикальный ритм панели — одна 4-px сетка на все зазоры:
+     xs — строки одной группы, sm — связанные элементы, md — между
+     блоками, lg — между секциями и до края панели. Значения заданы
+     переменными, чтобы правка ритма не расползалась по правилам. */
+  --commit-space-xs: 0.25rem;
+  --commit-space-sm: 0.5rem;
+  --commit-space-md: 0.75rem;
+  --commit-space-lg: 1rem;
   /* Размер панели не зависит от содержимого: пока грузятся план, отчёт и
      diff'ы, панель остаётся 780×720 (или меньше, если не помещается во
      вьюпорт). Нижний правый угол можно тянуть: resize: both меняет ширину
@@ -2317,7 +2325,7 @@ body.commit-panel-open {
   max-width: calc(100vw - 2rem);
   max-height: calc(100vh - 2rem);
   margin: auto;
-  padding: 1.1rem var(--commit-pad-x) 0;
+  padding: var(--commit-space-lg) var(--commit-pad-x) 0;
   border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--bg);
@@ -2371,7 +2379,7 @@ body.commit-panel-open {
 }
 
 .commit-dialog .hint {
-  margin: 0.4rem 0 0;
+  margin: var(--commit-space-sm) 0 0;
   color: var(--muted);
   font-size: 0.82rem;
   line-height: 1.45;
@@ -2379,12 +2387,12 @@ body.commit-panel-open {
 
 .commit-form {
   flex: 0 0 auto;
-  margin-top: 0.85rem;
+  margin-top: var(--commit-space-lg);
 }
 
 .commit-label {
   display: block;
-  margin: 0.55rem 0 0.25rem;
+  margin: var(--commit-space-sm) 0 var(--commit-space-xs);
   font-size: 0.85rem;
   font-weight: 600;
 }
@@ -2608,7 +2616,7 @@ body.commit-panel-open {
 }
 
 .commit-subject-note {
-  margin: 0.15rem 0 0;
+  margin: var(--commit-space-sm) 0 0;
   color: var(--muted);
   font-size: 0.75rem;
   line-height: 1.4;
@@ -2619,7 +2627,7 @@ body.commit-panel-open {
   justify-content: space-between;
   gap: 0.75rem;
   flex-wrap: wrap;
-  margin: 0.15rem 0 0;
+  margin: var(--commit-space-xs) 0 0;
   color: var(--muted);
   font-size: 0.75rem;
   line-height: 1.4;
@@ -2649,7 +2657,7 @@ body.commit-panel-open {
 }
 
 .commit-subject-hint {
-  margin: 0.15rem 0 0;
+  margin: var(--commit-space-xs) 0 0;
   color: #b45309;
   font-size: 0.78rem;
   line-height: 1.4;
@@ -2688,7 +2696,7 @@ body.commit-panel-open {
 
 .commit-summary {
   flex: 0 0 auto;
-  margin: 0.9rem 0 0.5rem;
+  margin: var(--commit-space-lg) 0 var(--commit-space-sm);
   color: var(--muted);
   font-size: 0.88rem;
 }
@@ -2704,9 +2712,9 @@ body.commit-panel-open {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 0.45rem;
+  gap: var(--commit-space-sm);
   flex: 0 0 auto;
-  margin: 0 0 0.5rem;
+  margin: 0 0 var(--commit-space-sm);
   font-size: 0.85rem;
 }
 
@@ -2736,7 +2744,7 @@ body.commit-panel-open {
 
 .commit-empty-hint {
   flex: 0 0 auto;
-  margin: 0 0 0.5rem;
+  margin: 0 0 var(--commit-space-sm);
   color: #b45309;
   font-size: 0.82rem;
   line-height: 1.4;
@@ -2747,7 +2755,7 @@ body.commit-panel-open {
 }
 
 .commit-file {
-  margin-bottom: 0.5rem;
+  margin-bottom: var(--commit-space-sm);
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--card-bg);
@@ -2769,9 +2777,15 @@ body.commit-panel-open {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.45rem;
-  padding: 0.5rem 0.65rem;
+  gap: var(--commit-space-sm);
+  padding: var(--commit-space-sm) var(--commit-space-md);
   font-size: 0.85rem;
+}
+
+/* Последняя карточка списка не добавляет свой зазор к отступу следующего
+   блока: иначе между файлами и блоком получалось бы 8 + 12 = 20px. */
+.commit-files > .commit-file:last-child {
+  margin-bottom: 0;
 }
 
 .commit-file > summary {
@@ -2858,7 +2872,7 @@ body.commit-panel-open {
 
 .commit-diff {
   margin: 0;
-  padding: 0.6rem 0;
+  padding: var(--commit-space-sm) 0;
   max-height: 320px;
   border-top: 1px solid var(--line);
   background: var(--code-bg);
@@ -2929,27 +2943,27 @@ body.commit-panel-open {
 
 .commit-block {
   flex: 0 0 auto;
-  margin-top: 0.75rem;
-  padding: 0.65rem 0.8rem;
+  margin-top: var(--commit-space-md);
+  padding: var(--commit-space-md) var(--commit-space-lg);
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--card-bg);
 }
 
 .commit-block h3 {
-  margin: 0 0 0.35rem;
+  margin: 0 0 var(--commit-space-sm);
   font-size: 0.85rem;
 }
 
 .commit-block ul {
   margin: 0;
-  padding-left: 1.1rem;
+  padding-left: 1rem;
   font-size: 0.82rem;
   line-height: 1.5;
 }
 
 .commit-block li + li {
-  margin-top: 0.3rem;
+  margin-top: var(--commit-space-xs);
 }
 
 .commit-excluded {
@@ -2969,8 +2983,8 @@ body.commit-panel-open {
 
 .commit-result {
   flex: 0 0 auto;
-  margin-top: 0.75rem;
-  padding: 0.65rem 0.8rem;
+  margin-top: var(--commit-space-md);
+  padding: var(--commit-space-md) var(--commit-space-lg);
   border: 1px solid var(--accent);
   border-radius: 8px;
   background: var(--accent-soft);
@@ -2980,14 +2994,14 @@ body.commit-panel-open {
 }
 
 .commit-result p {
-  margin: 0.2rem 0;
+  margin: var(--commit-space-xs) 0;
 }
 
 /* Растяжка перед подвалом: при коротком содержимом она занимает свободное
    место и прижимает подвал к низу панели, а при длинном остаётся теми же
-   0.9rem отступа, что раньше давал margin-top у подвала. */
+   1rem отступа, что раньше давал margin-top у подвала. */
 .commit-footer-gap {
-  flex: 1 0 0.9rem;
+  flex: 1 0 var(--commit-space-lg);
 }
 
 .commit-footer {
@@ -2997,7 +3011,7 @@ body.commit-panel-open {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 0.6rem;
+  gap: var(--commit-space-sm);
   flex: 0 0 auto;
   margin-top: 0;
   /* Подвал обязан закрывать padding-box панели: отрицательные margin съедают
@@ -3006,7 +3020,7 @@ body.commit-panel-open {
      возвращает кнопкам прежние позиции, а фон и верхняя граница тянутся на
      всю ширину padding-box. */
   margin-inline: calc(-1 * var(--commit-pad-x));
-  padding: 0.75rem var(--commit-pad-x) 1rem;
+  padding: var(--commit-space-md) var(--commit-pad-x) var(--commit-space-lg);
   border-top: 1px solid var(--line);
   background: var(--bg);
 }
@@ -3087,7 +3101,7 @@ body.commit-panel-open {
     min-height: 100%;
     max-width: none;
     max-height: none;
-    padding: 0.9rem var(--commit-pad-x) 0;
+    padding: var(--commit-space-lg) var(--commit-pad-x) 0;
     border: 0;
     border-radius: 0;
     /* На весь экран: ручка размера не нужна и не должна перехватывать жесты. */
