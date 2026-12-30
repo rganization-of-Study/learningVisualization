@@ -1,0 +1,19 @@
+rganization-of-Study / learningVisualization
+
+This repository uses a split licensing scheme:
+
+  * Code and tooling — tools/, site/, .github/, and root configuration
+    files — are licensed under the MIT License (see LICENSE).
+
+  * Educational content — everything under data/ (conspect plans, scene
+    metadata, narration texts, comments, documentation) — is licensed
+    under the Creative Commons Attribution-ShareAlike 4.0 International
+    License (see data/LICENSE).
+
+Contributors retain copyright over their individual contributions and
+license them to the project under the terms above. The collective
+copyright holder is rganization-of-Study and contributors.
+
+Third-party dependencies (Manim Community, FFmpeg, LaTeX distributions,
+etc.) are not part of this repository and are governed by their own
+licenses.
