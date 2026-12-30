@@ -264,7 +264,12 @@ class LimitDefinition(Scene):
    (Chromium — `::-webkit-scrollbar`, Firefox — `scrollbar-width`/
    `scrollbar-color`), у списка файлов и diff'а зарезервировано место под
    ползунок, а `overscroll-behavior: contain` не даёт прокрутке проваливаться
-   на страницу. Файлы патча выбираются чекбоксами: `plan(input, {include})`
+   на страницу. Блокировка прокрутки фона (`body.commit-panel-open`) не должна
+   сдвигать страницу: ширину исчезающего скроллбара `app.js` измеряет до
+   блокировки и компенсирует правым отступом через `--commit-scrollbar-w`,
+   а фокус при закрытии возвращается с `preventScroll: true`, чтобы не
+   сбрасывать прокрутку. Файлы патча выбираются чекбоксами:
+   `plan(input, {include})`
    фильтрует `edits` по путям до слияния, поэтому `plan.subjects` (payload
    `site/data.js`) и `formatPatch` всегда получают только выбранное
    подмножество правок, а не отфильтрованный готовый отчёт. `site/data.js`

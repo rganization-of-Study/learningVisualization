@@ -7126,6 +7126,27 @@
     }, COMMIT_REFRESH_DELAY);
   }
 
+  // Ширина классического скроллбара страницы. `overflow: hidden` у панели
+  // убирает полосу, поэтому ширину надо измерить заранее и компенсировать.
+  function commitScrollbarWidth() {
+    return Math.max(0, window.innerWidth - document.documentElement.clientWidth);
+  }
+
+  // Блокировка прокрутки фона вместе с компенсацией ширины скроллбара:
+  // иначе вьюпорт расширяется, и центрированная страница сдвигается вправо.
+  function commitLockPageScroll() {
+    document.documentElement.style.setProperty(
+      "--commit-scrollbar-w",
+      commitScrollbarWidth() + "px"
+    );
+    document.body.classList.add("commit-panel-open");
+  }
+
+  function commitUnlockPageScroll() {
+    document.body.classList.remove("commit-panel-open");
+    document.documentElement.style.removeProperty("--commit-scrollbar-w");
+  }
+
   function openCommitPanel() {
     if (commitPanelOpen) {
       return;
@@ -7149,7 +7170,7 @@
     if (backdrop) {
       backdrop.hidden = false;
     }
-    document.body.classList.add("commit-panel-open");
+    commitLockPageScroll();
 
     var title = commitEl("commit-title");
     var description = commitEl("commit-description");
@@ -7198,7 +7219,7 @@
     if (backdrop) {
       backdrop.hidden = true;
     }
-    document.body.classList.remove("commit-panel-open");
+    commitUnlockPageScroll();
     var target = commitLastFocus;
     commitLastFocus = null;
     if (
@@ -7213,7 +7234,9 @@
       target = commitEl("theme-toggle");
     }
     if (target && typeof target.focus === "function") {
-      target.focus();
+      // Возврат фокуса не должен прокручивать страницу к шапке: иначе
+      // закрытие панели сбрасывает позицию прокрутки наверх.
+      target.focus({ preventScroll: true });
     }
   }
 
