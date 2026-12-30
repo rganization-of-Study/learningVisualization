@@ -258,7 +258,13 @@ class LimitDefinition(Scene):
    расширению (`.py` — `highlightPython`, `.json` и `.js` — свои
    токенизаторы на классах `.tok-*`). `esc`/`textContent` обязаны сохранять
    `file.patch` символ в символ, поэтому переводы строк лежат в невидимых
-   `span.commit-diff-eol`, а не в разметке строк.
+   `span.commit-diff-eol`, а не в разметке строк. Прокручиваемые контейнеры
+   панели (`.commit-backdrop`, `.commit-dialog`, `.commit-files`, а также
+   `pre.commit-diff` и `.commit-textarea`) входят в общий стиль скроллбаров
+   (Chromium — `::-webkit-scrollbar`, Firefox — `scrollbar-width`/
+   `scrollbar-color`), у списка файлов и diff'а зарезервировано место под
+   ползунок, а `overscroll-behavior: contain` не даёт прокрутке проваливаться
+   на страницу.
 
 ## Проверки
 

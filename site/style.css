@@ -131,6 +131,10 @@ html {
   .sidebar,
   .content,
   .code-scroll,
+  /* Прокручиваемые контейнеры панели коммита — в общий тон сайта. */
+  .commit-backdrop,
+  .commit-dialog,
+  .commit-files,
   pre,
   textarea {
     scrollbar-width: thin;
@@ -2288,6 +2292,9 @@ body.commit-panel-open {
   box-shadow: 0 20px 60px rgba(15, 23, 42, 0.32);
   overflow-y: auto;
   overflow-wrap: anywhere;
+  /* Ползунок не сдвигает содержимое, прокрутка не уходит на страницу. */
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
 }
 
 :root[data-theme="dark"] .commit-dialog {
@@ -2435,6 +2442,8 @@ body.commit-panel-open {
   max-height: 46vh;
   overflow-y: auto;
   padding-right: 0.15rem;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
 }
 
 .commit-file {
@@ -2549,6 +2558,8 @@ body.commit-panel-open {
   white-space: pre;
   overflow: auto;
   tab-size: 4;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
 }
 
 /* Обёртка задаёт ширину содержимого один раз: длинная строка расширяет
