@@ -328,7 +328,19 @@ class LimitDefinition(Scene):
    `resize: none`, `width: 100%`, `height: auto`, `min-width: 0`,
    `min-height: 100%`, `max-width/max-height: none`; inline-размер снимает JS,
    поэтому панель остаётся полноэкранной, а прокручивается
-   `.commit-backdrop`. Выбранный размер хранится в
+   `.commit-backdrop`. Подвал (`.commit-footer`) обязан закрывать
+   padding-box панели: горизонтальный padding диалога задан переменной
+   `--commit-pad-x` (1.25rem, на ≤560px — 1rem), и у подвала те же значения
+   в `padding-inline` и `margin-inline: calc(-1 * var(--commit-pad-x))`.
+   Без этого при прокрутке слева и справа от подвала остаются полосы
+   padding-box, а его верхняя граница не доходит до краёв панели.
+   Дальше padding-box подвал не растягивай: за ним лежит gutter
+   скроллбара (`scrollbar-gutter: stable` и ползунок из
+   `::-webkit-scrollbar`), и `scrollWidth` панели превысит `clientWidth` —
+   появится горизонтальная прокрутка. Не возвращай подвалу
+   `margin-inline: 0` и не переноси горизонтальный padding диалога в
+   магические числа: одна переменная задаёт и отступ содержимого, и
+   ширину подвала. Выбранный размер хранится в
    `learningVisualization.commitPanelSize` (`{width, height}` в px),
    зажимается под вьюпорт при применении и восстанавливается при открытии;
    битое значение сбрасывается. Клик по подложке закрывает панель, только

@@ -2302,6 +2302,10 @@ body.commit-panel-open {
 .commit-dialog {
   display: flex;
   flex-direction: column;
+  /* Горизонтальный отступ панели. Его же используют подвал (margin-inline и
+     padding-inline) и мобильное переопределение, поэтому отступ задан
+     переменной: одна точка правки вместо пары магических чисел. */
+  --commit-pad-x: 1.25rem;
   /* Размер панели не зависит от содержимого: пока грузятся план, отчёт и
      diff'ы, панель остаётся 780×720 (или меньше, если не помещается во
      вьюпорт). Нижний правый угол можно тянуть: resize: both меняет ширину
@@ -2313,7 +2317,7 @@ body.commit-panel-open {
   max-width: calc(100vw - 2rem);
   max-height: calc(100vh - 2rem);
   margin: auto;
-  padding: 1.1rem 1.25rem 0;
+  padding: 1.1rem var(--commit-pad-x) 0;
   border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--bg);
@@ -2984,7 +2988,13 @@ body.commit-panel-open {
   gap: 0.6rem;
   flex: 0 0 auto;
   margin-top: 0;
-  padding: 0.75rem 0 1rem;
+  /* Подвал обязан закрывать padding-box панели: отрицательные margin съедают
+     горизонтальный padding диалога, поэтому содержимое панели не просвечивает
+     в полосах слева и справа при прокрутке. Такой же padding-inline
+     возвращает кнопкам прежние позиции, а фон и верхняя граница тянутся на
+     всю ширину padding-box. */
+  margin-inline: calc(-1 * var(--commit-pad-x));
+  padding: 0.75rem var(--commit-pad-x) 1rem;
   border-top: 1px solid var(--line);
   background: var(--bg);
 }
@@ -3058,13 +3068,14 @@ body.commit-panel-open {
   }
 
   .commit-dialog {
+    --commit-pad-x: 1rem;
     width: 100%;
     height: auto;
     min-width: 0;
     min-height: 100%;
     max-width: none;
     max-height: none;
-    padding: 0.9rem 1rem 0;
+    padding: 0.9rem var(--commit-pad-x) 0;
     border: 0;
     border-radius: 0;
     /* На весь экран: ручка размера не нужна и не должна перехватывать жесты. */
