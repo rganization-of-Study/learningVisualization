@@ -316,6 +316,7 @@
       /* приватный режим: значение применится, но не сохранится */
     } finally {
       invalidateStoreKey(key);
+      scheduleCommitSync();
     }
   }
 
@@ -327,6 +328,7 @@
       /* приватный режим: значение применится, но не сохранится */
     } finally {
       invalidateStoreKey(key);
+      scheduleCommitSync();
     }
   }
 
@@ -6145,7 +6147,538 @@
     }
   }
 
-  function render() {
+  // -------------------------------------------------------------------
+  // Коммит: кнопка в шапке и панель с git-патчем.
+  //
+  // Кнопка видна, только когда есть правки, которые попадут в файлы
+  // репозитория (это решает LEARNING_PATCH.plan, синхронно и без сети).
+  // Панель показывает список файлов с diff'ами, блок «Не войдут в патч» и
+  // предупреждения; «Коммит» скачивает mailbox-файл для `git am`.
+  // -------------------------------------------------------------------
+
+  var commitDebug = /(?:^|[?&])patch-debug=1(?:&|$)/.test(
+    window.location.search || ""
+  );
+  var commitPanelOpen = false;
+  var commitBuildToken = 0;
+  var commitReport = null;
+  var commitFileName = "";
+  var commitLastFocus = null;
+  var commitSyncTimer = 0;
+  var commitBaseCache = null;
+
+  function commitEl(id) {
+    return document.getElementById(id);
+  }
+
+  // Оформление — тоже локальная настройка: в патч оно не входит, но блок
+  // «Не войдут в патч» должен честно сказать, что такие ключи есть.
+  function commitPresentation() {
+    function stored(key) {
+      try {
+        return window.localStorage.getItem(key);
+      } catch (error) {
+        return null;
+      }
+    }
+    return !!(
+      stored(THEME_KEY) ||
+      stored(SIDEBAR_KEY) ||
+      stored(LAYOUT_KEY) ||
+      stored(CODE_STYLE_KEY)
+    );
+  }
+
+  // Снимок для patch.js: исходные данные (до слияния localStorage) и сырые
+  // значения сторов. historyBaseData хранит JSON исходных data.subjects.
+  function commitInput() {
+    // historyBaseData — строка примерно на мегабайт; plan() вызывается после
+    // каждой перерисовки, поэтому разбираем её один раз.
+    if (!commitBaseCache && historyBaseData) {
+      try {
+        commitBaseCache = JSON.parse(historyBaseData);
+      } catch (error) {
+        commitBaseCache = [];
+      }
+    }
+    var baseSubjects = commitBaseCache || [];
+    return {
+      base: { schema: 1, subjects: baseSubjects },
+      edits: {
+        subjectMeta: readStore(SUBJECT_META_KEY),
+        conspectMeta: readStore(CONSPECT_META_KEY),
+        conspectTags: readStore(CONSPECT_TAGS_KEY),
+        status: readStore(STATUS_KEY),
+        sceneMeta: readStore(SCENE_META_KEY),
+        narration: readStore(NARRATION_KEY),
+        code: readStore(CODE_KEY),
+        localScenes: readStore(LOCAL_SCENES_KEY),
+        localSubjects: readStore(LOCAL_SUBJECTS_KEY),
+        localConspects: readStore(LOCAL_CONSPECTS_KEY),
+      },
+      excluded: {
+        sceneOrder: readStore(SCENE_ORDER_KEY),
+        removedScenes: readStore(REMOVED_SCENES_KEY),
+        removedSubjects: readStore(REMOVED_SUBJECTS_KEY),
+        presentation: commitPresentation(),
+      },
+      config: {
+        owner: config.owner,
+        repo: config.repo,
+        branch: config.branch,
+      },
+    };
+  }
+
+  function buildCommitPlan() {
+    if (!window.LEARNING_PATCH || !historyBaseData) {
+      return null;
+    }
+    try {
+      return window.LEARNING_PATCH.plan(commitInput());
+    } catch (error) {
+      return null;
+    }
+  }
+
+  // Вызывается после render(), записи в localStorage и из другой вкладки:
+  // кнопка не должна «залипать» ни в одном состоянии.
+  function syncCommitButton() {
+    var button = commitEl("commit-toggle");
+    if (!button) {
+      return;
+    }
+    var plan = buildCommitPlan();
+    var count = plan && plan.files ? plan.files.length : 0;
+    button.hidden = !count;
+    if (!count) {
+      button.title = "Нет изменений для коммита";
+      button.setAttribute("aria-label", "Коммит изменений: нет правок");
+      return;
+    }
+    button.title = "Коммит изменений";
+    button.setAttribute(
+      "aria-label",
+      "Коммит изменений: файлов в патче — " + count
+    );
+  }
+
+  function scheduleCommitSync() {
+    if (commitSyncTimer) {
+      window.clearTimeout(commitSyncTimer);
+    }
+    commitSyncTimer = window.setTimeout(function () {
+      commitSyncTimer = 0;
+      syncCommitButton();
+    }, 40);
+  }
+
+  function commitStatusClass(status) {
+    if (status === "added") {
+      return " is-added";
+    }
+    if (status === "deleted") {
+      return " is-deleted";
+    }
+    if (status === "renamed") {
+      return " is-renamed";
+    }
+    return "";
+  }
+
+  function renderCommitPreview(plan) {
+    if (!plan.files.length) {
+      return '<p class="hint">Изменений нет.</p>';
+    }
+    var html = "";
+    plan.files.forEach(function (file) {
+      html +=
+        '<div class="commit-file"><div class="commit-file-summary">' +
+        '<span class="commit-file-status' + commitStatusClass(file.status) + '">' +
+        esc(window.LEARNING_PATCH.statusLabel(file.status)) + "</span>" +
+        '<span class="commit-file-path">' + esc(file.path) + "</span>" +
+        '<span class="commit-file-count">…</span>' +
+        "</div></div>";
+    });
+    return html;
+  }
+
+  function renderCommitFiles(files) {
+    if (!files.length) {
+      return '<p class="hint">Изменений нет.</p>';
+    }
+    var html = "";
+    files.forEach(function (file) {
+      html +=
+        '<details class="commit-file"><summary>' +
+        '<span class="commit-file-status' + commitStatusClass(file.status) + '">' +
+        esc(window.LEARNING_PATCH.statusLabel(file.status)) + "</span>" +
+        '<span class="commit-file-path">' + esc(file.path) + "</span>" +
+        '<span class="commit-file-count">' +
+        esc(window.LEARNING_PATCH.countLabel(file.additions, file.deletions)) +
+        "</span></summary>" +
+        '<pre class="commit-diff">' + esc(file.patch) + "</pre>" +
+        "</details>";
+    });
+    return html;
+  }
+
+  function commitSummaryHtml(report) {
+    return (
+      "<b>Файлов: " + report.files.length + "</b> · <b>+" +
+      report.totals.additions + "</b> / <b>−" +
+      report.totals.deletions + "</b> строк"
+    );
+  }
+
+  function renderCommitExcluded(excluded) {
+    var block = commitEl("commit-excluded");
+    var list = commitEl("commit-excluded-list");
+    if (!block || !list) {
+      return;
+    }
+    block.hidden = !excluded.length;
+    list.innerHTML = excluded
+      .map(function (item) {
+        return '<li><b>' + esc(item.title) + ".</b> " + esc(item.detail) + "</li>";
+      })
+      .join("");
+  }
+
+  function renderCommitWarnings(report) {
+    var block = commitEl("commit-warnings");
+    var list = commitEl("commit-warnings-list");
+    if (!block || !list) {
+      return;
+    }
+    var items = [];
+    (report.warnings || []).forEach(function (warning) {
+      items.push(warning);
+    });
+    (report.skipped || []).forEach(function (item) {
+      items.push("Пропущено: " + item);
+    });
+    block.hidden = !items.length;
+    list.innerHTML = items
+      .map(function (item) {
+        return "<li>" + esc(item) + "</li>";
+      })
+      .join("");
+  }
+
+  function updateCommitState() {
+    var title = commitEl("commit-title");
+    var submit = commitEl("commit-submit");
+    var copy = commitEl("commit-copy");
+    var command = commitEl("commit-command");
+    var ready = !!(commitReport && commitReport.files.length);
+    if (submit) {
+      submit.disabled = !ready || !title || !title.value.trim();
+    }
+    if (copy) {
+      copy.disabled = !ready || !commitFileName;
+    }
+    if (command) {
+      command.textContent = commitFileName
+        ? "git am " + commitFileName
+        : "git am …";
+    }
+  }
+
+  function openCommitPanel() {
+    if (commitPanelOpen) {
+      return;
+    }
+    var plan = buildCommitPlan();
+    if (!plan || !plan.files.length) {
+      showToast("Нет изменений, которые войдут в патч");
+      return;
+    }
+    commitPanelOpen = true;
+    commitReport = null;
+    commitLastFocus = document.activeElement;
+    commitFileName = window.LEARNING_PATCH.fileName(new Date());
+    commitBuildToken += 1;
+    var token = commitBuildToken;
+
+    var backdrop = commitEl("commit-backdrop");
+    if (backdrop) {
+      backdrop.hidden = false;
+    }
+    document.body.classList.add("commit-panel-open");
+
+    var title = commitEl("commit-title");
+    var description = commitEl("commit-description");
+    if (title) {
+      title.value = "";
+    }
+    if (description) {
+      description.value = "";
+    }
+    var result = commitEl("commit-result");
+    if (result) {
+      result.hidden = true;
+      result.innerHTML = "";
+    }
+    var summary = commitEl("commit-summary");
+    if (summary) {
+      summary.innerHTML = "Считаем изменения…";
+    }
+    var files = commitEl("commit-files");
+    if (files) {
+      files.innerHTML = renderCommitPreview(plan);
+    }
+    renderCommitExcluded(plan.excluded);
+    renderCommitWarnings(plan);
+    updateCommitState();
+    if (title) {
+      title.focus();
+    }
+
+    window.LEARNING_PATCH.build(plan).then(
+      function (report) {
+        if (!commitPanelOpen || token !== commitBuildToken) {
+          return;
+        }
+        commitReport = report;
+        if (summary) {
+          summary.innerHTML = commitSummaryHtml(report);
+        }
+        if (files) {
+          files.innerHTML = renderCommitFiles(report.files);
+        }
+        renderCommitExcluded(report.excluded);
+        renderCommitWarnings(report);
+        updateCommitState();
+      },
+      function (error) {
+        if (!commitPanelOpen || token !== commitBuildToken) {
+          return;
+        }
+        if (summary) {
+          summary.textContent =
+            "Не удалось собрать патч: " +
+            (error && error.message ? error.message : "неизвестная ошибка");
+        }
+      }
+    );
+  }
+
+  function closeCommitPanel() {
+    if (!commitPanelOpen) {
+      return;
+    }
+    commitPanelOpen = false;
+    commitBuildToken += 1;
+    commitReport = null;
+    var backdrop = commitEl("commit-backdrop");
+    if (backdrop) {
+      backdrop.hidden = true;
+    }
+    document.body.classList.remove("commit-panel-open");
+    var target = commitLastFocus;
+    commitLastFocus = null;
+    if (
+      !target ||
+      target === document.body ||
+      !document.body.contains(target) ||
+      target.hidden
+    ) {
+      target = commitEl("commit-toggle");
+    }
+    if (!target || target.hidden || !document.body.contains(target)) {
+      target = commitEl("theme-toggle");
+    }
+    if (target && typeof target.focus === "function") {
+      target.focus();
+    }
+  }
+
+  function commitFocusable() {
+    var dialog = commitEl("commit-dialog");
+    if (!dialog) {
+      return [];
+    }
+    var nodes = dialog.querySelectorAll(
+      'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+    );
+    var list = [];
+    Array.prototype.forEach.call(nodes, function (node) {
+      if (node.disabled || node.hidden) {
+        return;
+      }
+      var rects = node.getClientRects ? node.getClientRects() : [];
+      if (!rects.length) {
+        return;
+      }
+      list.push(node);
+    });
+    return list;
+  }
+
+  // Простой focus trap: Tab и Shift+Tab не уводят фокус за панель.
+  function onCommitKeydown(event) {
+    if (!commitPanelOpen) {
+      return;
+    }
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeCommitPanel();
+      return;
+    }
+    if (event.key !== "Tab") {
+      return;
+    }
+    var list = commitFocusable();
+    if (!list.length) {
+      event.preventDefault();
+      return;
+    }
+    var first = list[0];
+    var last = list[list.length - 1];
+    var active = document.activeElement;
+    var inside = list.indexOf(active) !== -1;
+    if (event.shiftKey) {
+      if (!inside || active === first) {
+        event.preventDefault();
+        last.focus();
+      }
+      return;
+    }
+    if (!inside || active === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
+  function downloadCommitFile(text, name) {
+    var blob = new Blob([text], { type: "text/x-patch;charset=utf-8" });
+    var url = URL.createObjectURL(blob);
+    var link = document.createElement("a");
+    link.href = url;
+    link.download = name;
+    link.rel = "noopener";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.setTimeout(function () {
+      URL.revokeObjectURL(url);
+    }, 10000);
+    if (commitDebug) {
+      window.__lastPatch = text;
+      window.__lastPatchName = name;
+    }
+  }
+
+  function commitNow() {
+    if (!commitReport || !commitReport.files.length) {
+      return;
+    }
+    var titleInput = commitEl("commit-title");
+    var title = titleInput ? titleInput.value.trim() : "";
+    if (!title) {
+      if (titleInput) {
+        titleInput.focus();
+      }
+      return;
+    }
+    var description = commitEl("commit-description");
+    var text;
+    try {
+      text = window.LEARNING_PATCH.formatPatch(commitReport, {
+        title: title,
+        description: description ? description.value : "",
+      });
+    } catch (error) {
+      showToast("Не удалось собрать патч");
+      return;
+    }
+    var name = commitFileName || window.LEARNING_PATCH.fileName(new Date());
+    commitFileName = name;
+    downloadCommitFile(text, name);
+    var result = commitEl("commit-result");
+    if (result) {
+      result.hidden = false;
+      result.innerHTML =
+        "<p><b>Файл:</b> <code>" + esc(name) + "</code></p>" +
+        "<p>Примените его в корне репозитория: <code>git am " +
+        esc(name) + "</code>. Локальные правки в браузере не очищены.</p>";
+    }
+    updateCommitState();
+    showToast("Патч скачан: " + name);
+  }
+
+  function copyCommitCommand() {
+    if (!commitFileName) {
+      return;
+    }
+    var command = "git am " + commitFileName;
+    copyTextToClipboard(
+      command,
+      function () {
+        showToast("Скопировано: " + command);
+      },
+      function () {
+        showToast("Не удалось скопировать команду");
+      }
+    );
+  }
+
+  function attachCommitPanel() {
+    var button = commitEl("commit-toggle");
+    if (button) {
+      button.addEventListener("click", openCommitPanel);
+    }
+    var close = commitEl("commit-close");
+    if (close) {
+      close.addEventListener("click", closeCommitPanel);
+    }
+    var cancel = commitEl("commit-cancel");
+    if (cancel) {
+      cancel.addEventListener("click", closeCommitPanel);
+    }
+    var submit = commitEl("commit-submit");
+    if (submit) {
+      submit.addEventListener("click", commitNow);
+    }
+    var copy = commitEl("commit-copy");
+    if (copy) {
+      copy.addEventListener("click", copyCommitCommand);
+    }
+    var title = commitEl("commit-title");
+    if (title) {
+      title.addEventListener("input", updateCommitState);
+    }
+    var backdrop = commitEl("commit-backdrop");
+    if (backdrop) {
+      backdrop.addEventListener("click", function (event) {
+        if (event.target === backdrop) {
+          closeCommitPanel();
+        }
+      });
+    }
+    document.addEventListener("keydown", onCommitKeydown);
+    // Отладочный доступ к снимку для временных headless-проверок.
+    if (commitDebug && window.LEARNING_PATCH) {
+      window.LEARNING_COMMIT_DEBUG = {
+        input: commitInput,
+        plan: buildCommitPlan,
+        open: openCommitPanel,
+        close: closeCommitPanel,
+        status: function () {
+          return {
+            open: commitPanelOpen,
+            files: commitReport ? commitReport.files.length : 0,
+            name: commitFileName,
+          };
+        },
+      };
+    }
+  }
+
+  // renderRoute — прежний render(); обёртка дополнительно обновляет
+  // видимость кнопки коммита после каждой перерисовки страницы.
+  function renderRoute() {
     hideLongHint();
     activeDragContext = null;
     var parts = parseHash();
@@ -6253,6 +6786,11 @@
     }
   }
 
+  function render() {
+    renderRoute();
+    syncCommitButton();
+  }
+
   updateVersionFooter();
 
   if (!window.LEARNING_DATA) {
@@ -6276,10 +6814,14 @@
   attachSceneDragging();
   attachLongHints();
   attachHistoryShortcuts();
+  attachCommitPanel();
 
   // Изменения из другой вкладки не синхронизируют данные, но кэш не должен
   // показывать устаревшие значения до перезагрузки.
-  window.addEventListener("storage", clearStoreCache);
+  window.addEventListener("storage", function () {
+    clearStoreCache();
+    scheduleCommitSync();
+  });
 
   window.addEventListener("hashchange", function () {
     render();

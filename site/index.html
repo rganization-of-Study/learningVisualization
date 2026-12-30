@@ -43,9 +43,22 @@
       <span class="brand-text">learningVisualization</span>
     </a>
     <span class="tagline">открытые видео-конспекты</span>
-    <button id="theme-toggle" class="theme-toggle" type="button" title="Переключить тему">
-      <img id="theme-icon" class="theme-icon" src="assets/icons/moon.svg" alt="" width="20" height="20">
-    </button>
+    <div class="header-tools">
+      <button id="commit-toggle" class="theme-toggle commit-toggle" type="button" hidden
+        aria-label="Коммит изменений: собрать патч"
+        title="Коммит изменений"
+        data-longhint="Собрать git-патч из локальных правок: название, описание и просмотр изменений. Патч скачивается файлом и применяется командой git am.">
+        <svg class="theme-icon commit-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false">
+          <path d="M12 3v6"/>
+          <circle cx="12" cy="12" r="3"/>
+          <path d="M12 15v6"/>
+        </svg>
+      </button>
+      <button id="theme-toggle" class="theme-toggle" type="button" title="Переключить тему">
+        <img id="theme-icon" class="theme-icon" src="assets/icons/moon.svg" alt="" width="20" height="20">
+      </button>
+    </div>
   </header>
 
   <div class="layout">
@@ -67,8 +80,50 @@
     <p class="noscript">Для навигации по конспектам нужен JavaScript.</p>
   </noscript>
 
+  <div class="commit-backdrop" id="commit-backdrop" hidden>
+    <div class="commit-dialog" id="commit-dialog" role="dialog" aria-modal="true"
+      aria-labelledby="commit-dialog-title" aria-describedby="commit-dialog-hint" tabindex="-1">
+      <div class="commit-dialog-head">
+        <h2 id="commit-dialog-title">Коммит изменений</h2>
+        <button type="button" class="commit-close" id="commit-close" aria-label="Закрыть панель">×</button>
+      </div>
+      <p class="hint" id="commit-dialog-hint">Локальные правки превращаются в git-патч для файлов
+        репозитория. Проверьте список изменений и скачайте файл — применить его нужно командой
+        <code>git am</code>. Локальные правки в браузере остаются на месте.</p>
+      <div class="commit-form">
+        <label class="commit-label" for="commit-title">Название</label>
+        <input class="commit-input" id="commit-title" type="text" maxlength="120"
+          autocomplete="off" placeholder="Например: правки конспекта «Предел»">
+        <label class="commit-label" for="commit-description">Описание</label>
+        <textarea class="commit-input commit-textarea" id="commit-description" rows="3"
+          placeholder="Необязательно: что и зачем изменено"></textarea>
+      </div>
+      <div class="commit-summary" id="commit-summary" aria-live="polite">Считаем изменения…</div>
+      <div class="commit-files" id="commit-files"></div>
+      <section class="commit-block commit-excluded" id="commit-excluded" hidden>
+        <h3>Не войдут в патч</h3>
+        <ul id="commit-excluded-list"></ul>
+      </section>
+      <section class="commit-block commit-warnings" id="commit-warnings" hidden>
+        <h3>Предупреждения</h3>
+        <ul id="commit-warnings-list"></ul>
+      </section>
+      <div class="commit-result" id="commit-result" hidden></div>
+      <div class="commit-footer">
+        <button type="button" class="commit-copy" id="commit-copy" disabled>
+          Копировать <code id="commit-command">git am …</code>
+        </button>
+        <span class="commit-footer-actions">
+          <button type="button" class="commit-cancel" id="commit-cancel">Отмена</button>
+          <button type="button" class="commit-submit" id="commit-submit" disabled>Коммит</button>
+        </span>
+      </div>
+    </div>
+  </div>
+
   <script src="config.js"></script>
   <script src="data.js"></script>
+  <script src="patch.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

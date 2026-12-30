@@ -222,10 +222,36 @@ code {
   border-color: var(--accent);
 }
 
+/* Правая группа шапки: кнопка коммита слева от кнопки темы. Внутри группы
+   у кнопок нет собственного margin-left, иначе свободное место делилось бы
+   между двумя auto-отступами. */
+.header-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+
+.header-tools .theme-toggle {
+  margin-left: 0;
+  flex: 0 0 auto;
+}
+
 .theme-icon {
   display: block;
   width: 20px;
   height: 20px;
+}
+
+.commit-icon {
+  width: 20px;
+  height: 20px;
+}
+
+/* Атрибут hidden должен побеждать display: inline-flex у .theme-toggle. */
+.commit-toggle[hidden] {
+  display: none;
 }
 
 .layout {
@@ -2081,6 +2107,25 @@ pre code {
     display: none;
   }
 
+  /* Узкая шапка: кнопка коммита добавляет второй элемент справа. Подпись
+     бренда ужимается с многоточием, чтобы .theme-toggle и tagline не ломали
+     строку и не появлялся горизонтальный скролл на 320–420 px. */
+  .site-header {
+    gap: 0.6rem;
+    padding: 0.9rem 1rem;
+  }
+
+  .brand {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .brand-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   /* Узкий экран: время и кнопка отмены делят первую строку, описание
      действия занимает всю ширину. */
   .history-item {
@@ -2156,4 +2201,433 @@ pre code {
 
 :root[data-theme="dark"] .long-hint {
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+}
+
+/* ------------------------------------------------------------------
+   Кнопка коммита и панель с патчем.
+
+   Панель — нативный dialog-подобный слой без библиотек: подложка на весь
+   экран и карточка с прокруткой. Длинные diff-строки прокручиваются внутри
+   <pre>, сама страница горизонтального скролла не получает.
+   ------------------------------------------------------------------ */
+
+body.commit-panel-open {
+  overflow: hidden;
+}
+
+.commit-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1002;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgba(15, 23, 42, 0.55);
+  overflow-y: auto;
+}
+
+.commit-backdrop[hidden] {
+  display: none;
+}
+
+:root[data-theme="dark"] .commit-backdrop {
+  background: rgba(0, 0, 0, 0.68);
+}
+
+.commit-dialog {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 780px;
+  max-height: calc(100vh - 2rem);
+  margin: auto;
+  padding: 1.1rem 1.25rem 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--bg);
+  color: var(--fg);
+  box-shadow: 0 20px 60px rgba(15, 23, 42, 0.32);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
+:root[data-theme="dark"] .commit-dialog {
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7);
+}
+
+.commit-dialog-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 0 0 auto;
+}
+
+.commit-dialog-head h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.commit-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  margin-left: auto;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 1.35rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.commit-close:hover {
+  border-color: var(--line);
+  color: var(--fg);
+}
+
+.commit-dialog .hint {
+  margin: 0.4rem 0 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.commit-form {
+  flex: 0 0 auto;
+  margin-top: 0.85rem;
+}
+
+.commit-label {
+  display: block;
+  margin: 0.55rem 0 0.25rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.commit-form .commit-label:first-child {
+  margin-top: 0;
+}
+
+.commit-input {
+  display: block;
+  width: 100%;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card-bg);
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.9rem;
+}
+
+.commit-input:focus-visible {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.commit-textarea {
+  min-height: 4.5rem;
+  resize: vertical;
+}
+
+.commit-summary {
+  flex: 0 0 auto;
+  margin: 0.9rem 0 0.5rem;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.commit-summary b {
+  color: var(--fg);
+}
+
+.commit-files {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 46vh;
+  overflow-y: auto;
+  padding-right: 0.15rem;
+}
+
+.commit-file {
+  margin-bottom: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card-bg);
+  overflow: hidden;
+}
+
+.commit-file > summary,
+.commit-file-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.5rem 0.65rem;
+  font-size: 0.85rem;
+}
+
+.commit-file > summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.commit-file > summary::-webkit-details-marker {
+  display: none;
+}
+
+.commit-file > summary::before {
+  content: "▸";
+  flex: 0 0 auto;
+  color: var(--muted);
+  transition: transform 0.15s ease;
+}
+
+.commit-file[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.commit-file-path {
+  min-width: 0;
+  font-family: ui-monospace, "Cascadia Code", Consolas, "SF Mono", monospace;
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.commit-file-count {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 0.78rem;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.commit-file-status {
+  flex: 0 0 auto;
+  padding: 0.05rem 0.45rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-dark);
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+
+.commit-file-status.is-added {
+  border-color: #86efac;
+  background: #dcfce7;
+  color: #166534;
+}
+
+.commit-file-status.is-deleted {
+  border-color: #fca5a5;
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.commit-file-status.is-renamed {
+  border-color: #d8b4fe;
+  background: #f3e8ff;
+  color: #6b21a8;
+}
+
+:root[data-theme="dark"] .commit-file-status.is-added {
+  border-color: #166534;
+  background: #0f2a1a;
+  color: #86efac;
+}
+
+:root[data-theme="dark"] .commit-file-status.is-deleted {
+  border-color: #7f1d1d;
+  background: #2a1215;
+  color: #fca5a5;
+}
+
+:root[data-theme="dark"] .commit-file-status.is-renamed {
+  border-color: #6b21a8;
+  background: #241332;
+  color: #d8b4fe;
+}
+
+.commit-diff {
+  margin: 0;
+  padding: 0.6rem 0.75rem;
+  max-height: 320px;
+  border-top: 1px solid var(--line);
+  background: var(--code-bg);
+  font-family: ui-monospace, "Cascadia Code", Consolas, "SF Mono", monospace;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  white-space: pre;
+  overflow: auto;
+  tab-size: 4;
+}
+
+.commit-block {
+  flex: 0 0 auto;
+  margin-top: 0.75rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card-bg);
+}
+
+.commit-block h3 {
+  margin: 0 0 0.35rem;
+  font-size: 0.85rem;
+}
+
+.commit-block ul {
+  margin: 0;
+  padding-left: 1.1rem;
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.commit-block li + li {
+  margin-top: 0.3rem;
+}
+
+.commit-excluded {
+  color: var(--muted);
+}
+
+.commit-warnings {
+  border-color: #f59e0b;
+  background: #fffbeb;
+  color: var(--fg);
+}
+
+:root[data-theme="dark"] .commit-warnings {
+  border-color: #92400e;
+  background: #2a2110;
+}
+
+.commit-result {
+  flex: 0 0 auto;
+  margin-top: 0.75rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--accent-soft);
+  font-size: 0.85rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.commit-result p {
+  margin: 0.2rem 0;
+}
+
+.commit-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  flex: 0 0 auto;
+  margin-top: 0.9rem;
+  padding: 0.75rem 0 1rem;
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.commit-footer-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+
+.commit-copy,
+.commit-cancel,
+.commit-submit {
+  max-width: 100%;
+  padding: 0.45rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card-bg);
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.commit-copy {
+  text-align: left;
+}
+
+.commit-copy code {
+  font-size: 0.8rem;
+}
+
+.commit-copy:hover:not(:disabled),
+.commit-cancel:hover {
+  border-color: var(--accent);
+}
+
+.commit-submit {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.commit-submit:hover:not(:disabled) {
+  border-color: var(--accent-dark);
+  background: var(--accent-dark);
+}
+
+.commit-copy:disabled,
+.commit-submit:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.commit-dialog :focus-visible,
+.commit-close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Тост должен быть виден поверх подложки панели. */
+.site-toast {
+  z-index: 1010;
+}
+
+@media (max-width: 560px) {
+  .commit-backdrop {
+    padding: 0;
+    align-items: stretch;
+  }
+
+  .commit-dialog {
+    max-width: none;
+    max-height: none;
+    min-height: 100%;
+    padding: 0.9rem 1rem 0;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .commit-files {
+    max-height: none;
+  }
+
+  .commit-copy {
+    width: 100%;
+  }
+
+  .commit-footer-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
 }
