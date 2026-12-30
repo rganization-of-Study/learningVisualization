@@ -2533,17 +2533,28 @@ window.LEARNING_PATCH = (function () {
     );
   }
 
+  // Обрезка по code points: эмодзи и другие суррогатные пары не рвутся.
+  function sliceScope(value) {
+    var chars = Array.from(String(value));
+    if (chars.length <= SCOPE_LIMIT) {
+      return String(value);
+    }
+    return chars.slice(0, SCOPE_LIMIT).join("");
+  }
+
   // Раздел в скобках (`fix(data): …`) нормализуется: без служебных
-  // символов, пробелов внутри и лишних дефисов по краям.
+  // символов, пробелов внутри и лишних дефисов по краям. Обрезка идёт
+  // до финальной зачистки дефисов, иначе на границе лимита остаётся
+  // дефис и повторная нормализация даёт другое значение.
   function normalizeScope(scope) {
-    return String(scope == null ? "" : scope)
+    var clean = String(scope == null ? "" : scope)
       .replace(/[\u0000-\u001f\u007f]/g, "")
       .replace(/[()]/g, "")
       .replace(/:/g, "")
       .replace(/\s+/g, "-")
       .trim()
-      .replace(/^-+|-+$/g, "")
-      .slice(0, SCOPE_LIMIT);
+      .replace(/^-+|-+$/g, "");
+    return sliceScope(clean).replace(/^-+|-+$/g, "");
   }
 
   // Префикс темы: `тип` или `тип(раздел)`, затем `": "`. Без типа — пусто:

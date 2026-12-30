@@ -2547,8 +2547,8 @@ body.commit-panel-open {
 }
 
 .commit-subject-scope-wrap.is-empty:not(:focus-within) .commit-subject-scope {
-  width: 1ch;
-  min-width: 1ch;
+  width: 3ch;
+  min-width: 3ch;
 }
 
 .commit-subject-scope-wrap.is-empty:focus-within .commit-subject-scope {
@@ -2633,17 +2633,20 @@ body.commit-panel-open {
 }
 
 /* Системные контрастные цвета: прозрачный select не виден, поэтому
-   показываем нативный элемент и прячем нарисованный код. */
+   показываем нативный элемент поверх кода. Select остаётся absolute
+   внутри контейнера типа: иначе полный текст option растягивает его
+   на ~290px и он перекрывает раздел и сообщение. */
 @media (forced-colors: active) {
   .commit-subject-type-value,
   .commit-subject-type::after {
-    display: none;
+    visibility: hidden;
   }
 
   .commit-subject-type-select {
-    position: static;
-    width: auto;
-    height: auto;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
     opacity: 1;
   }
 }

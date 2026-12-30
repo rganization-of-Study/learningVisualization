@@ -7307,11 +7307,17 @@
     if (window.LEARNING_PATCH && window.LEARNING_PATCH.normalizeScope) {
       return window.LEARNING_PATCH.normalizeScope(value);
     }
-    return String(value == null ? "" : value)
+    var clean = String(value == null ? "" : value)
+      .replace(/[\u0000-\u001f\u007f]/g, "")
+      .replace(/[()]/g, "")
+      .replace(/:/g, "")
       .replace(/\s+/g, "-")
       .trim()
-      .replace(/^-+|-+$/g, "")
-      .slice(0, COMMIT_SCOPE_LIMIT);
+      .replace(/^-+|-+$/g, "");
+    return Array.from(clean)
+      .slice(0, COMMIT_SCOPE_LIMIT)
+      .join("")
+      .replace(/^-+|-+$/g, "");
   }
 
   // Раздел по выбранным файлам: верхняя папка. site/data.js собирается
@@ -7403,6 +7409,19 @@
     updateCommitState();
   }
 
+  // Любая IME-композиция — ручная правка раздела, даже если `input`
+  // приходит с `isComposing` и текст ещё не итоговый. Blur/change без
+  // ввода touched не ставят: иначе автораздел перестанет обновляться
+  // после простого Tab через поле.
+  function commitScopeCompositionStart() {
+    commitScopeTouched = true;
+  }
+
+  function commitScopeCompositionEnd() {
+    commitScopeTouched = true;
+    commitScopeNormalizeValue();
+  }
+
   // Автоподстановка раздела: только пока пользователь его не правил.
   function commitUpdateScopeAuto(paths) {
     if (commitScopeTouched) {
@@ -7452,7 +7471,8 @@
     return null;
   }
 
-  // В строке виден только код, полная подпись — в списке, note и aria-label.
+  // В строке виден только код, полная подпись — в списке и note. Короткое
+  // имя select не дублирует значение option и подпись под строкой.
   function commitRenderType() {
     var value = commitEl("commit-type-value");
     var note = commitEl("commit-subject-type-note");
@@ -7467,8 +7487,8 @@
       note.textContent = label;
     }
     if (select) {
-      select.title = label;
-      select.setAttribute("aria-label", "Тип коммита: " + label);
+      select.removeAttribute("title");
+      select.setAttribute("aria-label", "Тип коммита");
     }
   }
 
@@ -7517,9 +7537,11 @@
     return (
       "Тема — " +
       state.subject.length +
-      " символов, лимит " +
+      " " +
+      plural(state.subject.length, "символ", "символа", "символов") +
+      ", лимит " +
       state.limit +
-      ". Сократите сообщение."
+      ". Сократите тему."
     );
   }
 
@@ -7530,7 +7552,12 @@
     var titleInput = commitEl("commit-title");
     var line = commitEl("commit-subject");
     if (count) {
-      count.textContent = state.length + " / " + state.limit;
+      count.textContent =
+        state.length +
+        " " +
+        plural(state.length, "символ", "символа", "символов") +
+        " из " +
+        state.limit;
     }
     if (hint) {
       hint.hidden = !state.tooLong;
@@ -8001,6 +8028,14 @@
 
   function attachCommitPanel() {
     fillCommitTypes();
+    // Лимит раздела живёт в patch.js; maxlength в разметке — только
+    // запасное значение до инициализации.
+    if (window.LEARNING_PATCH && window.LEARNING_PATCH.scopeLimit) {
+      var scopeInput = commitEl("commit-scope");
+      if (scopeInput) {
+        scopeInput.maxLength = window.LEARNING_PATCH.scopeLimit;
+      }
+    }
     // Вьюпорт/зум изменились — сохранённый размер заново зажимается под
     // новые границы; на ≤560px inline-размер снимается, и работает CSS
     // полноэкранной панели.
@@ -8099,7 +8134,8 @@
         commitScopeChanged();
         updateCommitState();
       });
-      scope.addEventListener("compositionend", commitScopeNormalizeValue);
+      scope.addEventListener("compositionstart", commitScopeCompositionStart);
+      scope.addEventListener("compositionend", commitScopeCompositionEnd);
       scope.addEventListener("blur", commitScopeNormalizeValue);
       scope.addEventListener("change", commitScopeNormalizeValue);
     }
