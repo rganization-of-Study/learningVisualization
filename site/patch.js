@@ -1492,9 +1492,16 @@ window.LEARNING_PATCH = (function () {
       var baseList = normalizeTags(baseTags);
       if (Array.isArray(stored)) {
         var list = normalizeTags(stored);
+        var changed = !sameTags(list, baseList);
         return {
-          tags: list,
-          changed: !sameTags(list, baseList),
+          // Устаревшая запись, совпавшая с базой, не должна менять data.js:
+          // при отсутствии правки берём исходный массив как есть.
+          tags: changed
+            ? list
+            : Array.isArray(baseTags)
+            ? baseTags.slice()
+            : [],
+          changed: changed,
         };
       }
       return { tags: Array.isArray(baseTags) ? baseTags.slice() : [], changed: false };
