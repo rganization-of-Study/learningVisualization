@@ -97,7 +97,7 @@ window.LEARNING_DATA = {
                 {
                   "author": "t1rin",
                   "date": "2026-12-30",
-                  "text": "Тестовый комментарий к первому фрагменту",
+                  "text": "Тестовый комментарий к первому фрагменту.",
                   "issue": "https://github.com/rganization-of-Study/learningVisualization/issues/2"
                 }
               ]
