@@ -2613,7 +2613,9 @@ body.commit-panel-open {
   overflow: auto;
   tab-size: 4;
   scrollbar-gutter: stable;
-  overscroll-behavior: contain;
+  /* Без contain колесо у края diff'а переходит на общую прокрутку панели
+     (на десктопе .commit-dialog, на мобильном .commit-backdrop). */
+  overscroll-behavior: auto;
 }
 
 /* Обёртка задаёт ширину содержимого один раз: длинная строка расширяет

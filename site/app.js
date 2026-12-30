@@ -6162,6 +6162,10 @@
   var commitPanelOpen = false;
   var commitBuildToken = 0;
   var commitReport = null;
+  // Пока идёт пересчёт, в списке остаётся прошлый отчёт: высота панели не
+  // схлопывается, а diff'ы и счётчики обновятся вместе с новым отчётом.
+  // Кнопки при этом выключены (commitCalculating).
+  var commitCalculating = false;
   var commitFullPlan = null;
   // Карта выбора: путь файла → включён ли он в патч. null — выбор ещё не
   // инициализирован (при открытии панели включены все файлы).
@@ -6170,6 +6174,12 @@
   var commitRefreshTimer = 0;
   var commitFileName = "";
   var commitLastFocus = null;
+  // Якорь прокрутки: путь файла у верхней границы области просмотра и его
+  // смещение. applied — scrollTop, который мы выставили сами: если он не
+  // изменился, пользователь не прокручивал панель и якорь надо сохранить.
+  var commitScrollIntent = null;
+  // Куда вернуть фокус после перерисовки: путь файла и вид элемента.
+  var commitFocusIntent = null;
   var commitSyncTimer = 0;
   var commitBaseCache = null;
   // Задержка пересчёта: build ходит в сеть за исходными JSON, поэтому
@@ -6683,7 +6693,9 @@
     commitApplyDependencies(path, checked, commitDependencies(commitFullPlan));
     commitUpdateCheckboxes();
     commitBuildToken += 1;
-    commitReport = null;
+    // Прошлый отчёт остаётся для отрисовки: список не схлопывается на время
+    // пересчёта, а данные обновятся вместе с отчётом.
+    commitCalculating = true;
     commitSetCalculating();
     commitUpdateSelectionUi();
     commitScheduleRefresh(false);
@@ -6698,7 +6710,7 @@
     });
     commitUpdateCheckboxes();
     commitBuildToken += 1;
-    commitReport = null;
+    commitCalculating = true;
     commitSetCalculating();
     commitUpdateSelectionUi();
     commitScheduleRefresh(false);
@@ -6827,6 +6839,183 @@
     );
   }
 
+  // Прокручиваемая поверхность панели: на десктопе это сам диалог, а на
+  // мобильном (≤560px) у диалога max-height: none, и прокручивается подложка.
+  // Определяем фактически, а не по ширине окна: так правило не разойдётся
+  // с CSS, если медиазапрос поменяется.
+  function commitScrollSurface() {
+    var dialog = commitEl("commit-dialog");
+    var backdrop = commitEl("commit-backdrop");
+    if (!dialog || !backdrop) {
+      return null;
+    }
+    if (dialog.scrollHeight > dialog.clientHeight + 1) {
+      return dialog;
+    }
+    if (backdrop.scrollHeight > backdrop.clientHeight + 1) {
+      return backdrop;
+    }
+    return dialog;
+  }
+
+  // Верхний файл области просмотра: последний, чей верх уже за границей,
+  // иначе первый файл. Смещение считается от верха поверхности, поэтому
+  // восстановление не зависит от абсолютного scrollTop.
+  function commitTopFile(files, surface) {
+    var surfaceTop = surface.getBoundingClientRect().top;
+    var nodes = files.querySelectorAll("details.commit-file, div.commit-file");
+    var best = null;
+    for (var index = 0; index < nodes.length; index += 1) {
+      var node = nodes[index];
+      var path = node.getAttribute("data-path");
+      if (!path) {
+        continue;
+      }
+      var offset = node.getBoundingClientRect().top - surfaceTop;
+      if (offset <= 0.5) {
+        best = { path: path, offset: offset };
+        continue;
+      }
+      if (!best) {
+        best = { path: path, offset: offset };
+      }
+      break;
+    }
+    return best;
+  }
+
+  function commitFileNode(path) {
+    var files = commitEl("commit-files");
+    if (!files || !path) {
+      return null;
+    }
+    var nodes = files.querySelectorAll("details.commit-file, div.commit-file");
+    for (var index = 0; index < nodes.length; index += 1) {
+      if (nodes[index].getAttribute("data-path") === path) {
+        return nodes[index];
+      }
+    }
+    return null;
+  }
+
+  function commitCaptureScroll() {
+    var surface = commitScrollSurface();
+    var files = commitEl("commit-files");
+    if (!surface || !files) {
+      commitScrollIntent = null;
+      return;
+    }
+    // Позиция осталась той, что выставили мы: якорь не перезаписываем, даже
+    // если содержимое успело схлопнуться и scrollTop упёрся в максимум.
+    if (
+      commitScrollIntent &&
+      Math.abs(surface.scrollTop - commitScrollIntent.applied) <= 1
+    ) {
+      return;
+    }
+    var anchor = commitTopFile(files, surface);
+    if (!anchor) {
+      commitScrollIntent = null;
+      return;
+    }
+    commitScrollIntent = {
+      path: anchor.path,
+      offset: anchor.offset,
+      applied: surface.scrollTop,
+    };
+  }
+
+  function commitRestoreScroll() {
+    var intent = commitScrollIntent;
+    if (!intent) {
+      return;
+    }
+    var surface = commitScrollSurface();
+    var node = commitFileNode(intent.path);
+    if (!surface || !node) {
+      commitScrollIntent = null;
+      return;
+    }
+    var surfaceTop = surface.getBoundingClientRect().top;
+    var content =
+      surface.scrollTop + node.getBoundingClientRect().top - surfaceTop;
+    var target = content - intent.offset;
+    var max = surface.scrollHeight - surface.clientHeight;
+    if (target < 0) {
+      target = 0;
+    }
+    if (target > max) {
+      target = max;
+    }
+    if (Math.abs(surface.scrollTop - target) > 0.5) {
+      surface.scrollTop = target;
+    }
+    intent.applied = surface.scrollTop;
+  }
+
+  // Ближайший предок активного элемента с data-path — это файл списка;
+  // у чекбокса data-path свой, поэтому он находится сразу.
+  function commitFocusPath(node, files) {
+    while (node && node !== files) {
+      if (node.getAttribute && node.getAttribute("data-path")) {
+        return node.getAttribute("data-path");
+      }
+      node = node.parentNode;
+    }
+    return "";
+  }
+
+  function commitCaptureFocus() {
+    var files = commitEl("commit-files");
+    var active = document.activeElement;
+    if (!files || !active || active === document.body) {
+      commitFocusIntent = null;
+      return;
+    }
+    // Фокус уже на элементе, который мы вернули: не теряем вид (summary,
+    // временно заменённый чекбоксом, снова станет summary после отчёта).
+    if (commitFocusIntent && commitFocusIntent.lastTarget === active) {
+      return;
+    }
+    var path = commitFocusPath(active, files);
+    var kind = "";
+    if (active.tagName === "SUMMARY") {
+      kind = "summary";
+    } else if (active.tagName === "INPUT") {
+      kind = "checkbox";
+    }
+    if (!path || !kind) {
+      commitFocusIntent = null;
+      return;
+    }
+    commitFocusIntent = { path: path, kind: kind, lastTarget: active };
+  }
+
+  function commitRestoreFocus() {
+    var intent = commitFocusIntent;
+    if (!intent) {
+      return;
+    }
+    var node = commitFileNode(intent.path);
+    if (!node) {
+      commitFocusIntent = null;
+      return;
+    }
+    var target = null;
+    if (intent.kind === "summary") {
+      target = node.querySelector("summary");
+    }
+    if (!target) {
+      target = node.querySelector("input.commit-file-checkbox");
+    }
+    if (!target) {
+      commitFocusIntent = null;
+      return;
+    }
+    target.focus({ preventScroll: true });
+    intent.lastTarget = target;
+  }
+
   // Список всегда показывает все файлы полного плана: снятая галочка
   // оставляет строку на месте, чтобы файл можно было включить обратно.
   function commitRenderFiles() {
@@ -6834,6 +7023,8 @@
     if (!files) {
       return;
     }
+    commitCaptureScroll();
+    commitCaptureFocus();
     commitRememberOpen();
     var html = "";
     if (commitFullPlan && commitFullPlan.files.length) {
@@ -6859,6 +7050,8 @@
     files.innerHTML = html;
     commitBindFileCheckboxes(files);
     commitRestoreOpen(files);
+    commitRestoreScroll();
+    commitRestoreFocus();
   }
 
   function commitSummaryHtml(report) {
@@ -6987,7 +7180,9 @@
     var command = commitEl("commit-command");
     var subject = renderCommitSubject();
     var ready =
-      commitSelectionCount() > 0 && !!(commitReport && commitReport.files.length);
+      !commitCalculating &&
+      commitSelectionCount() > 0 &&
+      !!(commitReport && commitReport.files.length);
     if (submit) {
       submit.disabled =
         !ready || !title || !title.value.trim() || subject.tooLong;
@@ -7011,12 +7206,14 @@
     }
     commitBuildToken += 1;
     var token = commitBuildToken;
+    commitCalculating = true;
     commitSetCalculating();
     var fullPlan = buildCommitPlan();
     commitFullPlan = fullPlan;
     if (!fullPlan || !fullPlan.files.length) {
       commitSelection = {};
       commitReport = null;
+      commitCalculating = false;
       commitOpenFiles = {};
       commitRenderFiles();
       renderCommitExcluded(fullPlan ? fullPlan.excluded : []);
@@ -7027,8 +7224,9 @@
     commitSyncSelection(fullPlan);
     var selected = commitSelectedPaths();
     var plan = buildCommitPlan(selected);
-    commitReport = null;
     if (!plan) {
+      commitReport = null;
+      commitCalculating = false;
       var summary = commitEl("commit-summary");
       if (summary) {
         summary.textContent = "Не удалось собрать план патча";
@@ -7053,6 +7251,7 @@
     renderCommitWarnings(plan);
     commitUpdateSelectionUi();
     if (!commitSelectionCount()) {
+      commitCalculating = false;
       commitSetEmptySummary();
       return;
     }
@@ -7062,6 +7261,7 @@
           return;
         }
         commitReport = report;
+        commitCalculating = false;
         // Отчёт — окончательный список: путь без diff'а выключаем.
         var reportPaths = {};
         report.files.forEach(function (file) {
@@ -7085,6 +7285,9 @@
         if (!commitPanelOpen || token !== commitBuildToken) {
           return;
         }
+        commitReport = null;
+        commitCalculating = false;
+        commitUpdateSelectionUi();
         var summary = commitEl("commit-summary");
         if (summary) {
           summary.textContent =
@@ -7155,6 +7358,9 @@
     }
     commitPanelOpen = true;
     commitReport = null;
+    commitCalculating = false;
+    commitScrollIntent = null;
+    commitFocusIntent = null;
     commitFullPlan = null;
     commitSelection = null;
     commitOpenFiles = {};
@@ -7208,6 +7414,9 @@
     }
     commitBuildToken += 1;
     commitReport = null;
+    commitCalculating = false;
+    commitScrollIntent = null;
+    commitFocusIntent = null;
     commitFullPlan = null;
     commitSelection = null;
     commitOpenFiles = {};
@@ -7242,7 +7451,7 @@
       return [];
     }
     var nodes = dialog.querySelectorAll(
-      'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+      'button, [href], input, select, textarea, summary, [tabindex]:not([tabindex="-1"])'
     );
     var list = [];
     Array.prototype.forEach.call(nodes, function (node) {
