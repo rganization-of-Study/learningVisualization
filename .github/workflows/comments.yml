@@ -3,6 +3,7 @@ name: Ingest comments
 # Issue с меткой comment превращается в комментарий в comments.json.
 #   автор из организации -> коммит сразу в основную ветку;
 #   автор со стороны     -> pull request, модерация через merge.
+#   GitHub App недоступна -> pull request с GITHUB_TOKEN.
 #
 # Нужна GitHub App:
 #   Repository: Contents, Pull requests (read and write)
@@ -16,8 +17,9 @@ on:
     types: [labeled, edited, reopened]
 
 permissions:
-  contents: read
+  contents: write
   issues: write
+  pull-requests: write
 
 jobs:
   ingest:
@@ -38,6 +40,7 @@ jobs:
     steps:
       - name: Get GitHub App token
         id: app
+        continue-on-error: true
         uses: actions/create-github-app-token@v3
         with:
           client-id: ${{ vars.APP_CLIENT_ID }}
@@ -47,7 +50,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ github.event.repository.default_branch }}
-          token: ${{ steps.app.outputs.token }}
+          token: ${{ steps.app.outputs.token || github.token }}
 
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -57,7 +60,7 @@ jobs:
       - name: Check organization membership
         id: author
         env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
+          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
           ORG: ${{ github.repository_owner }}
         run: |
           # Любая ошибка означает "не участник": комментарий уйдёт на модерацию.
@@ -70,7 +73,7 @@ jobs:
       # ---------- участник организации ----------
       - name: Publish directly
         id: publish
-        if: steps.author.outputs.member == 'true'
+        if: steps.app.outcome == 'success' && steps.author.outputs.member == 'true'
         env:
           BRANCH: ${{ github.event.repository.default_branch }}
         run: |
@@ -102,7 +105,7 @@ jobs:
       # ---------- внешний автор ----------
       - name: Read issue into comments.json
         id: ingest
-        if: steps.author.outputs.member == 'false'
+        if: steps.app.outcome != 'success' || steps.author.outputs.member == 'false'
         run: python tools/ingest_comment.py
 
       - name: Build and validate
@@ -117,7 +120,7 @@ jobs:
         if: steps.ingest.outputs.result == 'added' || steps.ingest.outputs.result == 'updated'
         uses: peter-evans/create-pull-request@v8
         with:
-          token: ${{ steps.app.outputs.token }}
+          token: ${{ steps.app.outputs.token || github.token }}
           branch: comments/issue-${{ github.event.issue.number }}
           delete-branch: true
           commit-message: "comments: ingest issue #${{ github.event.issue.number }}"
