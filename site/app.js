@@ -3514,9 +3514,9 @@
         var draft = !!conspect.local;
         var edited = !draft && hasConspectLocalEdits(conspect);
         html += '<article class="card' +
-          (draft ? " card-pinned card-pinned-wide" : edited ? " card-pinned" : "") + '">';
+          (draft ? " card-pinned card-pinned-draft" : edited ? " card-pinned" : "") + '">';
         if (draft) {
-          html += '<span class="badge badge-local badge-pinned badge-pinned-wide">черновик в браузере</span>';
+          html += '<span class="badge badge-local badge-pinned">черновик в браузере</span>';
         } else if (edited) {
           html += '<span class="badge badge-local badge-pinned">изменён</span>';
         }
