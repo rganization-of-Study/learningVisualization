@@ -258,13 +258,19 @@ class LimitDefinition(Scene):
    расширению (`.py` — `highlightPython`, `.json` и `.js` — свои
    токенизаторы на классах `.tok-*`). `esc`/`textContent` обязаны сохранять
    `file.patch` символ в символ, поэтому переводы строк лежат в невидимых
-   `span.commit-diff-eol`, а не в разметке строк. Прокручиваемые контейнеры
-   панели (`.commit-backdrop`, `.commit-dialog`, `.commit-files`, а также
-   `pre.commit-diff` и `.commit-textarea`) входят в общий стиль скроллбаров
-   (Chromium — `::-webkit-scrollbar`, Firefox — `scrollbar-width`/
-   `scrollbar-color`), у списка файлов и diff'а зарезервировано место под
-   ползунок, а `overscroll-behavior: contain` не даёт прокрутке проваливаться
-   на страницу. Блокировка прокрутки фона (`body.commit-panel-open`) не должна
+   `span.commit-diff-eol`, а не в разметке строк. Прокрутка у панели одна:
+   скроллится сам `.commit-dialog` (`overflow-y: auto`,
+   `max-height: calc(100vh - 2rem)`), и шапка, форма, список файлов, итоги
+   и подвал идут в нём одним потоком. У списка `.commit-files` своего скролла
+   нет — ни `max-height`, ни `overflow`, ни `scrollbar-gutter`: не возвращай
+   их, иначе список начнёт прокручиваться отдельно от панели. Остальные
+   прокручиваемые контейнеры панели — `.commit-backdrop`, `pre.commit-diff`
+   и `.commit-textarea`; они входят в общий стиль скроллбаров (Chromium —
+   `::-webkit-scrollbar`, Firefox — `scrollbar-width`/`scrollbar-color`),
+   у diff'а зарезервировано место под ползунок, а
+   `overscroll-behavior: contain` у панели и diff'а не даёт прокрутке
+   проваливаться на страницу.
+   Блокировка прокрутки фона (`body.commit-panel-open`) не должна
    сдвигать страницу: ширину исчезающего скроллбара `app.js` измеряет до
    блокировки и компенсирует правым отступом через `--commit-scrollbar-w`,
    а фокус при закрытии возвращается с `preventScroll: true`, чтобы не

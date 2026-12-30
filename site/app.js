@@ -6167,7 +6167,6 @@
   // инициализирован (при открытии панели включены все файлы).
   var commitSelection = null;
   var commitOpenFiles = {};
-  var commitListScroll = 0;
   var commitRefreshTimer = 0;
   var commitFileName = "";
   var commitLastFocus = null;
@@ -6836,7 +6835,6 @@
       return;
     }
     commitRememberOpen();
-    commitListScroll = files.scrollTop;
     var html = "";
     if (commitFullPlan && commitFullPlan.files.length) {
       commitFullPlan.files.forEach(function (file) {
@@ -6860,7 +6858,6 @@
     }
     files.innerHTML = html;
     commitBindFileCheckboxes(files);
-    files.scrollTop = commitListScroll;
     commitRestoreOpen(files);
   }
 
@@ -7161,7 +7158,6 @@
     commitFullPlan = null;
     commitSelection = null;
     commitOpenFiles = {};
-    commitListScroll = 0;
     commitLastFocus = document.activeElement;
     commitFileName = window.LEARNING_PATCH.fileName(new Date());
     commitBuildToken += 1;

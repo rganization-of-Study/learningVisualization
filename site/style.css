@@ -134,7 +134,6 @@ html {
   /* Прокручиваемые контейнеры панели коммита — в общий тон сайта. */
   .commit-backdrop,
   .commit-dialog,
-  .commit-files,
   pre,
   textarea {
     scrollbar-width: thin;
@@ -2491,16 +2490,6 @@ body.commit-panel-open {
   color: #fbbf24;
 }
 
-.commit-files {
-  flex: 1 1 auto;
-  min-height: 0;
-  max-height: 46vh;
-  overflow-y: auto;
-  padding-right: 0.15rem;
-  scrollbar-gutter: stable;
-  overscroll-behavior: contain;
-}
-
 .commit-file {
   margin-bottom: 0.5rem;
   border: 1px solid var(--line);
@@ -2826,10 +2815,6 @@ body.commit-panel-open {
     padding: 0.9rem 1rem 0;
     border: 0;
     border-radius: 0;
-  }
-
-  .commit-files {
-    max-height: none;
   }
 
   .commit-copy {
