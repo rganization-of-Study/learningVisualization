@@ -2272,6 +2272,9 @@ body.commit-panel-open {
   padding: 1rem;
   background: rgba(15, 23, 42, 0.55);
   overflow-y: auto;
+  /* Прокрутка не проваливается на страницу: на мобильном подложка —
+     единственный скроллер панели, а на десктопе страховка от лишнего жеста. */
+  overscroll-behavior: contain;
 }
 
 .commit-backdrop[hidden] {
@@ -2817,6 +2820,9 @@ body.commit-panel-open {
     padding: 0.9rem 1rem 0;
     border: 0;
     border-radius: 0;
+    /* Диалог занимает весь экран, но не прокручивается сам: без auto
+       contain обрывает цепочку жестов, и подложка не скроллится. */
+    overscroll-behavior: auto;
   }
 
   .commit-copy {

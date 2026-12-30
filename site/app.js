@@ -7013,6 +7013,9 @@
       return;
     }
     target.focus({ preventScroll: true });
+    // Вид запоминаем по фактически выбранному элементу: после fallback
+    // с summary на чекбокс следующий возврат не должен прыгать обратно.
+    intent.kind = target.tagName === "SUMMARY" ? "summary" : "checkbox";
     intent.lastTarget = target;
   }
 
@@ -7227,6 +7230,9 @@
     if (!plan) {
       commitReport = null;
       commitCalculating = false;
+      // Список перерисовываем без отчёта: иначе остаются diff'ы прошлого
+      // отчёта, а якорь прокрутки и фокус не пересчитываются.
+      commitRenderFiles();
       var summary = commitEl("commit-summary");
       if (summary) {
         summary.textContent = "Не удалось собрать план патча";
@@ -7523,6 +7529,7 @@
 
   function commitNow() {
     if (
+      commitCalculating ||
       !commitReport ||
       !commitReport.files.length ||
       !commitSelectionCount()
@@ -7574,6 +7581,7 @@
 
   function copyCommitCommand() {
     if (
+      commitCalculating ||
       !commitFileName ||
       !commitSelectionCount() ||
       !commitReport ||
