@@ -1,3 +1,11 @@
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-Online-brightgreen)](https://rganization-of-study.github.io/learningVisualization/)
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Content: CC BY-SA 4.0](https://img.shields.io/badge/Content-CC%20BY--SA%204.0-lightgrey.svg)](data/LICENSE)
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
+[![Manim Community 0.18+](https://img.shields.io/badge/Manim-0.18%2B-1f6feb.svg)](https://www.manim.community/)
+[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
+
 # learningVisualization
 
 Открытая база учебных видео-конспектов, собранных из отдельных Manim-сцен.
@@ -28,17 +36,18 @@
 learningVisualization/
 ├── data/                          # все исходники видео-конспектов
 │   ├── README.md                  # формат данных (важно перед правками)
-│   └── mathematics/
-│       ├── subject.json
-│       └── limits-introduction/
-│           ├── conspect.json
-│           ├── comments.json
-│           ├── README.md          # план, источники, заметки
-│           └── scenes/
-│               ├── 00_title.py
-│               ├── 01_sequence.py
-│               ├── 02_definition.py
-│               └── 03_example.py
+│   ├── mathematics/
+│   │   ├── subject.json
+│   │   └── limits-introduction/
+│   │       ├── conspect.json
+│   │       ├── comments.json
+│   │       ├── README.md          # план, источники, заметки
+│   │       └── scenes/
+│   │           ├── 00_title.py
+│   .           ├── 01_sequence.py
+│   .           ├── 02_definition.py
+│   .           └── 03_example.py
+│   └── . . .
 ├── tools/                         # скрипты автоматизации
 │   ├── check_data.py
 │   ├── build_site.py
@@ -210,3 +219,10 @@ pull request. Подробности — в [`CONTRIBUTING.md`](CONTRIBUTING.md)
 ветка, один осмысленный коммит на функцию, зелёные проверки CI, заполненный
 `SCENE_META` и обновлённый `site/data.js`. Полные правила —
 в [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
+## Лицензия
+
+- Код и инструменты (`tools/`, `site/`, `.github/`) — [MIT](LICENSE).
+- Учебные материалы (`data/`) — [CC BY-SA 4.0](data/LICENSE).
+
+Подробнее о разграничении — в [`NOTICE`](NOTICE).
