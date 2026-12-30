@@ -1305,16 +1305,19 @@ body.scene-dragging .scene-item h3 a {
   background: #2a1215;
 }
 
-/* «Удалить предмет» — отдельный ряд в конце страницы предмета: прижат
-   вправо, с отступом сверху. Это собственный класс, а не .draft-actions,
-   чтобы не менять раскладку действий на страницах фрагментов. */
-.subject-danger-row {
+/* «Удалить предмет» и «Удалить конспект» — отдельный ряд в конце страницы
+   предмета или черновика конспекта: прижат вправо, с отступом сверху.
+   Это собственные классы, а не .draft-actions, чтобы не менять раскладку
+   действий на страницах фрагментов. */
+.subject-danger-row,
+.conspect-danger-row {
   display: flex;
   justify-content: flex-end;
   margin: 2rem 0 0;
 }
 
-.subject-danger-row .danger-action {
+.subject-danger-row .danger-action,
+.conspect-danger-row .danger-action {
   max-width: 100%;
 }
 

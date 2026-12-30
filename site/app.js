@@ -37,6 +37,7 @@
   var SCENE_ORDER_KEY = "learningVisualization.sceneOrder";
   var REMOVED_SCENES_KEY = "learningVisualization.removedScenes";
   var LOCAL_SUBJECTS_KEY = "learningVisualization.localSubjects";
+  var LOCAL_CONSPECTS_KEY = "learningVisualization.localConspects";
   var REMOVED_SUBJECTS_KEY = "learningVisualization.removedSubjects";
   // Скрытые фрагменты живут в localStorage как список файлов, а сами объекты
   // сцен остаются в рантайм-кэше: так их можно вернуть без перезагрузки и
@@ -89,6 +90,7 @@
     REMOVED_SCENES_KEY,
     SUBJECT_META_KEY,
     LOCAL_SUBJECTS_KEY,
+    LOCAL_CONSPECTS_KEY,
     REMOVED_SUBJECTS_KEY,
   ];
   var HISTORY_KEY_LABELS = {};
@@ -130,6 +132,10 @@
     action: "изменены локальные предметы",
     noun: "предмет",
   };
+  HISTORY_KEY_LABELS[LOCAL_CONSPECTS_KEY] = {
+    action: "изменены черновики конспектов",
+    noun: "конспект",
+  };
   HISTORY_KEY_LABELS[REMOVED_SUBJECTS_KEY] = {
     action: "изменены скрытые предметы",
     noun: "скрытые предметы",
@@ -139,6 +145,8 @@
   var actionHistoryCache = null;
   var actionRedoCache = null;
   var SCENE_ID_RE = /^[a-z0-9]+(?:_[a-z0-9]+)*$/;
+  // id конспекта и предмета: строчная латиница, цифры и дефисы.
+  var LOCAL_ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
   var EDIT_MARK_SVG =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
 
@@ -2035,6 +2043,11 @@
   }
 
   function hasConspectLocalEdits(conspect) {
+    // У черновика конспекта главная метка одна — «черновик в браузере»:
+    // «изменён» остаётся конспектам из репозитория с локальными правками.
+    if (conspect.local) {
+      return false;
+    }
     if (
       hasConspectMetaEdit(conspect) ||
       hasConspectTagEdit(conspect) ||
@@ -2056,7 +2069,9 @@
       return true;
     }
     return (subject.conspectuses || []).some(function (conspect) {
-      return hasConspectLocalEdits(conspect);
+      // Черновик конспекта — тоже локальная правка предмета, хотя сам
+      // конспект помечается только как «черновик в браузере».
+      return !!conspect.local || hasConspectLocalEdits(conspect);
     });
   }
 
@@ -2349,6 +2364,218 @@
     writeLocalSubjectsStore(merged);
   }
 
+  function readLocalConspects() {
+    var store = readStore(LOCAL_CONSPECTS_KEY);
+    return store && typeof store === "object" && !Array.isArray(store) ? store : {};
+  }
+
+  // Пустой стор удаляет ключ, как writeLocalSubjectsStore.
+  function writeLocalConspectsStore(store) {
+    var cleaned = {};
+    Object.keys(store).forEach(function (dir) {
+      var record = store[dir];
+      if (record && typeof record === "object" && !Array.isArray(record)) {
+        cleaned[dir] = record;
+      }
+    });
+    if (Object.keys(cleaned).length) {
+      writeStore(LOCAL_CONSPECTS_KEY, cleaned);
+      return;
+    }
+    removeStoreKey(LOCAL_CONSPECTS_KEY);
+  }
+
+  // Запись из localStorage проверяется как черновик конспекта: id и subjectId —
+  // строчная латиница, цифры и дефисы, заголовок обязателен, а ключ совпадает
+  // с `dir` из `subjectId` и `id`. Лишние поля отбрасываются.
+  function normalizeLocalConspect(raw, dir) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      return null;
+    }
+    var subjectId = typeof raw.subjectId === "string" ? raw.subjectId.trim() : "";
+    var id = typeof raw.id === "string" ? raw.id.trim() : "";
+    if (!LOCAL_ID_RE.test(subjectId) || !LOCAL_ID_RE.test(id)) {
+      return null;
+    }
+    if (dir !== "data/" + subjectId + "/" + id) {
+      return null;
+    }
+    var title = normalizeSubjectField(raw.title);
+    if (!title) {
+      return null;
+    }
+    return {
+      dir: dir,
+      subjectId: subjectId,
+      id: id,
+      title: title,
+      description: normalizeSubjectField(raw.description),
+    };
+  }
+
+  function localConspectIdTaken(subject, id) {
+    return (subject.conspectuses || []).some(function (conspect) {
+      return conspect.id === id;
+    });
+  }
+
+  function nextLocalConspectId(subject) {
+    var number = 1;
+    while (localConspectIdTaken(subject, "local-" + number)) {
+      number += 1;
+    }
+    return "local-" + number;
+  }
+
+  function createLocalConspect(subject) {
+    var id = nextLocalConspectId(subject);
+    return {
+      id: id,
+      dir: subject.dir + "/" + id,
+      title: "Новый конспект",
+      description: "",
+      status: "draft",
+      tags: [],
+      scenes: [],
+      local: true,
+    };
+  }
+
+  function storeLocalConspect(subject, conspect) {
+    var store = readLocalConspects();
+    store[conspect.dir] = {
+      subjectId: subject.id,
+      id: conspect.id,
+      title: conspect.title,
+      description: conspect.description,
+    };
+    writeLocalConspectsStore(store);
+  }
+
+  // Вливает черновики конспектов в данные до первого render(): они встают
+  // в конец списка предмета, найденного по subjectId. Если предмета нет,
+  // запись отбрасывается и чистится. Коллизия id с существующим конспектом
+  // переводит черновик на следующий свободный `local-N`, как у предметов.
+  // Вызывается после mergeLocalSubjects и до mergeLocalScenes: фрагменты
+  // черновика ищут свой конспект по `dir`.
+  function mergeLocalConspects() {
+    var store = readLocalConspects();
+    var dirs = Object.keys(store);
+    if (!dirs.length) {
+      return;
+    }
+    var merged = {};
+    dirs.forEach(function (dir) {
+      var record = normalizeLocalConspect(store[dir], dir);
+      if (!record) {
+        return;
+      }
+      var subject = findSubject(record.subjectId);
+      if (!subject) {
+        return;
+      }
+      if (localConspectIdTaken(subject, record.id)) {
+        record.id = nextLocalConspectId(subject);
+        record.dir = subject.dir + "/" + record.id;
+      }
+      merged[record.dir] = {
+        subjectId: subject.id,
+        id: record.id,
+        title: record.title,
+        description: record.description,
+      };
+      subject.conspectuses.push({
+        id: record.id,
+        dir: record.dir,
+        title: record.title,
+        description: record.description,
+        status: "draft",
+        tags: [],
+        scenes: [],
+        local: true,
+      });
+    });
+    writeLocalConspectsStore(merged);
+  }
+
+  // Правки фрагментов конспекта лежат под ключами `dir/scenes/...`:
+  // удаление черновика конспекта не должно оставлять их в localStorage.
+  function removeStorePathEntries(key, prefix) {
+    var store = readStore(key);
+    var removed = false;
+    Object.keys(store).forEach(function (path) {
+      if (path.indexOf(prefix) === 0) {
+        delete store[path];
+        removed = true;
+      }
+    });
+    if (removed) {
+      writeStore(key, store);
+    }
+    return removed;
+  }
+
+  // Черновик конспекта уносит с собой все локальные данные, привязанные
+  // к его `dir`: фрагменты, порядок, скрытые фрагменты, метаданные, теги,
+  // статус, озвучку, код и правки файлов. Отмена возвращает их снимком
+  // истории, поэтому очистка вызывается только внутри performAction.
+  function cleanConspectLocalData(dir) {
+    var localScenes = readLocalScenes();
+    if (Object.prototype.hasOwnProperty.call(localScenes, dir)) {
+      delete localScenes[dir];
+      writeLocalScenesStore(localScenes);
+    }
+
+    var order = readSceneOrders();
+    if (Object.prototype.hasOwnProperty.call(order, dir)) {
+      delete order[dir];
+      writeSceneOrderStore(order);
+    }
+
+    var removed = readRemovedScenes();
+    if (Object.prototype.hasOwnProperty.call(removed, dir)) {
+      delete removed[dir];
+      writeRemovedScenesStore(removed);
+    }
+    delete removedSceneCache[dir];
+
+    var meta = readStore(CONSPECT_META_KEY);
+    if (Object.prototype.hasOwnProperty.call(meta, dir)) {
+      delete meta[dir];
+      writeStore(CONSPECT_META_KEY, meta);
+    }
+
+    var tags = readStore(CONSPECT_TAGS_KEY);
+    if (Object.prototype.hasOwnProperty.call(tags, dir)) {
+      delete tags[dir];
+      writeTagStore(tags);
+    }
+
+    var status = readStore(STATUS_KEY);
+    if (Object.prototype.hasOwnProperty.call(status, dir)) {
+      delete status[dir];
+      writeStore(STATUS_KEY, status);
+    }
+
+    removeStorePathEntries(NARRATION_KEY, dir + "/");
+    removeStorePathEntries(CODE_KEY, dir + "/");
+    removeStorePathEntries(SCENE_META_KEY, dir + "/");
+  }
+
+  function deleteLocalConspect(subject, conspect) {
+    var store = readLocalConspects();
+    delete store[conspect.dir];
+    writeLocalConspectsStore(store);
+    cleanConspectLocalData(conspect.dir);
+    var index = subject.conspectuses.indexOf(conspect);
+    if (index !== -1) {
+      subject.conspectuses.splice(index, 1);
+    }
+    setSceneHash(subjectHref(subject));
+    render();
+    window.scrollTo(0, 0);
+  }
+
   function deleteLocalDraft(subject, conspect, scene) {
     var index = conspect.scenes.indexOf(scene);
     if (index !== -1) {
@@ -2406,6 +2633,61 @@
         render();
         window.scrollTo(0, 0);
       });
+    });
+  }
+
+  function attachAddConspect(subject) {
+    var button = document.getElementById("add-conspect");
+    if (!button) {
+      return;
+    }
+    button.addEventListener("click", function () {
+      var conspect = createLocalConspect(subject);
+      performAction(
+        {
+          type: "conspect-create",
+          action: "Добавлен черновик конспекта",
+          object: effectiveConspectTitle(conspect),
+          href: conspectHref(subject, conspect),
+          ref: conspectRef(subject, conspect),
+        },
+        function () {
+          subject.conspectuses.push(conspect);
+          storeLocalConspect(subject, conspect);
+          setSceneHash(conspectHref(subject, conspect));
+          render();
+          window.scrollTo(0, 0);
+        }
+      );
+    });
+  }
+
+  function attachDeleteConspect(subject, conspect) {
+    var button = document.getElementById("delete-conspect");
+    if (!button) {
+      return;
+    }
+    button.addEventListener("click", function () {
+      var confirmed = window.confirm(
+        "Удалить черновик конспекта «" +
+          effectiveConspectTitle(conspect) +
+          "»? Он хранится только в этом браузере и будет потерян вместе с черновиками фрагментов."
+      );
+      if (!confirmed) {
+        return;
+      }
+      performAction(
+        {
+          type: "conspect-delete",
+          action: "Удалён черновик конспекта",
+          object: actionRefLabel(conspectRef(subject, conspect)),
+          href: subjectHref(subject),
+          ref: conspectRef(subject, conspect),
+        },
+        function () {
+          deleteLocalConspect(subject, conspect);
+        }
+      );
     });
   }
 
@@ -3029,7 +3311,9 @@
             html += '<li class="nav-conspect"><a href="' + esc(conspectHref(subject, conspect)) + '"' +
               ' data-longhint="' + esc(effectiveConspectTitle(conspect)) + '"';
             html += conspectActive ? ' class="active"' : "";
-            html += ">" + esc(effectiveConspectTitle(conspect)) + "</a>";
+            html += ">" + esc(effectiveConspectTitle(conspect)) +
+              (conspect.local ? '<span class="nav-draft">черновик</span>' : "") +
+              "</a>";
 
             if (conspectActive) {
               html += '<ul class="nav-scenes" data-scene-list="' + esc(conspect.dir) + '">';
@@ -3226,9 +3510,15 @@
     } else {
       html += '<div class="card-grid subject-grid">';
       subject.conspectuses.forEach(function (conspect) {
-        var edited = hasConspectLocalEdits(conspect);
-        html += '<article class="card' + (edited ? " card-pinned" : "") + '">';
-        if (edited) {
+        // У черновика конспекта метка одна — «черновик в браузере»;
+        // «изменён» остаётся конспектам из репозитория с локальными правками.
+        var draft = !!conspect.local;
+        var edited = !draft && hasConspectLocalEdits(conspect);
+        html += '<article class="card' +
+          (draft ? " card-pinned card-pinned-wide" : edited ? " card-pinned" : "") + '">';
+        if (draft) {
+          html += '<span class="badge badge-local badge-pinned badge-pinned-wide">черновик в браузере</span>';
+        } else if (edited) {
           html += '<span class="badge badge-local badge-pinned">изменён</span>';
         }
         html += '<h3><a href="' + esc(conspectHref(subject, conspect)) + '">' + esc(effectiveConspectTitle(conspect)) + "</a></h3>";
@@ -3241,6 +3531,11 @@
       html += "</div>";
     }
 
+    html += '<p class="add-scene-row add-conspect-row">' +
+      '<button type="button" class="add-scene" id="add-conspect" ' +
+      'data-longhint="Конспект появится только в этом браузере и в репозиторий не попадёт: черновик хранится в localStorage и переживает перезагрузку. Название и описание правятся прямо на его странице, удалить конспект можно там же.">' +
+      '<span class="add-scene-icon" aria-hidden="true">+</span>Добавить конспект</button></p>';
+
     html += '<p class="subject-danger-row">' +
       '<button type="button" class="danger-action" id="delete-subject">Удалить предмет</button></p>';
 
@@ -3251,7 +3546,9 @@
     var html = '<div class="badges" id="conspect-badges">';
     var status = effectiveStatus(conspect);
     html += '<span class="badge status-' + esc(status) + '">' + esc(STATUS_LABELS[status] || status) + "</span>";
-    if (hasConspectLocalEdits(conspect)) {
+    if (conspect.local) {
+      html += '<span class="badge badge-local">черновик в браузере</span>';
+    } else if (hasConspectLocalEdits(conspect)) {
       html += '<span class="badge badge-local">изменён</span>';
     }
     effectiveConspectTags(conspect).forEach(function (tag, index) {
@@ -3348,7 +3645,10 @@
       { label: effectiveSubjectTitle(subject), href: subjectHref(subject) },
       { label: effectiveConspectTitle(conspect) },
     ]);
-    html += '<a class="page-head-link" href="' + esc(repoTreeUrl(conspect.dir)) + '" target="_blank" rel="noopener">Исходники конспекта на GitHub</a>';
+    // У черновика конспекта файла в репозитории ещё нет.
+    if (!conspect.local) {
+      html += '<a class="page-head-link" href="' + esc(repoTreeUrl(conspect.dir)) + '" target="_blank" rel="noopener">Исходники конспекта на GitHub</a>';
+    }
     html += "</div>";
     html += '<h1 class="inline-editable" id="conspect-title" tabindex="0" role="button" ' +
       'data-longhint="Двойной клик или Enter — изменить заголовок; клик вне текста сохраняет правку. Изменение останется только в этом браузере." ' +
@@ -3411,6 +3711,11 @@
     html += '<p class="add-scene-row"><button type="button" class="add-scene" id="add-scene" ' +
       'data-longhint="Фрагмент появится только в этом браузере и в репозиторий не попадёт: черновик хранится в localStorage и переживает перезагрузку, удалить его можно на странице фрагмента. Формат описан в CONTRIBUTING.md.">' +
       '<span class="add-scene-icon" aria-hidden="true">+</span>Добавить фрагмент</button></p>';
+
+    if (conspect.local) {
+      html += '<p class="conspect-danger-row">' +
+        '<button type="button" class="danger-action" id="delete-conspect">Удалить конспект</button></p>';
+    }
 
     return html;
   }
@@ -5592,8 +5897,9 @@
   }
 
   // Пересборка производных данных из data.js и localStorage. Вызывается
-  // при загрузке и после каждой отмены/повтора: черновики и локальные
-  // предметы → порядок → скрытые фрагменты → скрытые предметы, затем render().
+  // при загрузке и после каждой отмены/повтора: локальные предметы →
+  // черновики конспектов → черновики фрагментов → порядок → скрытые
+  // фрагменты → скрытые предметы, затем render().
   function rehydrate(options) {
     var settings = options || {};
     var currentHash = window.location.hash || "";
@@ -5603,8 +5909,11 @@
     if (historyBaseData) {
       data.subjects = JSON.parse(historyBaseData);
     }
-    mergeLocalScenes();
     mergeLocalSubjects();
+    // Черновики конспектов добавляются до mergeLocalScenes: фрагменты
+    // черновика ищут свой конспект по `dir`.
+    mergeLocalConspects();
+    mergeLocalScenes();
     applyAllSceneOrders();
     applyRemovedScenes();
     // Скрытые предметы убираются последними: их конспекты уже прошли слияние
@@ -5884,6 +6193,7 @@
       contentEl.innerHTML = renderSubject(subject);
       attachSubjectMetaEditing(subject);
       attachDeleteSubject(subject);
+      attachAddConspect(subject);
       return;
     }
 
@@ -5907,6 +6217,9 @@
       attachAddScene(subject, conspect);
       attachSceneOrderReset(subject, conspect);
       attachRestoreRemovedScenes(subject, conspect);
+      if (conspect.local) {
+        attachDeleteConspect(subject, conspect);
+      }
       return;
     }
 
