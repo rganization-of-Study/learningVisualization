@@ -254,6 +254,22 @@ code {
   display: none;
 }
 
+/* Кнопка коммита — «пилюля» с иконкой и подписью: ширина по содержимому,
+   а не фиксированные 2.3rem кнопки темы. Высота, рамка и радиус заданы
+   общим правилом .theme-toggle, поэтому кнопки в шапке одной высоты. */
+.commit-toggle {
+  display: inline-flex;
+  width: auto;
+  gap: 0.4rem;
+  padding: 0 0.8rem;
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+.commit-toggle-label {
+  display: inline-block;
+}
+
 .layout {
   position: relative;
   display: grid;
@@ -2102,13 +2118,18 @@ pre code {
   }
 }
 
-@media (max-width: 560px) {
+/* Подпись у кнопки коммита занимает место в шапке: на средней ширине
+   подпись-слоган скрывается раньше, чем кнопки, чтобы шапка не переносилась,
+   а подпись «Коммит» оставалась видимой. */
+@media (max-width: 720px) {
   .tagline {
     display: none;
   }
+}
 
+@media (max-width: 560px) {
   /* Узкая шапка: кнопка коммита добавляет второй элемент справа. Подпись
-     бренда ужимается с многоточием, чтобы .theme-toggle и tagline не ломали
+     бренда ужимается с многоточием, чтобы кнопки в .header-tools не ломали
      строку и не появлялся горизонтальный скролл на 320–420 px. */
   .site-header {
     gap: 0.6rem;
