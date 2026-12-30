@@ -2434,6 +2434,15 @@ body.commit-panel-open {
   border-bottom-color: var(--accent);
 }
 
+/* Фокус в строке темы показывают акцентная каретка и линия снизу — как в
+   инлайн-редакторах названий. Кольцо :focus-visible здесь лишнее, но правило
+   должно быть специфичнее `.commit-dialog :focus-visible`, чтобы не отключать
+   рамку у остальных контролов панели. `outline: 0` (а не `none`) ещё и
+   обнуляет ширину, поэтому computed-стиль остаётся без рамки целиком. */
+.commit-dialog .commit-subject :focus-visible {
+  outline: 0;
+}
+
 /* Тип: видимый код и прозрачный нативный select поверх него. Так остаются
    системный список с полными подписями и обычная клавиатурная навигация. */
 .commit-subject-type {
@@ -2651,6 +2660,13 @@ body.commit-panel-open {
     width: 100%;
     height: 100%;
     opacity: 1;
+  }
+
+  /* В контрастном режиме линия снизу может слиться с фоном, поэтому
+     возвращаем системную рамку — только вокруг контролов строки темы. */
+  .commit-dialog .commit-subject :focus-visible {
+    outline: 2px solid CanvasText;
+    outline-offset: 1px;
   }
 }
 
