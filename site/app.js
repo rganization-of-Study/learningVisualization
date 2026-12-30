@@ -3170,12 +3170,14 @@
         });
         // У локального черновика главная метка одна — «черновик в браузере».
         // «изменён» остаётся элементам из репозитория с локальными правками.
+        // Обе метки закреплены одинаково: один угол, один уровень с заголовком,
+        // одна строка; ширина резерва зависит только от длины текста метки.
         var draft = !!subject.local;
         var edited = !draft && hasSubjectLocalEdits(subject);
         html += '<article class="card' +
-          (draft ? " card-pinned card-pinned-wide" : edited ? " card-pinned" : "") + '">';
+          (draft ? " card-pinned card-pinned-draft" : edited ? " card-pinned" : "") + '">';
         if (draft) {
-          html += '<span class="badge badge-local badge-pinned badge-pinned-wide">черновик в браузере</span>';
+          html += '<span class="badge badge-local badge-pinned">черновик в браузере</span>';
         } else if (edited) {
           html += '<span class="badge badge-local badge-pinned">изменён</span>';
         }
@@ -3389,7 +3391,7 @@
       if (draft || edited) {
         html += '<span class="scene-badges">';
         if (draft) {
-          html += '<span class="badge badge-local">черновик в браузере</span>';
+          html += '<span class="badge badge-local badge-pinned">черновик в браузере</span>';
         } else {
           html += '<span class="badge badge-local badge-pinned">изменён</span>';
         }
