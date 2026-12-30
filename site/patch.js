@@ -22,18 +22,16 @@ window.LEARNING_PATCH = (function () {
   var STATUSES = ["draft", "review", "published", "archived"];
   // Типы коммитов по Conventional Commits — единственный список для сайта:
   // app.js строит <option> из него, formatPatch проверяет тип по нему же.
+  // Оставлены только типы, чьи изменения панель умеет собрать: патч-генератор
+  // меняет data/**/*.json, scenes/NN_*.py и пересобранный site/data.js.
+  // style, refactor, perf, test, build, ci и revert описывают файлы
+  // (site/*.css|js|html, tools/, тесты, CI, сборку), которых в патче
+  // из браузера не бывает, поэтому панель их не предлагает.
   var COMMIT_TYPES = [
-    { id: "feat", label: "новая функциональность" },
+    { id: "feat", label: "новый материал или возможность" },
     { id: "fix", label: "исправление" },
-    { id: "docs", label: "документация" },
-    { id: "style", label: "оформление" },
-    { id: "refactor", label: "рефакторинг" },
-    { id: "perf", label: "производительность" },
-    { id: "test", label: "тесты" },
-    { id: "build", label: "сборка" },
-    { id: "ci", label: "непрерывная интеграция" },
-    { id: "chore", label: "рутина" },
-    { id: "revert", label: "откат" },
+    { id: "docs", label: "описания, текст, озвучка" },
+    { id: "chore", label: "теги, статус, метаданные" },
   ];
   // Правило репозитория (CONTRIBUTING.md): тема коммита до 72 символов.
   var SUBJECT_LIMIT = 72;
