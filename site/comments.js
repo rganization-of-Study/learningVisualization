@@ -858,7 +858,7 @@
     }
     var sceneFile = String(context.sceneFile || "");
     var pageId = String(context.pageId || "");
-    var title = "[comment] " + String(context.conspectTitle || "") + " / " + String(context.sceneTitle || "");
+    var title = String(context.conspectTitle || "") + " / " + String(context.sceneTitle || "");
     var body = [
       "**Фрагмент:** `" + sceneFile + "`",
       "**Конспект:** " + String(context.conspectTitle || "") + " (" + String(context.subjectTitle || "") + ")",
