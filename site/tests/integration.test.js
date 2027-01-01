@@ -1,0 +1,86 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+const ROOT = path.resolve(__dirname, "..", "..");
+const SITE = path.join(ROOT, "site");
+
+function readSite(name) {
+  return fs.readFileSync(path.join(SITE, name), "utf8");
+}
+
+test("JS сайта синтаксически валиден и подключается в правильном порядке", () => {
+  for (const name of ["comments.js", "app.js", "patch.js", "config.js", "data.js"]) {
+    assert.doesNotThrow(function () {
+      new vm.Script(readSite(name), { filename: "site/" + name });
+    }, "синтаксис " + name);
+  }
+
+  const html = readSite("index.html");
+  const commentsIndex = html.indexOf('<script src="comments.js"></script>');
+  const appIndex = html.indexOf('<script src="app.js"></script>');
+  assert.ok(commentsIndex !== -1, "index.html должен подключать comments.js");
+  assert.ok(appIndex !== -1, "index.html должен подключать app.js");
+  assert.ok(commentsIndex < appIndex, "comments.js должен идти до app.js");
+});
+
+test("config.js: версия 0.11.0, метка comment и только публичные настройки", () => {
+  const sandbox = { window: {} };
+  vm.runInNewContext(readSite("config.js"), sandbox, { filename: "site/config.js" });
+  const config = sandbox.window.SITE_CONFIG;
+  assert.equal(config.version, "0.11.0");
+  assert.equal(config.commentsLabel, "comment");
+  assert.equal(config.owner, "rganization-of-Study");
+  assert.equal(config.repo, "learningVisualization");
+  assert.equal(config.apiBase, undefined);
+  assert.equal(config.oauth, undefined);
+  assert.equal(config.worker, undefined);
+  assert.ok(config.comments && config.comments.cacheTtlMs > 0);
+});
+
+test("site/data.js больше не содержит старых счётчиков и списков комментариев", () => {
+  const sandbox = { window: {} };
+  vm.runInNewContext(readSite("data.js"), sandbox, { filename: "site/data.js" });
+  const data = sandbox.window.LEARNING_DATA;
+  let scenes = 0;
+  for (const subject of data.subjects) {
+    for (const conspect of subject.conspectuses) {
+      for (const scene of conspect.scenes) {
+        scenes += 1;
+        assert.equal(Object.prototype.hasOwnProperty.call(scene, "comments"), false);
+      }
+    }
+  }
+  assert.ok(scenes > 0, "в данных должны быть фрагменты");
+});
+
+test("app.js: старый renderComments/issueUrl удалён, виджет монтируется только на сцене", () => {
+  const app = readSite("app.js");
+  assert.equal(/\brenderComments\(/.test(app), false);
+  assert.equal(/\bcommentCount\b/.test(app), false);
+  assert.equal(/\bissueUrl\b/.test(app), false);
+  assert.equal(/scene\.comments/.test(app), false);
+
+  assert.match(app, /html \+= renderCommentsMount\(subject, conspect, scene\);/);
+  assert.match(app, /mountCommentsWidget\(subject, conspect, scene\);/);
+  assert.match(app, /function renderRoute\(\) \{\s*hideLongHint\(\);\s*destroyCommentsWidget\(\);/);
+  assert.match(app, /function commentsAllowed\(subject, conspect, scene\) \{/);
+});
+
+test("старая comments.json-система удалена из репозитория", () => {
+  const removed = [
+    ".github/workflows/comments.yml",
+    "tools/ingest_comment.py",
+    "data/mathematics/limits-introduction/comments.json",
+    "data/radio-materials/module-1-conductors-semiconductors/comments.json",
+    "data/radio-materials/module-2-dielectrics-magnetics/comments.json",
+    "data/radio-materials/module-3-magnetics-components/comments.json",
+  ];
+  for (const relative of removed) {
+    assert.equal(fs.existsSync(path.join(ROOT, relative)), false, relative + " должен быть удалён");
+  }
+});

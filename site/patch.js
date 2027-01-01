@@ -1713,9 +1713,8 @@ window.LEARNING_PATCH = (function () {
       subject.conspects.push(entry);
       conspectByDir[entry.dir] = entry;
       warn(
-        "Для нового конспекта «" + entry.title + "» не создаются README.md и " +
-          "comments.json: python tools/check_data.py покажет по ним " +
-          "предупреждения (это не ошибки)."
+        "Для нового конспекта «" + entry.title + "» не создаётся README.md: " +
+          "python tools/check_data.py покажет предупреждение (это не ошибка)."
       );
     });
 
@@ -1947,7 +1946,6 @@ window.LEARNING_PATCH = (function () {
         summary: values.summary,
         narration: values.narration,
         code: values.code,
-        comments: Array.isArray(baseScene.comments) ? baseScene.comments : [],
       };
     }
 
@@ -1977,7 +1975,6 @@ window.LEARNING_PATCH = (function () {
               ? String(meta.narration).trim()
               : "",
             code: draft.targetCode,
-            comments: [],
           });
         });
         conspect.newScenes = [];
@@ -2433,7 +2430,6 @@ window.LEARNING_PATCH = (function () {
                   summary: scene.summary,
                   narration: scene.narration,
                   code: scene.code,
-                  comments: scene.comments,
                 };
               }),
             };

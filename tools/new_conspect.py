@@ -171,7 +171,6 @@ def main(argv: list[str] | None = None) -> int:
     )
     files = {
         conspect_dir / "conspect.json": conspect_meta + "\n",
-        conspect_dir / "comments.json": "{}\n",
         conspect_dir / "README.md": (
             README_TEMPLATE.replace("%TITLE%", args.title)
             .replace("%DESCRIPTION%", args.description)

@@ -5,9 +5,8 @@
 
 | Скрипт | Назначение |
 | --- | --- |
-| [`check_data.py`](check_data.py) | проверяет структуру `data/`: имена, JSON, `SCENE_META`, сцены, комментарии |
+| [`check_data.py`](check_data.py) | проверяет структуру `data/`: имена, JSON, `SCENE_META`, сцены |
 | [`build_site.py`](build_site.py) | собирает `site/data.js` из `data/`; с `--check` проверяет актуальность |
-| [`ingest_comment.py`](ingest_comment.py) | переносит issue с меткой `comment` в `comments.json` (вызывается workflow) |
 | [`render_conspect.py`](render_conspect.py) | рендерит фрагменты через Manim и склеивает их FFmpeg |
 | [`new_conspect.py`](new_conspect.py) | создаёт заготовку конспекта с титульной сценой |
 
@@ -31,28 +30,6 @@ python tools/build_site.py --check  # убедиться, что файл акт
 
 Если после правки данных `--check` падает, запустите сборку без флага
 и закоммитьте `site/data.js` вместе с изменением.
-
-## Перенос комментария из issue
-
-Скрипт вызывается workflow `.github/workflows/comments.yml` и разбирает тело
-issue, созданного кнопкой «Оставить комментарий» на сайте: путь фрагмента
-берётся из строки `**Фрагмент:**`, текст — из всего, что ниже маркера
-`<!-- Опишите комментарий ниже этой строки -->`. Путь проверяется по маске
-`data/<предмет>/<конспект>/scenes/NN_slug.py` и по наличию файла, поэтому
-тело issue не может указать на файл вне `data/` и не может испортить чужой
-конспект.
-
-```bash
-python tools/ingest_comment.py --body-file issue.md --author user \
-    --date 2026-12-29 --issue https://github.com/o/r/issues/12 --dry-run
-```
-
-Без `--dry-run` скрипт записывает `comments.json` (UTF-8, LF, отступ 2).
-Повторный запуск обновляет запись с той же ссылкой на issue, а не добавляет
-дубль. Итог — одна из строк `added`, `updated`, `unchanged`, `invalid`;
-для workflow те же значения пишутся в `GITHUB_OUTPUT`. Код возврата `0` —
-обработано (в том числе «переносить нечего»), `1` — некорректный
-`comments.json`.
 
 ## Рендер конспекта
 
@@ -83,7 +60,7 @@ python tools/new_conspect.py mathematics derivative-basics \
     --description "Что такое производная и зачем она нужна."
 ```
 
-Создаются `conspect.json`, `comments.json`, `README.md` и
-`scenes/00_title.py`. Для нового предмета добавьте `--subject-title` и
+Создаются `conspect.json`, `README.md` и `scenes/00_title.py`.
+Для нового предмета добавьте `--subject-title` и
 `--subject-description`. Флаг `--dry-run` покажет список файлов,
 `--force` разрешит перезапись.

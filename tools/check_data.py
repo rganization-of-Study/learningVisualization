@@ -14,7 +14,6 @@ import ast
 import json
 import re
 import sys
-from datetime import date
 from pathlib import Path
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -38,7 +37,6 @@ SCENE_BASES = {
 SUBJECT_KEYS = {"title", "description"}
 CONSPECT_KEYS = {"title", "description", "status", "tags"}
 SCENE_META_KEYS = {"title", "summary", "narration"}
-COMMENT_KEYS = {"author", "date", "text", "issue"}
 
 
 class Report:
@@ -185,61 +183,6 @@ def _parse_scene(path: Path, report: Report) -> dict | None:
     }
 
 
-def _parse_comments(
-    path: Path, scene_ids: set[str], report: Report
-) -> dict[str, list[dict]]:
-    label = _label(path)
-    data = _load_json(path, report)
-    if data is None:
-        return {}
-
-    comments: dict[str, list[dict]] = {}
-    for scene_id, items in data.items():
-        if scene_id not in scene_ids:
-            report.error(f"{label}: комментарий к неизвестному фрагменту «{scene_id}»")
-            continue
-        if not isinstance(items, list):
-            report.error(f"{label}: «{scene_id}»: ожидается список комментариев")
-            continue
-        parsed: list[dict] = []
-        for index, item in enumerate(items, start=1):
-            prefix = f"{label}: «{scene_id}», комментарий {index}"
-            if not isinstance(item, dict):
-                report.error(f"{prefix}: ожидается JSON-объект")
-                continue
-            _check_unknown_keys(item, COMMENT_KEYS, prefix, report)
-            author = _require_text(item, "author", prefix, report)
-            text = _require_text(item, "text", prefix, report)
-            date_raw = _require_text(item, "date", prefix, report)
-            parsed_date = None
-            if date_raw is not None:
-                try:
-                    parsed_date = date.fromisoformat(date_raw)
-                except ValueError:
-                    report.error(f"{prefix}: дата должна быть в формате ГГГГ-ММ-ДД")
-            issue = item.get("issue")
-            if issue is not None:
-                if not isinstance(issue, str) or not issue.startswith(
-                    "https://github.com/"
-                ):
-                    report.error(
-                        f"{prefix}: «issue» должна быть ссылкой на GitHub"
-                    )
-            if not (author and text and parsed_date):
-                continue
-            entry = {
-                "author": author,
-                "date": parsed_date.isoformat(),
-                "text": text,
-            }
-            if isinstance(issue, str):
-                entry["issue"] = issue
-            parsed.append(entry)
-        if parsed:
-            comments[scene_id] = parsed
-    return comments
-
-
 def _load_conspect(path: Path, report: Report) -> dict | None:
     label = _label(path)
     meta = _load_json(path / "conspect.json", report)
@@ -303,16 +246,6 @@ def _load_conspect(path: Path, report: Report) -> dict | None:
 
     if not scenes:
         return None
-
-    scene_ids = {scene["id"] for scene in scenes}
-    comments_path = path / "comments.json"
-    if comments_path.is_file():
-        comments = _parse_comments(comments_path, scene_ids, report)
-    else:
-        report.warn(f"{label}: нет comments.json (комментарии недоступны)")
-        comments = {}
-    for scene in scenes:
-        scene["comments"] = comments.get(scene["id"], [])
 
     if not (path / "README.md").is_file():
         report.warn(f"{label}: нет README.md с планом и источниками")
@@ -427,13 +360,6 @@ def print_report(subjects: list[dict], report: Report) -> None:
         for subject in subjects
         for conspect in subject["conspectuses"]
     )
-    comment_count = sum(
-        len(scene["comments"])
-        for subject in subjects
-        for conspect in subject["conspectuses"]
-        for scene in conspect["scenes"]
-    )
-
     for warning in report.warnings:
         print(f"WARN  {warning}")
     for error in report.errors:
@@ -453,9 +379,7 @@ def print_report(subjects: list[dict], report: Report) -> None:
             f"{conspect_count} "
             f"{_plural(conspect_count, 'конспект', 'конспекта', 'конспектов')}, "
             f"{scene_count} "
-            f"{_plural(scene_count, 'фрагмент', 'фрагмента', 'фрагментов')}, "
-            f"{comment_count} "
-            f"{_plural(comment_count, 'комментарий', 'комментария', 'комментариев')}. "
+            f"{_plural(scene_count, 'фрагмент', 'фрагмента', 'фрагментов')}. "
             f"Предупреждений: {len(report.warnings)}."
         )
 

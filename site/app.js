@@ -5,6 +5,7 @@
   var data = window.LEARNING_DATA || { subjects: [] };
   var contentEl = document.getElementById("content");
   var sidebarEl = document.getElementById("sidebar");
+  var commentsWidget = null;
 
   var STATUS_LABELS = {
     draft: "черновик",
@@ -1908,31 +1909,6 @@
     return "https://github.com/" + config.owner + "/" + config.repo;
   }
 
-  function issueUrl(subject, conspect, scene) {
-    var title = "[comment] " + effectiveConspectTitle(conspect) + " / " + sceneTitle(scene);
-    var body = [
-      "**Фрагмент:** `" + scenePath(conspect, scene) + "`",
-      "**Конспект:** " + effectiveConspectTitle(conspect) + " (" + effectiveSubjectTitle(subject) + ")",
-      "**Страница:** " + window.location.href,
-      "",
-      "<!-- Опишите комментарий ниже этой строки -->",
-      "",
-    ].join("\n");
-
-    var params = new URLSearchParams({ title: title, body: body });
-    if (config.commentsLabel) {
-      params.set("labels", config.commentsLabel);
-    }
-    return (
-      "https://github.com/" +
-      config.owner +
-      "/" +
-      config.repo +
-      "/issues/new?" +
-      params.toString()
-    );
-  }
-
   function safeDecode(value) {
     try {
       return decodeURIComponent(value);
@@ -2014,10 +1990,6 @@
       "/" +
       encodeURIComponent(effectiveSceneId(scene))
     );
-  }
-
-  function commentCount(scene) {
-    return (scene.comments || []).length;
   }
 
   // Следующий свободный числовой префикс фрагмента: максимум по существующим
@@ -2149,29 +2121,6 @@
     return typeof value === "string" ? value : fallback;
   }
 
-  function normalizeDraftComments(value) {
-    if (!Array.isArray(value)) {
-      return [];
-    }
-    return value
-      .filter(function (comment) {
-        return (
-          comment &&
-          typeof comment === "object" &&
-          !Array.isArray(comment) &&
-          typeof comment.text === "string"
-        );
-      })
-      .map(function (comment) {
-        return {
-          author: textField(comment.author, ""),
-          date: textField(comment.date, ""),
-          text: comment.text,
-          issue: textField(comment.issue, ""),
-        };
-      });
-  }
-
   // Битые записи из localStorage не должны попадать в данные: поля
   // проверяются, путь пересчитывается от conspect.dir, `local` всегда true.
   function normalizeDraftScene(raw, conspect) {
@@ -2193,7 +2142,6 @@
         "Черновик фрагмента: заполните заголовок и описание.",
       narration: textField(raw.narration, ""),
       code: textField(raw.code, ""),
-      comments: normalizeDraftComments(raw.comments),
       local: true,
     };
   }
@@ -2208,7 +2156,6 @@
       summary: "Черновик фрагмента: заполните заголовок и описание.",
       narration: "",
       code: "",
-      comments: [],
       local: true,
     };
   }
@@ -3299,17 +3246,13 @@
   function totalCounts() {
     var conspects = 0;
     var scenes = 0;
-    var comments = 0;
     data.subjects.forEach(function (subject) {
       conspects += subject.conspectuses.length;
       subject.conspectuses.forEach(function (conspect) {
         scenes += conspect.scenes.length;
-        conspect.scenes.forEach(function (scene) {
-          comments += commentCount(scene);
-        });
       });
     });
-    return { subjects: data.subjects.length, conspects: conspects, scenes: scenes, comments: comments };
+    return { subjects: data.subjects.length, conspects: conspects, scenes: scenes };
   }
 
   function renderSidebar(state) {
@@ -3450,8 +3393,6 @@
       plural(counts.conspects, "конспект", "конспекта", "конспектов") + "</span></div>" +
       '<div class="stat"><b>' + counts.scenes + "</b><span>" +
       plural(counts.scenes, "фрагмент", "фрагмента", "фрагментов") + "</span></div>" +
-      '<div class="stat"><b>' + counts.comments + "</b><span>" +
-      plural(counts.comments, "комментарий", "комментария", "комментариев") + "</span></div>" +
       "</div>";
 
     if (!data.subjects.length) {
@@ -3710,8 +3651,7 @@
       }
       html += "</div>";
       html += "<p>" + esc(sceneSummary(scene)) + "</p>";
-      html += '<p class="scene-meta"><span class="scene-meta-path">' + esc(scenePath(conspect, scene)) + "</span>" +
-        '<span class="scene-meta-comments">комментариев: ' + commentCount(scene) + "</span></p></li>";
+      html += '<p class="scene-meta"><span class="scene-meta-path">' + esc(scenePath(conspect, scene)) + "</span></p></li>";
     });
     html += "</ul>";
     html += renderRemovedScenes(conspect);
@@ -3731,29 +3671,50 @@
     return html;
   }
 
-  function renderComments(subject, conspect, scene) {
-    var comments = scene.comments || [];
-    var html = '<section class="comments" id="comments"><h2>Комментарии (' + comments.length + ")</h2>";
+  // Комментарии читаются из GitHub Issues только для реальных фрагментов:
+  // у локальных черновиков (предмета, конспекта или фрагмента) их нет.
+  function commentsAllowed(subject, conspect, scene) {
+    return !!(scene && !scene.local && !(conspect && conspect.local) && !(subject && subject.local));
+  }
 
-    if (!comments.length) {
-      html += '<p class="muted">Комментариев пока нет. Оставьте первый — после обсуждения он появится здесь.</p>';
-    } else {
-      html += '<ul class="comment-list">';
-      comments.forEach(function (comment) {
-        html += '<li class="comment"><div class="comment-head"><strong>@' + esc(comment.author) + "</strong><time>" + esc(comment.date) + "</time></div>";
-        html += "<p>" + esc(comment.text) + "</p>";
-        if (comment.issue) {
-          html += '<p class="hint"><a href="' + esc(comment.issue) + '" target="_blank" rel="noopener">Обсуждение в GitHub</a></p>';
-        }
-        html += "</li>";
-      });
-      html += "</ul>";
+  function renderCommentsMount(subject, conspect, scene) {
+    if (!commentsAllowed(subject, conspect, scene)) {
+      return "";
     }
+    return '<div class="comments-mount" id="comments-widget"></div>';
+  }
 
-    html += '<p><a class="button" href="' + esc(issueUrl(subject, conspect, scene)) + '" target="_blank" rel="noopener" ' +
-      'data-longhint="Откроет новый issue на GitHub с подставленным фрагментом. После обсуждения комментарий добавляют в comments.json конспекта через pull request — сайт сам файлы не меняет.">Оставить комментарий</a></p>';
-    html += "</section>";
-    return html;
+  // Виджет сам читает GitHub и сам рисует свои состояния. app.js только
+  // передаёт контекст страницы и уничтожает его при уходе с маршрута.
+  function mountCommentsWidget(subject, conspect, scene) {
+    var mountEl = document.getElementById("comments-widget");
+    if (!mountEl || !commentsAllowed(subject, conspect, scene) || !window.LEARNING_COMMENTS) {
+      return;
+    }
+    var context = window.LEARNING_COMMENTS.createSceneContext({
+      config: config,
+      subject: subject,
+      conspect: conspect,
+      scene: scene,
+      subjectTitle: effectiveSubjectTitle(subject),
+      conspectTitle: effectiveConspectTitle(conspect),
+      sceneTitle: sceneTitle(scene),
+      pageUrl: window.location.href,
+    });
+    commentsWidget = window.LEARNING_COMMENTS.mount(mountEl, {
+      context: context,
+      config: config,
+    });
+  }
+
+  function destroyCommentsWidget() {
+    if (!commentsWidget) {
+      return;
+    }
+    try {
+      commentsWidget.destroy();
+    } catch (error) {}
+    commentsWidget = null;
   }
 
   function renderSceneMetaHint(scene) {
@@ -5017,7 +4978,6 @@
     if (isLocalScene(scene)) {
       html += '<span class="badge badge-local">черновик в браузере</span>';
     }
-    html += '<span class="badge">комментариев: ' + commentCount(scene) + "</span>";
     html += '<span class="badge">' + esc(scene.class || "Scene") + "</span>";
     html += "</div>";
     html += renderPromptTools(subject, conspect, scene);
@@ -5043,7 +5003,7 @@
         "</p>";
     }
 
-    html += renderComments(subject, conspect, scene);
+    html += renderCommentsMount(subject, conspect, scene);
 
     var prev = index > 0 ? conspect.scenes[index - 1] : null;
     var next = index < conspect.scenes.length - 1 ? conspect.scenes[index + 1] : null;
@@ -8229,6 +8189,7 @@
   // видимость кнопки коммита после каждой перерисовки страницы.
   function renderRoute() {
     hideLongHint();
+    destroyCommentsWidget();
     activeDragContext = null;
     var parts = parseHash();
     var state = { subject: null, conspect: null, scene: null, history: false };
@@ -8333,6 +8294,7 @@
     } else {
       attachDeleteScene(subject, conspect, scene);
     }
+    mountCommentsWidget(subject, conspect, scene);
   }
 
   function render() {

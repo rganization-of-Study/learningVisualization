@@ -1,0 +1,13 @@
+{
+  "name": "learningvisualization",
+  "version": "0.11.0",
+  "private": true,
+  "description": "Статический сайт learningVisualization и Node-тесты безопасного рендера комментариев.",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

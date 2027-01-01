@@ -26,3 +26,10 @@ jobs:
       - name: Check generated site data is up to date
         run: python tools/build_site.py --check
 
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Run site tests
+        run: npm test

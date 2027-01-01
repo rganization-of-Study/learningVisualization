@@ -1050,11 +1050,6 @@ h2 {
   min-width: 0;
 }
 
-.scene-meta-comments {
-  margin-left: auto;
-  white-space: nowrap;
-}
-
 /* Перетаскивание фрагментов: порядок меняется мышью в дереве навигации и
    в списке карточек. Исходная карточка схлопывается в ноль в обоих списках,
    поэтому остальные элементы сдвигаются и закрывают разрыв, а место
@@ -1849,39 +1844,482 @@ pre code {
   background: var(--accent-soft);
 }
 
-.comment-list {
-  margin: 0.75rem 0 1rem;
-  padding: 0;
-  list-style: none;
+/* Комментарии к фрагменту: публичное чтение GitHub Issues. Один верхний
+   комментарий — Issue, ответы — её комментарии. Светлая/тёмная темы берут
+   цвета из общих переменных, длинные слова и URL переносятся, код
+   прокручивается внутри блока, а не раздвигает страницу. */
+.comments-mount {
+  margin-top: var(--space-section);
 }
 
-.comments h2 + * {
-  margin-top: 0;
+.comments {
+  margin-top: var(--space-section);
+  min-width: 0;
 }
 
-.comment {
-  margin-bottom: 0.6rem;
-  padding: 0.75rem 1rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-}
-
-.comment p {
-  margin: 0.35rem 0 0;
-  white-space: pre-wrap;
-}
-
-.comment-head {
+.comments-head {
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0.5rem;
+  align-items: baseline;
+  gap: 0.5rem 1rem;
+}
+
+.comments-head h2 {
+  margin: 0;
+}
+
+.comments-count {
+  margin-left: 0.25rem;
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 400;
+  white-space: normal;
+}
+
+.comments-refresh {
+  margin-left: auto;
+  padding: 0.35rem 0.8rem;
+  font-size: 0.82rem;
+}
+
+.comments-meta {
+  margin: 0.45rem 0 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.comments-warning {
+  margin: 0.7rem 0 0;
+  padding: 0.55rem 0.8rem;
+  border: 1px solid var(--line);
+  border-left: 3px solid #d97706;
+  border-radius: 8px;
+  background: var(--code-bg);
+  font-size: 0.84rem;
+}
+
+.comments-loading {
+  margin: 0.6rem 0 0;
   color: var(--muted);
   font-size: 0.85rem;
 }
 
-.comment-head strong {
+.comments-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.comments-skeleton-card {
+  display: flex;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card-bg);
+}
+
+.comments-skeleton-avatar {
+  flex: 0 0 auto;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  background: var(--code-bg);
+}
+
+.comments-skeleton-lines {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0.45rem;
+  min-width: 0;
+  padding-top: 0.2rem;
+}
+
+.comments-skeleton-line {
+  display: block;
+  height: 0.7rem;
+  border-radius: 999px;
+  background: var(--code-bg);
+}
+
+.comments-skeleton-line-short {
+  width: 40%;
+}
+
+.comments-skeleton-line-medium {
+  width: 72%;
+}
+
+.comments-empty {
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius);
+}
+
+.comments-empty p {
+  margin: 0;
+}
+
+.comments-error {
+  margin-top: 1rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--line);
+  border-left: 3px solid #cf222e;
+  border-radius: 8px;
+  background: var(--code-bg);
+}
+
+.comments-error-title {
+  margin: 0 0 0.25rem;
+  font-weight: 600;
+}
+
+.comments-error-message {
+  margin: 0.25rem 0 0.7rem;
+}
+
+.comments-error .button {
+  margin-right: 0.5rem;
+}
+
+.comment-issues,
+.comment-answer-list {
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.comment-issues {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.comment-issue {
+  min-width: 0;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card-bg);
+}
+
+.comment-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+  min-width: 0;
+}
+
+.comment-avatar {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  object-fit: cover;
+}
+
+.comment-avatar-empty {
+  border: 1px solid var(--line);
+}
+
+.comment-meta {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.comment-byline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.comment-author {
   color: var(--fg);
+  font-weight: 600;
+}
+
+.comment-edited,
+.comment-state {
+  display: inline-block;
+  padding: 0.02rem 0.4rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 0.72rem;
+  line-height: 1.5;
+}
+
+.comment-state {
+  border-color: currentColor;
+  color: #b42318;
+}
+
+:root[data-theme="dark"] .comment-state {
+  color: #fca5a5;
+}
+
+.comment-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.35rem;
+}
+
+.comment-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  max-width: 100%;
+  padding: 0.05rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--code-bg);
+  color: var(--fg);
+  font-size: 0.72rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.comment-tag-dot {
+  flex: 0 0 auto;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.comment-title {
+  margin: 0.6rem 0 0.3rem;
+  font-size: 1rem;
+  line-height: 1.35;
+}
+
+.comment-title a {
+  color: var(--fg);
+}
+
+.comment-md {
+  margin-top: 0.35rem;
+  font-size: 0.92rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.comment-md > :first-child {
+  margin-top: 0;
+}
+
+.comment-md > :last-child {
+  margin-bottom: 0;
+}
+
+.comment-md p {
+  margin: 0.45rem 0;
+}
+
+.comment-md ul,
+.comment-md ol {
+  margin: 0.45rem 0;
+  padding-left: 1.4rem;
+}
+
+.comment-md li {
+  margin: 0.15rem 0;
+}
+
+.comment-md blockquote {
+  margin: 0.5rem 0;
+  padding: 0.05rem 0.8rem;
+  border-left: 3px solid var(--line);
+  color: var(--muted);
+}
+
+.comment-md h3,
+.comment-md h4,
+.comment-md h5,
+.comment-md h6 {
+  margin: 0.75rem 0 0.3rem;
+  line-height: 1.35;
+}
+
+.comment-md h3 {
+  font-size: 1.05rem;
+}
+
+.comment-md h4 {
+  font-size: 1rem;
+}
+
+.comment-md h5 {
+  font-size: 0.95rem;
+}
+
+.comment-md h6 {
+  font-size: 0.9rem;
+}
+
+.comment-md code {
+  padding: 0.08rem 0.3rem;
+  border-radius: 4px;
+  background: var(--code-bg);
+  font-family: ui-monospace, "Cascadia Code", Consolas, "SF Mono", monospace;
+  font-size: 0.86em;
+  overflow-wrap: anywhere;
+}
+
+.comment-md pre {
+  max-width: 100%;
+  margin: 0.5rem 0;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--code-bg);
+  overflow-x: auto;
+}
+
+.comment-md pre code {
+  padding: 0;
+  background: transparent;
+  white-space: pre;
+  overflow-wrap: normal;
+}
+
+.comment-md a {
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+
+.comment-md del {
+  color: var(--muted);
+}
+
+.comment-md hr {
+  margin: 0.8rem 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.comment-reactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.55rem;
+}
+
+.comment-reaction {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.05rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 0.78rem;
+  line-height: 1.6;
+}
+
+.comment-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.9rem;
+  margin-top: 0.55rem;
+  font-size: 0.82rem;
+}
+
+.comment-answers {
+  margin-top: 0.8rem;
+  padding-top: 0.7rem;
+  border-top: 1px dashed var(--line);
+}
+
+.comment-answers-title {
+  margin: 0 0 0.45rem;
+  color: var(--muted);
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.comment-answer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin: 0.25rem 0 0;
+}
+
+.comment-answer {
+  min-width: 0;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.comment-answer .comment-avatar {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
+.comment-answer .comment-byline {
+  font-size: 0.78rem;
+}
+
+.comment-answer .comment-md {
+  font-size: 0.88rem;
+}
+
+.comment-answers-empty {
+  margin: 0.25rem 0 0;
+  font-size: 0.85rem;
+}
+
+.comments-cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1rem;
+  margin-top: 1rem;
+}
+
+.comments-cta .button {
+  max-width: 100%;
+  font-weight: 600;
+  white-space: normal;
+  text-align: center;
+}
+
+.comments-all-link {
+  font-size: 0.85rem;
+}
+
+.comments-cta-hint {
+  flex: 1 1 100%;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+@media (max-width: 560px) {
+  .comment-issue {
+    padding: 0.8rem;
+  }
+
+  .comments-head {
+    align-items: flex-start;
+  }
+
+  .comments-refresh {
+    margin-left: 0;
+  }
+
+  .comments-cta .button {
+    width: 100%;
+  }
 }
 
 /* Пользовательский и редактируемый текст (заголовки и описания фрагментов,
@@ -1900,7 +2338,11 @@ pre code {
 .scene-item,
 .breadcrumbs,
 .scene-nav,
-.comment p,
+.comments,
+.comment-md,
+.comment-byline,
+.comment-title,
+.comment-tag,
 .comment-head,
 .card,
 .removed-scenes,

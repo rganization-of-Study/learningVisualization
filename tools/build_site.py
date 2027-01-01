@@ -3,7 +3,7 @@
 
 Сайт не читает файлы из data/ напрямую (браузер не умеет открывать
 локальные файлы при открытии index.html через file://). Поэтому все
-метаданные, исходники фрагментов и комментарии складываются в один
+метаданные и исходники фрагментов складываются в один
 JavaScript-файл, который подключается к index.html.
 
 Использование:
@@ -62,7 +62,6 @@ def build_payload(subjects: list[dict]) -> dict:
                                 "summary": scene["summary"],
                                 "narration": scene["narration"],
                                 "code": scene["code"],
-                                "comments": scene["comments"],
                             }
                             for scene in conspect["scenes"]
                         ],
@@ -135,4 +134,3 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
-
