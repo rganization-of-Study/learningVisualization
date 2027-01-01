@@ -1025,13 +1025,6 @@ h2 {
   text-underline-offset: 2px;
 }
 
-/* «Сбросить» рядом с меткой «изменён»: размер как у плашки, вид ссылки. */
-.badge-reset {
-  margin: 0 0.35rem 0.35rem 0;
-  font-size: 0.76rem;
-  vertical-align: baseline;
-}
-
 .scene-list {
   margin: 1.25rem 0;
   padding: 0;

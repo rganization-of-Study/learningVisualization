@@ -3520,13 +3520,6 @@
       html += '<span class="badge badge-local">черновик в браузере</span>';
     } else if (hasConspectLocalEdits(conspect)) {
       html += '<span class="badge badge-local">изменён</span>';
-      // Быстрый сброс перестановки рядом с меткой: сбрасывается только
-      // порядок, остальные локальные правки конспекта остаются.
-      if (sceneOrderChanged(conspect)) {
-        html += '<button type="button" class="button-link badge-reset" id="scene-order-reset-badge" ' +
-          'aria-label="Сбросить порядок фрагментов" ' +
-          'title="Вернуть исходный порядок фрагментов">Сбросить</button>';
-      }
     }
     effectiveConspectTags(conspect).forEach(function (tag, index) {
       html += '<span class="badge badge-tag" data-tag="' + esc(tag) + '" data-tag-index="' + index + '">' +
@@ -3644,7 +3637,16 @@
     html += renderConspectTagsHint(conspect);
     html += renderStatusControl(conspect);
 
-    html += "<h2>Фрагменты (" + conspect.scenes.length + ")</h2>";
+    // Сброс порядка — справа от заголовка списка, а не рядом с меткой
+    // «изменён»: так его видно и он не смешивается с плашками статуса и тегов.
+    html += '<div class="section-head">' +
+      "<h2>Фрагменты (" + conspect.scenes.length + ")</h2>" +
+      (!conspect.local && sceneOrderChanged(conspect)
+        ? '<button type="button" class="button-link" id="scene-order-reset-badge" ' +
+          'aria-label="Сбросить порядок фрагментов" ' +
+          'title="Вернуть исходный порядок фрагментов">Сбросить</button>'
+        : "") +
+      "</div>";
     html += '<ul class="scene-list" data-scene-list="' + esc(conspect.dir) + '">';
     conspect.scenes.forEach(function (scene, index) {
       // Локальный черновик фрагмента показывает только «черновик в браузере»;
