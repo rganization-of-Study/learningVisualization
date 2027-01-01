@@ -133,13 +133,15 @@ test("buildSearchQuery — точечный поиск по репозитори
   );
 });
 
-test("buildNewIssueUrl: старый формат + скрытый page_id, метка и место для текста", () => {
+test("buildNewIssueUrl: заголовок без [comment], старый формат тела + скрытый page_id и метка", () => {
   const url = comments.buildNewIssueUrl(CONTEXT);
   const parsedUrl = new URL(url);
   assert.equal(parsedUrl.origin, "https://github.com");
   assert.equal(parsedUrl.pathname, "/rganization-of-Study/learningVisualization/issues/new");
   assert.equal(parsedUrl.searchParams.get("labels"), "comment");
-  assert.match(parsedUrl.searchParams.get("title"), /^\[comment\] /);
+  const title = parsedUrl.searchParams.get("title");
+  assert.equal(title, "Проводники и полупроводники / Стадии и классы");
+  assert.doesNotMatch(title, /^\[comment\] /);
 
   const body = parsedUrl.searchParams.get("body");
   assert.equal(body.split("\n")[0], "**Фрагмент:** `" + SCENE_FILE + "`");
