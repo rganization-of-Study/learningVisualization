@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const comments = require("../comments.js");
 
 const ROOT = path.resolve(__dirname, "..", "..");
 const SITE = path.join(ROOT, "site");
@@ -28,11 +29,11 @@ test("JS сайта синтаксически валиден и подключ�
   assert.ok(commentsIndex < appIndex, "comments.js должен идти до app.js");
 });
 
-test("config.js: версия 0.11.0, метка comment и только публичные настройки", () => {
+test("config.js: версия 0.11.1, метка comment и только публичные настройки", () => {
   const sandbox = { window: {} };
   vm.runInNewContext(readSite("config.js"), sandbox, { filename: "site/config.js" });
   const config = sandbox.window.SITE_CONFIG;
-  assert.equal(config.version, "0.11.0");
+  assert.equal(config.version, "0.11.1");
   assert.equal(config.commentsLabel, "comment");
   assert.equal(config.owner, "rganization-of-Study");
   assert.equal(config.repo, "learningVisualization");
@@ -40,6 +41,21 @@ test("config.js: версия 0.11.0, метка comment и только пуб�
   assert.equal(config.oauth, undefined);
   assert.equal(config.worker, undefined);
   assert.ok(config.comments && config.comments.cacheTtlMs > 0);
+});
+
+test("версия согласована: package.json, config.js, comments.js и CHANGELOG", () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
+  const sandbox = { window: {} };
+  vm.runInNewContext(readSite("config.js"), sandbox, { filename: "site/config.js" });
+  const config = sandbox.window.SITE_CONFIG;
+  assert.match(pkg.version, /^\d+\.\d+\.\d+$/, "package.json: version в формате semver");
+  assert.equal(config.version, pkg.version, "config.version должен совпадать с package.json");
+  assert.equal(comments.version, pkg.version, "comments.version должен совпадать с package.json");
+  const changelog = fs.readFileSync(path.join(SITE, "CHANGELOG.md"), "utf8");
+  const hasRelease = changelog
+    .split("\n")
+    .some((line) => line.startsWith("## " + pkg.version + " — "));
+  assert.ok(hasRelease, "в CHANGELOG должна быть запись текущей версии");
 });
 
 test("site/data.js больше не содержит старых счётчиков и списков комментариев", () => {

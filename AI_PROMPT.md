@@ -482,8 +482,7 @@ python tools/render_conspect.py <subject>/<conspect> --scene <id>
   правило-кандидат на удаление после проверки.
 - Часть отступов опирается на браузерные `margin` у `<p>`: CSS-reset нет,
   поэтому исторически появлялись ручные подгонки (`.scene-edit-hint`).
-- `.copy-path` выровнена вручную (`transform: translateY(-4px)`), а
-  `.site-version` использует `!important` — хрупко к смене шрифтов.
+- `.site-version` использует `!important` — хрупко к смене шрифтов.
 - Перенос длинных неразрывных токенов (`overflow-wrap: anywhere`) задан
   одним сгруппированным правилом для всех мест вывода пользовательского
   текста: `.scene-item`, `.breadcrumbs`, навигация (`.nav-*`), `.scene-nav`,

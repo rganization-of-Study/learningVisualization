@@ -542,7 +542,7 @@ h2 {
   display: inline-block;
   width: 16px;
   height: 16px;
-  margin-left: 0.45rem;
+  margin-left: 0.5rem;
   color: var(--muted);
   opacity: 0.3;
   vertical-align: 0.05em;
@@ -619,7 +619,9 @@ h2 {
 }
 
 .breadcrumbs {
-  margin-bottom: 1rem;
+  /* Верхний отступ как у `.page-head`: 16px вместо браузерного 1em
+     у абзаца (14.4px при font-size 0.9rem). */
+  margin: 1rem 0;
   color: var(--muted);
   font-size: 0.9rem;
 }
@@ -743,6 +745,22 @@ h2 {
 
 .badges {
   margin: 0.5rem 0 1rem;
+}
+
+/* Метки фрагмента — одна flex-строка: у последнего ряда нет хвостового
+   margin, а baseline inline-block больше не сдвигает плашки вниз.
+   Соседние заголовки сами задают зазоры: описание снизу и h2 сверху. */
+#scene-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  margin: 0;
+}
+
+#scene-badges .badge {
+  margin: 0;
+  padding: 0.25rem 0.5rem;
+  line-height: 1.2;
 }
 
 .badge {
@@ -1155,8 +1173,8 @@ body.scene-dragging .scene-item h3 a {
 
 .source-title {
   display: inline-flex;
-  align-items: flex-start;
-  gap: 0.1rem;
+  align-items: center;
+  gap: 0.25rem;
 }
 
 .copy-path {
@@ -1173,7 +1191,6 @@ body.scene-dragging .scene-item h3 a {
   color: var(--muted);
   opacity: 0.18;
   cursor: pointer;
-  transform: translateY(-4px);
   transition: opacity 0.15s ease, color 0.15s ease, border-color 0.15s ease,
     background-color 0.15s ease;
 }
@@ -1213,7 +1230,7 @@ body.scene-dragging .scene-item h3 a {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.3rem;
+  gap: 0.25rem;
   margin: 0 0 var(--space-heading);
   font-size: 0.9rem;
 }
@@ -1242,7 +1259,7 @@ body.scene-dragging .scene-item h3 a {
      ширине по атрибуту `size`, и очень длинный id мог бы распереть строку.
      Внутри поле по-прежнему прокручивает значение по горизонтали. */
   min-width: 0;
-  padding: 0.2rem 0.45rem;
+  padding: 0.25rem 0.5rem;
   border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--card-bg);
@@ -1282,7 +1299,7 @@ body.scene-dragging .scene-item h3 a {
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 0.5rem 0.9rem;
+  gap: 0.5rem 1rem;
   margin: 0.75rem 0 0;
 }
 
@@ -1297,7 +1314,7 @@ body.scene-dragging .scene-item h3 a {
 }
 
 .danger-action {
-  padding: 0.3rem 0.75rem;
+  padding: 0.25rem 0.75rem;
   border: 1px solid #dc2626;
   border-radius: 8px;
   background: transparent;
@@ -1439,8 +1456,8 @@ body.scene-dragging .scene-item h3 a {
 
 .narration-copy {
   position: absolute;
-  top: 0.35rem;
-  right: 0.6rem;
+  top: 0.25rem;
+  right: 0.5rem;
   font-size: 0.8rem;
   line-height: 1.4;
 }
@@ -1484,7 +1501,7 @@ body.scene-dragging .scene-item h3 a {
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0.25rem 0.75rem;
-  margin: 0.25rem 0;
+  margin: 0.5rem 0 0;
 }
 
 .local-notice .local-hint {
@@ -1505,7 +1522,7 @@ body.scene-dragging .scene-item h3 a {
   align-items: center;
   justify-content: flex-end;
   gap: 0.5rem;
-  margin: 0.5rem 0 0.25rem;
+  margin: 0.5rem 0 0;
 }
 
 #prompt-status {
@@ -1531,8 +1548,9 @@ body.scene-dragging .scene-item h3 a {
 }
 
 .prompt-wish {
+  display: block;
   width: 100%;
-  padding: 0.6rem 0.8rem;
+  padding: 0.75rem 1rem;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--card-bg);
@@ -1617,7 +1635,7 @@ pre code {
 }
 
 .code-block.has-copy {
-  padding-top: 1.7rem;
+  padding-top: 1.75rem;
 }
 
 .code-block:focus-visible {
@@ -1635,8 +1653,8 @@ pre code {
 
 .code-copy {
   position: absolute;
-  top: 0.3rem;
-  right: 0.6rem;
+  top: 0.25rem;
+  right: 0.5rem;
   z-index: 2;
   font-size: 0.8rem;
   line-height: 1.4;
@@ -1648,7 +1666,7 @@ pre code {
 
 .code-empty {
   min-height: 3.4rem;
-  padding: 0.85rem 1rem;
+  padding: 0.75rem 1rem;
   color: var(--muted);
   font-style: italic;
 }
@@ -1661,7 +1679,7 @@ pre code {
   display: flex;
   align-items: flex-start;
   max-height: 560px;
-  padding: 0.85rem 0;
+  padding: 0.75rem 0;
   overflow: auto;
 }
 
@@ -1698,7 +1716,7 @@ pre code {
   z-index: 2;
   flex: 0 0 auto;
   margin-left: -1px;
-  padding: 0 0.6rem 0 calc(0.9rem + 1px);
+  padding: 0 0.5rem 0 calc(1rem + 1px);
   background: var(--code-bg);
   background-clip: border-box;
   color: var(--muted);
@@ -1772,8 +1790,8 @@ pre code {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 0.1rem 0.45rem;
-  margin: 0.25rem 0 0;
+  gap: 0.25rem 0.5rem;
+  margin: 0;
   color: var(--muted);
   font-size: 0.8rem;
 }
@@ -1798,10 +1816,6 @@ pre code {
 .code-style .code-style-option.is-active {
   color: var(--accent);
   font-weight: 600;
-}
-
-.code-local-notice {
-  margin-top: 0.35rem;
 }
 
 .code-original {
@@ -1853,7 +1867,6 @@ pre code {
 }
 
 .comments {
-  margin-top: var(--space-section);
   min-width: 0;
 }
 
@@ -1878,19 +1891,19 @@ pre code {
 
 .comments-refresh {
   margin-left: auto;
-  padding: 0.35rem 0.8rem;
+  padding: 0.25rem 0.75rem;
   font-size: 0.82rem;
 }
 
 .comments-meta {
-  margin: 0.45rem 0 0;
+  margin: 0.5rem 0 0;
   color: var(--muted);
   font-size: 0.8rem;
 }
 
 .comments-warning {
-  margin: 0.7rem 0 0;
-  padding: 0.55rem 0.8rem;
+  margin: 0.75rem 0 0;
+  padding: 0.5rem 0.75rem;
   border: 1px solid var(--line);
   border-left: 3px solid #d97706;
   border-radius: 8px;
@@ -1899,7 +1912,7 @@ pre code {
 }
 
 .comments-loading {
-  margin: 0.6rem 0 0;
+  margin: 0.5rem 0 0;
   color: var(--muted);
   font-size: 0.85rem;
 }
@@ -1932,9 +1945,9 @@ pre code {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: 0.45rem;
+  gap: 0.5rem;
   min-width: 0;
-  padding-top: 0.2rem;
+  padding-top: 0.25rem;
 }
 
 .comments-skeleton-line {
@@ -1965,7 +1978,7 @@ pre code {
 
 .comments-error {
   margin-top: 1rem;
-  padding: 0.85rem 1rem;
+  padding: 0.75rem 1rem;
   border: 1px solid var(--line);
   border-left: 3px solid #cf222e;
   border-radius: 8px;
@@ -1978,7 +1991,7 @@ pre code {
 }
 
 .comments-error-message {
-  margin: 0.25rem 0 0.7rem;
+  margin: 0.25rem 0 0.75rem;
 }
 
 .comments-error .button {
@@ -2000,7 +2013,7 @@ pre code {
 
 .comment-issue {
   min-width: 0;
-  padding: 1rem 1.1rem;
+  padding: 1rem;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--card-bg);
@@ -2009,7 +2022,7 @@ pre code {
 .comment-head {
   display: flex;
   align-items: flex-start;
-  gap: 0.7rem;
+  gap: 0.75rem;
   min-width: 0;
 }
 
@@ -2049,11 +2062,11 @@ pre code {
 .comment-edited,
 .comment-state {
   display: inline-block;
-  padding: 0.02rem 0.4rem;
+  padding: 0.25rem 0.5rem;
   border: 1px solid var(--line);
   border-radius: 999px;
   font-size: 0.72rem;
-  line-height: 1.5;
+  line-height: 1;
 }
 
 .comment-state {
@@ -2068,22 +2081,22 @@ pre code {
 .comment-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.3rem;
-  margin-top: 0.35rem;
+  gap: 0.25rem;
+  margin-top: 0.5rem;
 }
 
 .comment-tag {
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
+  gap: 0.25rem;
   max-width: 100%;
-  padding: 0.05rem 0.5rem;
+  padding: 0.25rem 0.5rem;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--code-bg);
   color: var(--fg);
   font-size: 0.72rem;
-  line-height: 1.6;
+  line-height: 1;
   overflow-wrap: anywhere;
 }
 
@@ -2096,7 +2109,7 @@ pre code {
 }
 
 .comment-title {
-  margin: 0.6rem 0 0.3rem;
+  margin: 0.5rem 0 0.25rem;
   font-size: 1rem;
   line-height: 1.35;
 }
@@ -2106,7 +2119,7 @@ pre code {
 }
 
 .comment-md {
-  margin-top: 0.35rem;
+  margin-top: 0.5rem;
   font-size: 0.92rem;
   line-height: 1.55;
   overflow-wrap: anywhere;
@@ -2121,22 +2134,22 @@ pre code {
 }
 
 .comment-md p {
-  margin: 0.45rem 0;
+  margin: 0.5rem 0;
 }
 
 .comment-md ul,
 .comment-md ol {
-  margin: 0.45rem 0;
-  padding-left: 1.4rem;
+  margin: 0.5rem 0;
+  padding-left: 1.5rem;
 }
 
 .comment-md li {
-  margin: 0.15rem 0;
+  margin: 0.25rem 0;
 }
 
 .comment-md blockquote {
   margin: 0.5rem 0;
-  padding: 0.05rem 0.8rem;
+  padding: 0.25rem 0.75rem;
   border-left: 3px solid var(--line);
   color: var(--muted);
 }
@@ -2145,7 +2158,7 @@ pre code {
 .comment-md h4,
 .comment-md h5,
 .comment-md h6 {
-  margin: 0.75rem 0 0.3rem;
+  margin: 0.75rem 0 0.25rem;
   line-height: 1.35;
 }
 
@@ -2166,18 +2179,19 @@ pre code {
 }
 
 .comment-md code {
-  padding: 0.08rem 0.3rem;
+  padding: 0.25rem;
   border-radius: 4px;
   background: var(--code-bg);
   font-family: ui-monospace, "Cascadia Code", Consolas, "SF Mono", monospace;
   font-size: 0.86em;
+  line-height: 1;
   overflow-wrap: anywhere;
 }
 
 .comment-md pre {
   max-width: 100%;
   margin: 0.5rem 0;
-  padding: 0.7rem 0.8rem;
+  padding: 0.75rem 1rem;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--code-bg);
@@ -2201,7 +2215,7 @@ pre code {
 }
 
 .comment-md hr {
-  margin: 0.8rem 0;
+  margin: 0.75rem 0;
   border: 0;
   border-top: 1px solid var(--line);
 }
@@ -2209,37 +2223,37 @@ pre code {
 .comment-reactions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.35rem;
-  margin-top: 0.55rem;
+  gap: 0.25rem;
+  margin-top: 0.5rem;
 }
 
 .comment-reaction {
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
-  padding: 0.05rem 0.5rem;
+  padding: 0.25rem 0.5rem;
   border: 1px solid var(--line);
   border-radius: 999px;
   font-size: 0.78rem;
-  line-height: 1.6;
+  line-height: 1;
 }
 
 .comment-links {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.3rem 0.9rem;
-  margin-top: 0.55rem;
+  gap: 0.25rem 1rem;
+  margin-top: 0.5rem;
   font-size: 0.82rem;
 }
 
 .comment-answers {
-  margin-top: 0.8rem;
-  padding-top: 0.7rem;
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
   border-top: 1px dashed var(--line);
 }
 
 .comment-answers-title {
-  margin: 0 0 0.45rem;
+  margin: 0 0 0.5rem;
   color: var(--muted);
   font-size: 0.84rem;
   font-weight: 600;
@@ -2248,13 +2262,13 @@ pre code {
 .comment-answer-list {
   display: flex;
   flex-direction: column;
-  gap: 0.6rem;
+  gap: 0.5rem;
   margin: 0.25rem 0 0;
 }
 
 .comment-answer {
   min-width: 0;
-  padding: 0.6rem 0.75rem;
+  padding: 0.75rem;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--bg);
@@ -2282,7 +2296,7 @@ pre code {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.6rem 1rem;
+  gap: 0.5rem 1rem;
   margin-top: 1rem;
 }
 
@@ -2360,7 +2374,7 @@ pre code {
   display: flex;
   justify-content: space-between;
   gap: 1rem;
-  margin-top: 2.5rem;
+  margin-top: var(--space-section);
   padding-top: 1rem;
   border-top: 1px solid var(--line);
   font-size: 0.9rem;

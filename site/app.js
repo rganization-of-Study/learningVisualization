@@ -4660,7 +4660,7 @@
       return "";
     }
     var original = normalizeCode(scene.code || "");
-    var html = '<div class="local-notice code-local-notice">' +
+    var html = '<div class="local-notice">' +
       '<p class="local-hint">Изменена — в репозитории остался исходный код.</p>' +
       '<button type="button" class="button-link" id="code-reset">Вернуть оригинал</button>' +
       "</div>";
@@ -4973,7 +4973,7 @@
       '<span class="inline-edit-mark">' + EDIT_MARK_SVG + "</span>" +
       "</p>";
     html += renderSceneMetaHint(scene);
-    html += '<div class="badges">';
+    html += '<div class="badges" id="scene-badges">';
     html += '<span class="badge">фрагмент ' + (index + 1) + " из " + conspect.scenes.length + "</span>";
     if (isLocalScene(scene)) {
       html += '<span class="badge badge-local">черновик в браузере</span>';
