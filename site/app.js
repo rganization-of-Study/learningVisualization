@@ -6659,12 +6659,12 @@
         sceneMeta: readStore(SCENE_META_KEY),
         narration: readStore(NARRATION_KEY),
         code: readStore(CODE_KEY),
+        sceneOrder: readStore(SCENE_ORDER_KEY),
         localScenes: readStore(LOCAL_SCENES_KEY),
         localSubjects: readStore(LOCAL_SUBJECTS_KEY),
         localConspects: readStore(LOCAL_CONSPECTS_KEY),
       },
       excluded: {
-        sceneOrder: readStore(SCENE_ORDER_KEY),
         removedScenes: readStore(REMOVED_SCENES_KEY),
         removedSubjects: readStore(REMOVED_SUBJECTS_KEY),
         presentation: commitPresentation(),
@@ -7004,6 +7004,20 @@
     });
   }
 
+  // Переименования — групповая правка порядка: их нельзя снять по одному,
+  // иначе патч перестанет соответствовать выбранным файлам. Снять порядок
+  // можно кнопкой «Сбросить».
+  function commitRenamePaths(plan) {
+    var files = plan && Array.isArray(plan.files) ? plan.files : [];
+    var paths = {};
+    files.forEach(function (file) {
+      if (file.status === "renamed") {
+        paths[file.path] = true;
+      }
+    });
+    return paths;
+  }
+
   function commitSelectedPaths() {
     var paths = [];
     if (!commitSelection) {
@@ -7011,6 +7025,12 @@
     }
     Object.keys(commitSelection).forEach(function (path) {
       if (commitSelection[path]) {
+        paths.push(path);
+      }
+    });
+    var locked = commitRenamePaths(commitFullPlan);
+    Object.keys(locked).forEach(function (path) {
+      if (paths.indexOf(path) === -1) {
         paths.push(path);
       }
     });
@@ -7024,12 +7044,17 @@
   // Новые файлы включаются по умолчанию, исчезнувшие из плана — убираются.
   function commitSyncSelection(plan) {
     var paths = {};
+    var locked = commitRenamePaths(plan);
     commitSelectableFiles(plan).forEach(function (file) {
       paths[file.path] = true;
     });
     var next = {};
     Object.keys(paths).forEach(function (path) {
-      next[path] = commitSelection && commitSelection[path] === false ? false : true;
+      next[path] = locked[path]
+        ? true
+        : commitSelection && commitSelection[path] === false
+        ? false
+        : true;
     });
     commitSelection = next;
   }
@@ -7098,10 +7123,18 @@
       return;
     }
     var inputs = files.querySelectorAll("input.commit-file-checkbox");
+    var locked = commitRenamePaths(commitFullPlan);
     Array.prototype.forEach.call(inputs, function (input) {
       var path = input.getAttribute("data-path");
       if (!path || path === "site/data.js") {
         input.checked = true;
+        return;
+      }
+      if (locked[path]) {
+        input.checked = true;
+        if (commitSelection) {
+          commitSelection[path] = true;
+        }
         return;
       }
       input.checked = !!commitSelection && commitSelection[path] !== false;
@@ -7160,8 +7193,9 @@
     if (!commitSelection) {
       return;
     }
+    var locked = commitRenamePaths(commitFullPlan);
     Object.keys(commitSelection).forEach(function (path) {
-      commitSelection[path] = checked;
+      commitSelection[path] = locked[path] ? true : checked;
     });
     commitUpdateCheckboxes();
     commitBuildToken += 1;
@@ -7225,7 +7259,7 @@
     return null;
   }
 
-  function commitCheckboxHtml(path, checked, locked) {
+  function commitCheckboxHtml(path, checked, locked, lockedTitle) {
     return (
       '<span class="commit-file-check">' +
       '<input type="checkbox" class="commit-file-checkbox" data-path="' +
@@ -7236,7 +7270,12 @@
       esc(path) +
       '"' +
       (locked
-        ? ' title="Файл собирается из выбранных изменений и всегда входит в патч"'
+        ? ' title="' +
+          esc(
+            lockedTitle ||
+              "Файл собирается из выбранных изменений и всегда входит в патч"
+          ) +
+          '"'
         : "") +
       ">" +
       "</span>"
@@ -7244,14 +7283,24 @@
   }
 
   function commitFileHtml(file, checked, reportFile) {
-    var locked = file.path === "site/data.js";
+    var renamed = file.status === "renamed";
+    var locked = file.path === "site/data.js" || renamed;
     var head =
-      commitCheckboxHtml(file.path, checked, locked) +
+      commitCheckboxHtml(
+        file.path,
+        checked,
+        locked,
+        renamed
+          ? "Файл переименовывается вместе с порядком и всегда входит в патч"
+          : ""
+      ) +
       '<span class="commit-file-status' + commitStatusClass(file.status) + '">' +
       esc(window.LEARNING_PATCH.statusLabel(file.status)) +
       "</span>" +
       '<span class="commit-file-path">' +
-      esc(file.path) +
+      (renamed && file.from
+        ? esc(file.from) + " → " + esc(file.path)
+        : esc(file.path)) +
       "</span>" +
       '<span class="commit-file-count">' +
       esc(

@@ -32,11 +32,11 @@ test("JS сайта синтаксически валиден и подключ�
   assert.ok(orderIndex < appIndex, "scene-order.js должен идти до app.js");
 });
 
-test("config.js: версия 0.11.7, метка comment и только публичные настройки", () => {
+test("config.js: версия 0.11.8, метка comment и только публичные настройки", () => {
   const sandbox = { window: {} };
   vm.runInNewContext(readSite("config.js"), sandbox, { filename: "site/config.js" });
   const config = sandbox.window.SITE_CONFIG;
-  assert.equal(config.version, "0.11.7");
+  assert.equal(config.version, "0.11.8");
   assert.equal(config.commentsLabel, "comment");
   assert.equal(config.owner, "rganization-of-Study");
   assert.equal(config.repo, "learningVisualization");

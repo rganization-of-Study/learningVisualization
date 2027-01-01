@@ -10,8 +10,9 @@
 //   название; без раздела скобок в теме нет).
 //
 // Патч — это изменения файлов репозитория, а не дамп localStorage: порядок
-// фрагментов, скрытие, переименования id, комментарии и оформление в него
-// не попадают (см. блок «Не войдут в патч»).
+// фрагментов переименовывает файлы сцен (`rename`), а скрытие, переименования
+// id через метаданные, комментарии и оформление в патч не попадают (см. блок
+// «Не войдут в патч»).
 window.LEARNING_PATCH = (function () {
   "use strict";
 
@@ -125,6 +126,26 @@ window.LEARNING_PATCH = (function () {
   function stem(path) {
     var name = basename(path);
     return name.slice(0, -3);
+  }
+
+  // Фрагмент — файл `NN_slug.py`: префикс задаёт порядок, slug — имя сцены.
+  // Перестановка меняет только префикс, поэтому переименование сохраняет slug.
+  function scenePrefix(id) {
+    var match = /^(\d+_)/.exec(String(id == null ? "" : id));
+    return match ? match[1] : "";
+  }
+
+  function sceneSlug(id) {
+    var match = /^\d+_(.+)$/.exec(String(id == null ? "" : id));
+    return match ? match[1] : String(id == null ? "" : id);
+  }
+
+  function padScenePrefix(index) {
+    var value = String(index);
+    while (value.length < 2) {
+      value = "0" + value;
+    }
+    return value + "_";
   }
 
   // ---------------------------------------------------------------------
@@ -1313,10 +1334,42 @@ window.LEARNING_PATCH = (function () {
     };
   }
 
-  function filePatch(path, status, oldText, newText) {
+  function filePatch(path, status, oldText, newText, from) {
     var diff = unifiedDiff(oldText, newText);
-    if (!diff) {
+    if (!diff && !from) {
       return null;
+    }
+    if (from) {
+      // `git am` понимает переименование и без hunks, если указан
+      // similarity index; при изменённом содержимом hunks идут после
+      // rename from/to (проверено на git apply и git am).
+      var renameHeader = "diff --git a/" + from + " b/" + path + "\n";
+      if (!diff) {
+        return {
+          path: path,
+          status: status,
+          additions: 0,
+          deletions: 0,
+          patch:
+            renameHeader +
+            "similarity index 100%\n" +
+            "rename from " + from + "\n" +
+            "rename to " + path + "\n",
+        };
+      }
+      return {
+        path: path,
+        status: status,
+        additions: diff.additions,
+        deletions: diff.deletions,
+        patch:
+          renameHeader +
+          "rename from " + from + "\n" +
+          "rename to " + path + "\n" +
+          "--- a/" + from + "\n" +
+          "+++ b/" + path + "\n" +
+          diff.text,
+      };
     }
     var header = "diff --git a/" + path + " b/" + path + "\n";
     if (status === "added") {
@@ -1352,6 +1405,7 @@ window.LEARNING_PATCH = (function () {
       sceneMeta: part("sceneMeta"),
       narration: part("narration"),
       code: part("code"),
+      sceneOrder: part("sceneOrder"),
       localScenes: part("localScenes"),
       localSubjects: part("localSubjects"),
       localConspects: part("localConspects"),
@@ -1380,12 +1434,30 @@ window.LEARNING_PATCH = (function () {
     if (!selected) {
       return edits;
     }
+    // Порядок фрагментов — групповая правка конспекта: выбранные
+    // переименования тянут за собой весь порядок, поэтому правки сцен такого
+    // конспекта не режем по одному файлу. Иначе переименование без правки
+    // метаданных или наоборот дало бы несогласованный патч.
+    var orderedDirs = {};
+    Object.keys(edits.sceneOrder).forEach(function (dir) {
+      if (Array.isArray(edits.sceneOrder[dir]) && edits.sceneOrder[dir].length) {
+        orderedDirs[dir] = true;
+      }
+    });
+
+    function inOrderedDir(file) {
+      var path = String(file == null ? "" : file);
+      return Object.keys(orderedDirs).some(function (dir) {
+        return path.indexOf(dir + "/") === 0;
+      });
+    }
+
     // Копия без мутации входа: план не должен менять сырые сторы.
-    function filterPart(key, pathFor) {
+    function filterPart(key, pathFor, keepAll) {
       var source = edits[key];
       var target = {};
       Object.keys(source).forEach(function (name) {
-        if (selected[pathFor(name)]) {
+        if (selected[pathFor(name)] || (keepAll && keepAll(name))) {
           target[name] = source[name];
         }
       });
@@ -1406,19 +1478,32 @@ window.LEARNING_PATCH = (function () {
       }),
       sceneMeta: filterPart("sceneMeta", function (file) {
         return file;
-      }),
+      }, inOrderedDir),
       narration: filterPart("narration", function (file) {
         return file;
-      }),
+      }, inOrderedDir),
       code: filterPart("code", function (file) {
         return file;
-      }),
+      }, inOrderedDir),
+      sceneOrder: {},
       localScenes: {},
       localSubjects: {},
       localConspects: filterPart("localConspects", function (dir) {
         return dir + "/conspect.json";
       }),
     };
+    Object.keys(edits.sceneOrder).forEach(function (dir) {
+      var list = edits.sceneOrder[dir];
+      if (!Array.isArray(list) || !list.length) {
+        return;
+      }
+      var kept = Object.keys(selected).some(function (path) {
+        return path.indexOf(dir + "/") === 0;
+      });
+      if (kept) {
+        result.sceneOrder[dir] = list;
+      }
+    });
     Object.keys(edits.localSubjects).forEach(function (key) {
       var record = edits.localSubjects[key];
       if (!isObject(record)) {
@@ -1434,6 +1519,10 @@ window.LEARNING_PATCH = (function () {
     Object.keys(edits.localScenes).forEach(function (dir) {
       var list = edits.localScenes[dir];
       if (!Array.isArray(list)) {
+        return;
+      }
+      if (orderedDirs[dir]) {
+        result.localScenes[dir] = list;
         return;
       }
       var kept = list.filter(function (raw) {
@@ -1500,6 +1589,33 @@ window.LEARNING_PATCH = (function () {
       return 1;
     }
     return 0;
+  }
+
+  // Раскладывает сцены по сохранённому порядку так же, как app.js:
+  // известные файлы идут по позициям списка, остальные — после них в исходном
+  // порядке. Без списка сохраняется исходный порядок data.js.
+  function sortSceneEntries(entries, order) {
+    var list = Array.isArray(order) ? order : [];
+    var positions = {};
+    list.forEach(function (file, index) {
+      if (typeof file === "string" && file && !hasOwn(positions, file)) {
+        positions[file] = index;
+      }
+    });
+    var hasOrder = list.length > 0;
+    var sorted = entries.slice().sort(function (left, right) {
+      var leftIndex = hasOrder && hasOwn(positions, left.file)
+        ? positions[left.file]
+        : Infinity;
+      var rightIndex = hasOrder && hasOwn(positions, right.file)
+        ? positions[right.file]
+        : Infinity;
+      if (leftIndex !== rightIndex) {
+        return leftIndex - rightIndex;
+      }
+      return left.baseOrder - right.baseOrder;
+    });
+    return { entries: sorted, hasOrder: hasOrder };
   }
 
   function plan(input, options) {
@@ -1837,8 +1953,9 @@ window.LEARNING_PATCH = (function () {
       });
     });
 
-    function sceneTarget(baseScene) {
+    function sceneTarget(baseScene, targetFile) {
       var file = baseScene.file;
+      var target = targetFile || file;
       var meta = isObject(edits.sceneMeta[file]) ? edits.sceneMeta[file] : {};
       var narrationEdit = edits.narration[file];
       var codeEdit = edits.code[file];
@@ -1939,8 +2056,9 @@ window.LEARNING_PATCH = (function () {
         };
       }
       return {
-        id: stem(file),
-        file: file,
+        id: stem(target),
+        file: target,
+        baseFile: file,
         base: baseScene,
         targetCode: targetCode,
         className: values.className,
@@ -1951,32 +2069,61 @@ window.LEARNING_PATCH = (function () {
       };
     }
 
-    index.subjects.forEach(function (subject) {
-      var target = subjectByDir[subject.dir];
-      (subject.conspectuses || []).forEach(function (conspect) {
-        var entry = conspectByDir[conspect.dir];
-        (conspect.scenes || []).forEach(function (baseScene) {
-          entry.scenes.push(sceneTarget(baseScene));
-        });
-      });
-    });
-
     result.subjects.forEach(function (subject) {
       subject.conspects.forEach(function (conspect) {
-        conspect.newScenes.forEach(function (draft) {
-          var meta = draft.info.meta || {};
-          conspect.scenes.push({
-            id: draft.id,
+        var baseConspect = index.conspectByDir[conspect.dir] || null;
+        var baseScenes = baseConspect ? baseConspect.scenes || [] : [];
+        var entries = [];
+        baseScenes.forEach(function (baseScene, index) {
+          entries.push({
+            file: baseScene.file,
+            baseOrder: index,
+            base: baseScene,
+            draft: null,
+          });
+        });
+        conspect.newScenes.forEach(function (draft, index) {
+          entries.push({
             file: draft.file,
+            baseOrder: baseScenes.length + index,
             base: null,
-            targetCode: draft.targetCode,
-            className: draft.info.className,
+            draft: draft,
+          });
+        });
+        var ordered = sortSceneEntries(entries, edits.sceneOrder[conspect.dir]);
+        if (ordered.hasOrder) {
+          warn(
+            "Порядок в конспекте «" + conspect.title +
+              "» переименует файлы: старые hash-ссылки, README.md и привязка " +
+              "комментариев к путям переставленных фрагментов могут перестать " +
+              "совпадать."
+          );
+        }
+        ordered.entries.forEach(function (item, index) {
+          var sourceId = item.base ? item.base.id : item.draft.id;
+          var targetPrefix = ordered.hasOrder
+            ? padScenePrefix(index)
+            : scenePrefix(sourceId);
+          var targetFile =
+            conspect.dir + "/scenes/" + targetPrefix + sceneSlug(sourceId) + ".py";
+          if (item.base) {
+            conspect.scenes.push(sceneTarget(item.base, targetFile));
+            return;
+          }
+          var meta = item.draft.info.meta || {};
+          conspect.scenes.push({
+            id: stem(targetFile),
+            file: targetFile,
+            baseFile: item.draft.file,
+            base: null,
+            targetCode: item.draft.targetCode,
+            className: item.draft.info.className,
             title: String(meta.title).trim(),
             summary: String(meta.summary).trim(),
             narration: hasOwn(meta, "narration")
               ? String(meta.narration).trim()
               : "",
-            code: draft.targetCode,
+            code: item.draft.targetCode,
           });
         });
         conspect.newScenes = [];
@@ -2086,9 +2233,6 @@ window.LEARNING_PATCH = (function () {
         }
 
         conspect.scenes.forEach(function (scene) {
-          if (scene.targetCode === null) {
-            return;
-          }
           if (!reserve(scene.file)) {
             return;
           }
@@ -2100,7 +2244,24 @@ window.LEARNING_PATCH = (function () {
               path: scene.file,
               targetCode: scene.code,
             });
-          } else if (
+            return;
+          }
+          var baseFile = scene.baseFile || baseScene.file;
+          if (baseFile !== scene.file) {
+            result.files.push({
+              kind: "py",
+              status: "renamed",
+              path: scene.file,
+              from: baseFile,
+              baseCode: text(baseScene.code, ""),
+              targetCode: scene.code,
+            });
+            return;
+          }
+          if (scene.targetCode === null) {
+            return;
+          }
+          if (
             trimCodeEnd(scene.code) !== trimCodeEnd(text(baseScene.code, ""))
           ) {
             result.files.push({
@@ -2115,34 +2276,15 @@ window.LEARNING_PATCH = (function () {
       });
     });
 
-    collectExcluded(result, source.excluded, index);
+    collectExcluded(result, source.excluded);
     result.editCount = result.files.length;
     return result;
   }
 
   // «Не войдут в патч»: локальные решения, которые не являются правкой
   // файлов репозитория. Это не ошибки.
-  function collectExcluded(result, raw, index) {
+  function collectExcluded(result, raw) {
     var excluded = isObject(raw) ? raw : {};
-
-    var order = isObject(excluded.sceneOrder) ? excluded.sceneOrder : {};
-    var orderDirs = Object.keys(order).filter(function (dir) {
-      return Array.isArray(order[dir]) && order[dir].length;
-    });
-    if (orderDirs.length) {
-      var orderTitles = orderDirs.map(function (dir) {
-        var conspect = index.conspectByDir[dir];
-        return conspect ? "«" + conspect.title + "»" : dir;
-      });
-      result.excluded.push({
-        kind: "order",
-        title: "Порядок фрагментов",
-        detail:
-          "Изменён в " + orderDirs.length + " конспект(ах): " +
-          orderTitles.join(", ") +
-          ". Порядок хранится только в браузере; файлы и id в репозитории не переставляются.",
-      });
-    }
 
     var removedScenes = isObject(excluded.removedScenes) ? excluded.removedScenes : {};
     var removedSceneCount = 0;
@@ -2364,7 +2506,13 @@ window.LEARNING_PATCH = (function () {
           return;
         }
         var baseCode = file.status === "added" ? "" : text(file.baseCode, "");
-        var patch = filePatch(file.path, file.status, baseCode, file.targetCode);
+        var patch = filePatch(
+          file.path,
+          file.status,
+          baseCode,
+          file.targetCode,
+          file.from
+        );
         if (patch) {
           report.files.push(patch);
         }
