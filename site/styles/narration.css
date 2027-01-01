@@ -1,0 +1,301 @@
+.narration {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border-left: 3px solid var(--accent);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: var(--accent-soft);
+  white-space: pre-wrap;
+  /* `pre-wrap` сохраняет переносы строк, но не разрывает длинные слова —
+     добавляем перенос по символам для неразрывных последовательностей. */
+  overflow-wrap: anywhere;
+}
+
+.narration-block {
+  position: relative;
+}
+
+.narration-block .narration {
+  padding-right: 6rem;
+}
+
+.narration-copy {
+  position: absolute;
+  top: 0.25rem;
+  right: 0.5rem;
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.narration:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Озвучка и в правке остаётся цитатой: акцентный бордюр слева и фон
+   --accent-soft сохраняются. Вместо рамки-поля — акцентная каретка и
+   тонкая линия снизу, не меняющие метрики текста. */
+.narration.is-editing {
+  background: var(--accent-soft);
+  box-shadow: inset 0 -1px 0 var(--accent);
+  caret-color: var(--accent);
+}
+
+.narration.is-editing:focus-visible {
+  outline: none;
+}
+
+.narration-empty:empty {
+  min-height: 3.4rem;
+}
+
+.narration-empty:empty::before {
+  content: attr(data-placeholder);
+  color: var(--muted);
+  font-style: italic;
+}
+
+.local-hint {
+  margin: 0.25rem 0;
+  color: #92400e;
+  font-size: 0.82rem;
+}
+
+.local-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  margin: 0.5rem 0 0;
+}
+
+.local-notice .local-hint {
+  margin: 0;
+}
+
+.local-notice .button-link {
+  margin-left: auto;
+}
+
+:root[data-theme="dark"] .local-hint {
+  color: #d9a441;
+}
+
+.narration-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin: 0.5rem 0 0;
+}
+
+#prompt-status {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-right: 0;
+  text-align: left;
+}
+
+.narration-original {
+  margin-top: 0.5rem;
+}
+
+.narration-original summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.prompt-wish-label {
+  display: block;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.prompt-wish {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card-bg);
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.92rem;
+  line-height: 1.5;
+  overflow-y: auto;
+  /* Высоту ведёт fitPromptWishHeight: ручка тянула бы панель мимо
+     содержимого, а поле и так растёт по строкам без отдельного предела —
+     ограничивает только высота панели и её тела. */
+  resize: none;
+}
+
+.prompt-preview {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+}
+
+.prompt-preview summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
+.prompt-preview pre {
+  margin: 0.5rem 0 0;
+  max-height: 360px;
+}
+
+/* Панель промпта для нейросети — модальный диалог по центру экрана.
+   .prompt-backdrop занимает весь вьюпорт и центрирует .prompt-panel по обеим
+   осям; подложка — единственный слой с z-index (990: ниже подсказок 1000 и
+   панели коммита 1002, выше контента). Ширина ограничена 34rem или шириной
+   подложки, а высота подстраивается под содержимое (height: auto) и растёт
+   до max-height: min(38rem, вьюпорт минус поля). Поэтому короткое содержимое
+   не оставляет пустого места, а при переполнении сжимается и прокручивается
+   только .prompt-panel-body; шапка остаётся на месте. */
+.prompt-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 990;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgba(15, 23, 42, 0.55);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+:root[data-theme="dark"] .prompt-backdrop {
+  background: rgba(0, 0, 0, 0.68);
+}
+
+/* hidden обязан побеждать display: flex подложки и display: flex панели.
+   Предпросмотр при этом остаётся в DOM: attachPromptTools находит его и
+   обновляет textContent ещё до открытия. */
+.prompt-backdrop[hidden],
+.prompt-panel[hidden] {
+  display: none;
+}
+
+.prompt-panel {
+  --prompt-panel-pad: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  width: min(34rem, 100%);
+  height: auto;
+  max-width: 100%;
+  max-height: min(38rem, calc(100vh - 2rem));
+  max-height: min(38rem, calc(100dvh - 2rem));
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--bg);
+  color: var(--fg);
+  box-shadow: 0 20px 60px rgba(15, 23, 42, 0.32);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+
+:root[data-theme="dark"] .prompt-panel {
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7);
+}
+
+/* Блокировка прокрутки страницы, пока открыт диалог. Ширина исчезающего
+   скроллбара компенсируется, чтобы центрированная страница не сдвигалась. */
+body.prompt-panel-open {
+  overflow: hidden;
+  padding-right: var(--prompt-scrollbar-w, 0px);
+}
+
+.prompt-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 0 0 auto;
+  padding: 0.75rem var(--prompt-panel-pad);
+  border-bottom: 1px solid var(--line);
+}
+
+.prompt-panel-head h2 {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: 1.1rem;
+  line-height: 1.35;
+}
+
+.icon-button.prompt-panel-close {
+  flex: 0 0 auto;
+  width: 2rem;
+  height: 2rem;
+  margin-left: auto;
+}
+
+.prompt-panel-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  flex: 0 1 auto;
+  min-height: 0;
+  padding: 1rem var(--prompt-panel-pad);
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.prompt-panel-body > * {
+  flex: 0 0 auto;
+  min-width: 0;
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+.prompt-wish-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.prompt-panel-body .narration-actions {
+  margin: 0;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 0.5rem 0.75rem;
+}
+
+.prompt-panel-body #prompt-status {
+  flex: 1 1 12rem;
+  min-width: 0;
+  margin-right: 0;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.prompt-panel-body #copy-prompt {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  margin-left: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* На узком экране поля подложки и панели меньше: панель шире использует
+   экран, а заголовок, поля и кнопки не выезжают за её край. */
+@media (max-width: 560px) {
+  .prompt-backdrop {
+    padding: 0.75rem;
+  }
+
+  .prompt-panel {
+    --prompt-panel-pad: 1rem;
+  }
+}

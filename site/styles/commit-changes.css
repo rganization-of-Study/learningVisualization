@@ -1,0 +1,302 @@
+.commit-summary {
+  flex: 0 0 auto;
+  margin: var(--commit-space-lg) 0 var(--commit-space-sm);
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.commit-summary b {
+  color: var(--fg);
+}
+
+/* Выбор файлов: общий чекбокс, пояснение к пустому выбору и чекбоксы
+   в строках списка. Ширина галочки фиксирована, чтобы длинный путь
+   переносился, а не выдавливал строку за пределы панели. */
+.commit-select-all {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--commit-space-sm);
+  flex: 0 0 auto;
+  margin: 0 0 var(--commit-space-sm);
+  font-size: 0.85rem;
+}
+
+.commit-select-all input,
+.commit-file-checkbox {
+  flex: 0 0 auto;
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.commit-select-all input:disabled,
+.commit-file-checkbox:disabled {
+  cursor: default;
+}
+
+.commit-select-all label {
+  cursor: pointer;
+}
+
+.commit-select-all-hint {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.commit-empty-hint {
+  flex: 0 0 auto;
+  margin: 0 0 var(--commit-space-sm);
+  color: #b45309;
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+:root[data-theme="dark"] .commit-empty-hint {
+  color: #fbbf24;
+}
+
+.commit-file {
+  margin-bottom: var(--commit-space-sm);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card-bg);
+  overflow: hidden;
+}
+
+.commit-file.is-excluded {
+  opacity: 0.6;
+}
+
+.commit-file-check {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+.commit-file > summary,
+.commit-file-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--commit-space-sm);
+  padding: var(--commit-space-sm) var(--commit-space-md);
+  font-size: 0.85rem;
+}
+
+/* Последняя карточка списка не добавляет свой зазор к отступу следующего
+   блока: иначе между файлами и блоком получалось бы 8 + 12 = 20px. */
+.commit-files > .commit-file:last-child {
+  margin-bottom: 0;
+}
+
+.commit-file > summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.commit-file > summary::-webkit-details-marker {
+  display: none;
+}
+
+.commit-file > summary::before {
+  content: "▸";
+  flex: 0 0 auto;
+  color: var(--muted);
+  transition: transform 0.15s ease;
+}
+
+.commit-file[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.commit-file-path {
+  min-width: 0;
+  font-family: ui-monospace, "Cascadia Code", Consolas, "SF Mono", monospace;
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.commit-file-count {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 0.78rem;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.commit-file-status {
+  flex: 0 0 auto;
+  padding: 0.05rem 0.45rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-dark);
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+
+.commit-file-status.is-added {
+  border-color: #86efac;
+  background: #dcfce7;
+  color: #166534;
+}
+
+.commit-file-status.is-deleted {
+  border-color: #fca5a5;
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.commit-file-status.is-renamed {
+  border-color: #d8b4fe;
+  background: #f3e8ff;
+  color: #6b21a8;
+}
+
+:root[data-theme="dark"] .commit-file-status.is-added {
+  border-color: #166534;
+  background: #0f2a1a;
+  color: #86efac;
+}
+
+:root[data-theme="dark"] .commit-file-status.is-deleted {
+  border-color: #7f1d1d;
+  background: #2a1215;
+  color: #fca5a5;
+}
+
+:root[data-theme="dark"] .commit-file-status.is-renamed {
+  border-color: #6b21a8;
+  background: #241332;
+  color: #d8b4fe;
+}
+
+.commit-diff {
+  margin: 0;
+  padding: var(--commit-space-sm) 0;
+  max-height: 320px;
+  border-top: 1px solid var(--line);
+  background: var(--code-bg);
+  font-family: ui-monospace, "Cascadia Code", Consolas, "SF Mono", monospace;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  white-space: pre;
+  overflow: auto;
+  tab-size: 4;
+  scrollbar-gutter: stable;
+  /* Без contain колесо у края diff'а переходит на общую прокрутку панели
+     (на десктопе .commit-dialog, на мобильном .commit-backdrop). */
+  overscroll-behavior: auto;
+}
+
+/* Обёртка задаёт ширину содержимого один раз: длинная строка расширяет
+   её, и фон каждой строки тянется вместе с горизонтальной прокруткой. */
+.commit-diff-body {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+}
+
+.commit-diff-line {
+  display: block;
+  width: 100%;
+  padding: 0 0.75rem;
+}
+
+/* Переводы строк живут в тексте, но не создают лишних строк в <pre>. */
+.commit-diff-eol {
+  display: none;
+}
+
+.commit-diff-mark {
+  display: inline-block;
+  width: 1.1rem;
+  margin-right: 0.35rem;
+  color: var(--muted);
+  text-align: center;
+}
+
+.commit-diff-line.is-add {
+  background: var(--diff-add-bg);
+}
+
+.commit-diff-line.is-del {
+  background: var(--diff-del-bg);
+}
+
+.commit-diff-line.is-add .commit-diff-mark {
+  color: var(--diff-add-mark);
+}
+
+.commit-diff-line.is-del .commit-diff-mark {
+  color: var(--diff-del-mark);
+}
+
+.commit-diff-line.is-meta {
+  background: var(--diff-meta-bg);
+  color: var(--diff-meta-fg);
+}
+
+.commit-diff-line.is-hunk {
+  background: var(--diff-hunk-bg);
+  color: var(--diff-hunk-fg);
+}
+
+.commit-block {
+  flex: 0 0 auto;
+  margin-top: var(--commit-space-md);
+  padding: var(--commit-space-md) var(--commit-space-lg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card-bg);
+}
+
+.commit-block h3 {
+  margin: 0 0 var(--commit-space-sm);
+  font-size: 0.85rem;
+}
+
+.commit-block ul {
+  margin: 0;
+  padding-left: 1rem;
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.commit-block li + li {
+  margin-top: var(--commit-space-xs);
+}
+
+.commit-excluded {
+  color: var(--muted);
+}
+
+.commit-warnings {
+  border-color: #f59e0b;
+  background: #fffbeb;
+  color: var(--fg);
+}
+
+:root[data-theme="dark"] .commit-warnings {
+  border-color: #92400e;
+  background: #2a2110;
+}
+
+.commit-result {
+  flex: 0 0 auto;
+  margin-top: var(--commit-space-md);
+  padding: var(--commit-space-md) var(--commit-space-lg);
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--accent-soft);
+  font-size: 0.85rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.commit-result p {
+  margin: var(--commit-space-xs) 0;
+}

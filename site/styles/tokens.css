@@ -1,0 +1,126 @@
+:root {
+  --bg: #ffffff;
+  --fg: #1f2933;
+  --muted: #6b7280;
+  --line: #e5e7eb;
+  --accent: #2563eb;
+  --accent-dark: #1d4ed8;
+  --accent-soft: #eff6ff;
+  --code-bg: #f6f8fa;
+  /* Цвета токенов подсветки: классический стиль, светлая тема. */
+  --tok-comment: #5f6b7a;
+  --tok-string: #0a3069;
+  --tok-keyword: #cf222e;
+  --tok-number: #0550ae;
+  --tok-decorator: #8250df;
+  --tok-call: #6639ba;
+  --tok-self: #953800;
+  --tok-const: #0550ae;
+  /* Diff панели коммита: мягкие фоны строк, чтобы текст оставался читаемым. */
+  --diff-add-bg: #e6ffec;
+  --diff-del-bg: #ffebe9;
+  --diff-add-mark: #1a7f37;
+  --diff-mod-mark: #bf8700;
+  --diff-del-mark: #cf222e;
+  --diff-meta-fg: #6b7280;
+  --diff-meta-bg: #f1f3f5;
+  --diff-hunk-fg: #1d4ed8;
+  --diff-hunk-bg: #eff6ff;
+  --card-bg: #ffffff;
+  /* Ползунок скроллбара заметнее линии, но остаётся в палитре темы;
+     эти переменные используют и Firefox, и Chromium/WebKit. */
+  --scrollbar-thumb: #b6c0cf;
+  --scrollbar-thumb-hover: #8b97a9;
+  --radius: 10px;
+  /* Вертикальный ритм страницы фрагмента: зазор перед h2-секцией и после
+     любого заголовка (h1 или h2) до следующего блока. */
+  --space-section: 2rem;
+  --space-heading: 0.75rem;
+  --theme-x: 50%;
+  --theme-y: 50%;
+  --theme-r: 150%;
+  /* Максимальная ширина контейнера страницы; меняется из app.js. */
+  --layout-max: 1200px;
+  /* Высота строки кода: по ней выравниваются полосы изменённых строк,
+     поэтому менять её нужно вместе с line-height общей типографики. */
+  --code-line-height: 1.5;
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --bg: #0b1220;
+  --fg: #e5eaf3;
+  --muted: #98a2b3;
+  --line: #27324a;
+  --accent: #6ea8fe;
+  --accent-dark: #3b82f6;
+  --accent-soft: #16233c;
+  --code-bg: #111a2e;
+  --tok-comment: #8b949e;
+  --tok-string: #a5d6ff;
+  --tok-keyword: #ff7b72;
+  --tok-number: #79c0ff;
+  --tok-decorator: #d2a8ff;
+  --tok-call: #d2a8ff;
+  --tok-self: #ffa657;
+  --tok-const: #79c0ff;
+  --diff-add-bg: #10281a;
+  --diff-del-bg: #2b1618;
+  --diff-add-mark: #7ee787;
+  --diff-mod-mark: #d29922;
+  --diff-del-mark: #ffa198;
+  --diff-meta-fg: #8b949e;
+  --diff-meta-bg: #0d1524;
+  --diff-hunk-fg: #9ec1ff;
+  --diff-hunk-bg: #16233c;
+  --card-bg: #101a2d;
+  --scrollbar-thumb: #44536f;
+  --scrollbar-thumb-hover: #5e7396;
+  color-scheme: dark;
+}
+
+/* Стиль «спокойный»: приглушённые цвета, но с читаемым контрастом. */
+:root[data-code-style="soft"] {
+  --tok-comment: #6b7280;
+  --tok-string: #1f6f5c;
+  --tok-keyword: #6b46c1;
+  --tok-number: #2b6cb0;
+  --tok-decorator: #7c3aed;
+  --tok-call: #0f766e;
+  --tok-self: #9a3412;
+  --tok-const: #2b6cb0;
+}
+
+/* Стиль «контрастный»: более тёмные и насыщенные цвета на светлом фоне. */
+:root[data-code-style="contrast"] {
+  --tok-comment: #374151;
+  --tok-string: #005c2e;
+  --tok-keyword: #b00020;
+  --tok-number: #0033a0;
+  --tok-decorator: #5b0f8c;
+  --tok-call: #004d66;
+  --tok-self: #7a2e00;
+  --tok-const: #0033a0;
+}
+
+:root[data-theme="dark"][data-code-style="soft"] {
+  --tok-comment: #94a3b8;
+  --tok-string: #8bd5b0;
+  --tok-keyword: #c4b5fd;
+  --tok-number: #93c5fd;
+  --tok-decorator: #d8b4fe;
+  --tok-call: #5eead4;
+  --tok-self: #fdba74;
+  --tok-const: #93c5fd;
+}
+
+:root[data-theme="dark"][data-code-style="contrast"] {
+  --tok-comment: #cbd5e1;
+  --tok-string: #86efac;
+  --tok-keyword: #ff8a8a;
+  --tok-number: #bfdbfe;
+  --tok-decorator: #e9d5ff;
+  --tok-call: #67e8f9;
+  --tok-self: #fdba74;
+  --tok-const: #bfdbfe;
+}

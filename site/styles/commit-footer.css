@@ -1,0 +1,148 @@
+/* Растяжка перед подвалом: при коротком содержимом она занимает свободное
+   место и прижимает подвал к низу панели, а при длинном остаётся теми же
+   1rem отступа, что раньше давал margin-top у подвала. */
+.commit-footer-gap {
+  flex: 1 0 var(--commit-space-lg);
+}
+
+.commit-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--commit-space-sm);
+  flex: 0 0 auto;
+  margin-top: 0;
+  /* Подвал обязан закрывать padding-box панели: отрицательные margin съедают
+     горизонтальный padding диалога, поэтому содержимое панели не просвечивает
+     в полосах слева и справа при прокрутке. Такой же padding-inline
+     возвращает кнопкам прежние позиции, а фон и верхняя граница тянутся на
+     всю ширину padding-box. */
+  margin-inline: calc(-1 * var(--commit-pad-x));
+  padding: var(--commit-space-md) var(--commit-pad-x) var(--commit-space-lg);
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.commit-footer-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+
+.commit-copy,
+.commit-cancel,
+.commit-submit {
+  max-width: 100%;
+  padding: 0.45rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card-bg);
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.commit-copy {
+  text-align: left;
+}
+
+.commit-copy code {
+  font-size: 0.8rem;
+}
+
+.commit-copy:hover:not(:disabled),
+.commit-cancel:hover {
+  border-color: var(--accent);
+}
+
+.commit-submit {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.commit-submit:hover:not(:disabled) {
+  border-color: var(--accent-dark);
+  background: var(--accent-dark);
+}
+
+.commit-copy:disabled,
+.commit-submit:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.commit-dialog :focus-visible,
+.commit-close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Тост должен быть виден поверх подложки панели. */
+.site-toast {
+  z-index: 1010;
+}
+
+@media (max-width: 560px) {
+  .commit-backdrop {
+    padding: 0;
+    align-items: stretch;
+  }
+
+  .commit-dialog {
+    --commit-pad-x: 1rem;
+    width: 100%;
+    height: auto;
+    min-width: 0;
+    min-height: 100%;
+    max-width: none;
+    max-height: none;
+    padding: var(--commit-space-lg) var(--commit-pad-x) 0;
+    border: 0;
+    border-radius: 0;
+    /* На весь экран: ручка размера не нужна и не должна перехватывать жесты. */
+    resize: none;
+    /* Диалог занимает весь экран, но не прокручивается сам: без auto
+       contain обрывает цепочку жестов, и подложка не скроллится. */
+    overscroll-behavior: auto;
+  }
+
+  .commit-copy {
+    width: 100%;
+  }
+
+  .commit-footer-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  /* Узкий экран: строка темы остаётся одной линией. Ширина типа
+     фиксирована (9ch), раздел ограничен 16ch (на этом брейкпоинте —
+     10ch), сообщение сжимается до 4ch, но не выталкивает строку за
+     пределы панели. */
+  .commit-subject {
+    font-size: 0.92rem;
+  }
+
+  .commit-subject-type {
+    inline-size: 9ch;
+    min-inline-size: 9ch;
+  }
+
+  .commit-subject-scope-wrap {
+    max-inline-size: 10ch;
+  }
+
+  .commit-subject-scope {
+    max-width: 10ch;
+  }
+
+  .commit-subject-message {
+    min-width: 4ch;
+  }
+}

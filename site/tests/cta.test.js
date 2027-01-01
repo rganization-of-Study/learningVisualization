@@ -2,9 +2,8 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
 const comments = require("../comments.js");
+const { readLinkedStyles } = require("./helpers/site-styles");
 
 const CONTEXT = {
   isScene: true,
@@ -18,8 +17,6 @@ const CONTEXT = {
   sceneTitle: "Фрагмент",
   pageUrl: "https://example.test/#/subject/s/c/00_x",
 };
-
-const STYLE_PATH = path.join(__dirname, "..", "style.css");
 
 function ctaMarkup() {
   const html = comments.viewHtml({ status: "loading" }, { context: CONTEXT, isScene: true });
@@ -63,7 +60,7 @@ test("CTA: «Все комментарии» идёт первой, «Остав
 });
 
 test("CTA: flex-раскладка прижимает действия к правому краю, подсказка занимает свою строку", () => {
-  const css = fs.readFileSync(STYLE_PATH, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const css = readLinkedStyles().replace(/\/\*[\s\S]*?\*\//g, "");
 
   const cta = ruleBody(css, "\\.comments-cta");
   assert.ok(cta, "нет правила .comments-cta");
@@ -80,7 +77,7 @@ test("CTA: flex-раскладка прижимает действия к пра
 });
 
 test("CTA: подсказка опущена отдельным верхним отступом, зазор действий не тронут", () => {
-  const css = fs.readFileSync(STYLE_PATH, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const css = readLinkedStyles().replace(/\/\*[\s\S]*?\*\//g, "");
   const cta = ruleBody(css, "\\.comments-cta");
   const hint = ruleBody(css, "\\.comments-cta-hint");
   assert.ok(cta, "нет правила .comments-cta");

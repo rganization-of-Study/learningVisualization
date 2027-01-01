@@ -1,0 +1,60 @@
+/* Метки «изменён» и «черновик в браузере» у локально изменённых элементов
+   закреплены в фиксированном месте своей строки или карточки, а не
+   дописаны в текст. Модификатор `badge-pinned` закрепляет метку. */
+
+/* Карточка предмета или конспекта: метка в правом верхнем углу, по уровню
+   заголовка, одной строкой. Правый отступ карточки резервирует под неё
+   место, поэтому длинный заголовок и описание переносятся левее и никогда
+   не заезжают под метку и не обтекают её. Ширина резерва зависит только от
+   длины текста метки: у «изменён» она короче, у «черновик в браузере»
+   длиннее. */
+.card-pinned {
+  padding-right: 5.75rem;
+}
+
+.card-pinned-draft {
+  padding-right: 10.25rem;
+}
+
+.card > .badge-pinned {
+  position: absolute;
+  top: 1rem;
+  right: 1.1rem;
+  margin: 0;
+  pointer-events: none;
+}
+
+/* Подсказка по долгому наведению (data-longhint): один блок на страницу.
+   Позицию рядом с элементом считает app.js; события мыши блок не ловит,
+   поэтому не мешает выделению и кликам под ним. */
+.long-hint {
+  position: fixed;
+  z-index: 1000;
+  top: 0;
+  left: 0;
+  /* Фолбэк для браузеров без min()/calc(): простое ограничение, чтобы
+     подсказка не вылезала за экран; ниже — точное значение. */
+  max-width: 24rem;
+  max-width: min(24rem, calc(100vw - 2rem));
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card-bg);
+  color: var(--fg);
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.18);
+  font-size: 0.82rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+}
+
+.long-hint.is-visible {
+  opacity: 1;
+  visibility: visible;
+}
+
+:root[data-theme="dark"] .long-hint {
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+}

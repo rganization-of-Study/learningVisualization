@@ -1,0 +1,254 @@
+.comment-md {
+  margin-top: 0.5rem;
+  font-size: 0.92rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.comment-md > :first-child {
+  margin-top: 0;
+}
+
+.comment-md > :last-child {
+  margin-bottom: 0;
+}
+
+.comment-md p {
+  margin: 0.5rem 0;
+}
+
+.comment-md ul,
+.comment-md ol {
+  margin: 0.5rem 0;
+  padding-left: 1.5rem;
+}
+
+.comment-md li {
+  margin: 0.25rem 0;
+}
+
+.comment-md blockquote {
+  margin: 0.5rem 0;
+  padding: 0.25rem 0.75rem;
+  border-left: 3px solid var(--line);
+  color: var(--muted);
+}
+
+.comment-md h3,
+.comment-md h4,
+.comment-md h5,
+.comment-md h6 {
+  margin: 0.75rem 0 0.25rem;
+  line-height: 1.35;
+}
+
+.comment-md h3 {
+  font-size: 1.05rem;
+}
+
+.comment-md h4 {
+  font-size: 1rem;
+}
+
+.comment-md h5 {
+  font-size: 0.95rem;
+}
+
+.comment-md h6 {
+  font-size: 0.9rem;
+}
+
+.comment-md code {
+  padding: 0.25rem;
+  border-radius: 4px;
+  background: var(--code-bg);
+  font-family: ui-monospace, "Cascadia Code", Consolas, "SF Mono", monospace;
+  font-size: 0.86em;
+  line-height: 1;
+  overflow-wrap: anywhere;
+}
+
+.comment-md pre {
+  max-width: 100%;
+  margin: 0.5rem 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--code-bg);
+  overflow-x: auto;
+}
+
+.comment-md pre code {
+  padding: 0;
+  background: transparent;
+  white-space: pre;
+  overflow-wrap: normal;
+}
+
+/* Кодовый блок комментария или ответа: кнопка копирования в правом верхнем
+   углу. Обёртка держит прежний внешний отступ (у <pre> он снят), а верхний
+   padding у <pre> освобождает место под кнопку 1.5rem + 0.25rem, поэтому
+   она не наезжает на первую строку кода. Внутреннего скролла у блока нет:
+   глобальные pre { max-height: 560px; overflow: auto } и
+   .comment-md pre { overflow-x: auto } здесь перекрыты, блок растёт по
+   содержимому, а длинные строки переносятся. */
+.comment-code-block {
+  position: relative;
+  max-width: 100%;
+  margin: 0.5rem 0;
+}
+
+.comment-code-block > pre {
+  margin: 0;
+  padding-top: 2rem;
+  max-height: none;
+  overflow: visible;
+}
+
+/* После переноса текст и отступы те же: копирование берёт code.textContent
+   из DOM, меняется только визуальная раскладка. Обычные pre (например,
+   предпросмотр промпта) не затронуты — селектор ограничен обёрткой. */
+.comment-code-block > pre code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.comment-code-block .comment-code-copy {
+  position: absolute;
+  top: 0.25rem;
+  right: 0.5rem;
+  z-index: 2;
+}
+
+.comment-md a {
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+
+.comment-md del {
+  color: var(--muted);
+}
+
+.comment-md hr {
+  margin: 0.75rem 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.comment-reactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-top: 0.5rem;
+}
+
+.comment-reaction {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 0.78rem;
+  line-height: 1;
+}
+
+.comment-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin-top: 0.5rem;
+  font-size: 0.82rem;
+}
+
+.comment-answers {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px dashed var(--line);
+}
+
+.comment-answers-title {
+  margin: 0 0 0.5rem;
+  color: var(--muted);
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.comment-answer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0.25rem 0 0;
+}
+
+.comment-answer {
+  min-width: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.comment-answer .comment-avatar {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
+.comment-answer .comment-byline {
+  font-size: 0.78rem;
+}
+
+.comment-answer .comment-md {
+  font-size: 0.88rem;
+}
+
+.comment-answers-empty {
+  margin: 0.25rem 0 0;
+  font-size: 0.85rem;
+}
+
+.comments-cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem 1rem;
+  margin-top: 1rem;
+}
+
+.comments-cta .button {
+  max-width: 100%;
+  font-weight: 600;
+  white-space: normal;
+  text-align: center;
+}
+
+.comments-all-link {
+  font-size: 0.85rem;
+}
+
+.comments-cta-hint {
+  flex: 1 1 100%;
+  /* Дополнительный шаг 4 px к row-gap 0.5rem: подсказка ниже действий. */
+  margin: 0.25rem 0 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+@media (max-width: 560px) {
+  .comment-issue {
+    padding: 0.8rem;
+  }
+
+  .comments-head {
+    align-items: flex-start;
+  }
+
+  .comments-refresh {
+    margin-left: 0;
+  }
+
+  .comments-cta .button {
+    width: 100%;
+  }
+}

@@ -1,0 +1,304 @@
+.site-header {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.9rem 1.5rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex: 0 0 auto;
+  color: var(--fg);
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.brand-logo {
+  display: block;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+}
+
+.brand:hover {
+  text-decoration: none;
+  color: var(--accent);
+}
+
+.tagline {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.theme-toggle {
+  align-self: center;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.3rem;
+  height: 2.3rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card-bg);
+  color: var(--fg);
+  font-size: 1.05rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.theme-toggle:hover {
+  border-color: var(--accent);
+}
+
+/* Правая группа шапки: кнопка коммита слева от кнопки темы. Внутри группы
+   у кнопок нет собственного margin-left, иначе свободное место делилось бы
+   между двумя auto-отступами. */
+.header-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+
+.header-tools .theme-toggle {
+  margin-left: 0;
+  flex: 0 0 auto;
+}
+
+.theme-icon {
+  display: block;
+  width: 20px;
+  height: 20px;
+}
+
+.commit-icon {
+  width: 20px;
+  height: 20px;
+}
+
+/* Атрибут hidden должен побеждать display: inline-flex у .theme-toggle. */
+.commit-toggle[hidden] {
+  display: none;
+}
+
+/* Кнопка коммита — «пилюля» с иконкой и подписью: ширина по содержимому,
+   а не фиксированные 2.3rem кнопки темы. Высота, рамка и радиус заданы
+   общим правилом .theme-toggle, поэтому кнопки в шапке одной высоты. */
+.commit-toggle {
+  display: inline-flex;
+  width: auto;
+  gap: 0.4rem;
+  padding: 0 0.8rem;
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+.commit-toggle-label {
+  display: inline-block;
+}
+
+.layout {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--sidebar-w, 280px) minmax(0, 1fr);
+  max-width: var(--layout-max, 1200px);
+  margin: 0 auto;
+}
+
+.sidebar-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--sidebar-w, 280px) - 4px);
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+  z-index: 5;
+}
+
+.sidebar-resizer::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 2px;
+  border-radius: 2px;
+  background: transparent;
+}
+
+.sidebar-resizer:hover::after,
+.sidebar-resizer:focus-visible::after,
+.sidebar-resizer.dragging::after {
+  background: var(--accent);
+}
+
+body.sidebar-resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+
+/* Маркеры общей ширины страницы: невидимая в покое вертикальная линия
+   по центру высоты вьюпорта на левой и правой границе центрированного
+   `.layout`. Вся высота контейнера — зона захвата, видимая часть — штрих
+   2×48 px. Линия `fixed` и не зависит от прокрутки, поэтому её X считает
+   JS (`--layout-line-x`): `left: 50%` родителя для fixed-элемента неверен. */
+.layout-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 10px;
+  cursor: col-resize;
+  touch-action: none;
+  z-index: 6;
+}
+
+.layout-resizer-left {
+  left: -5px;
+}
+
+.layout-resizer-right {
+  right: -5px;
+}
+
+.layout-resizer::after {
+  content: "";
+  position: fixed;
+  top: 50vh;
+  left: var(--layout-line-x, 0);
+  width: 2px;
+  height: 48px;
+  margin-left: -1px;
+  border-radius: 2px;
+  background: var(--accent);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-50%);
+  transition: opacity 0.15s ease;
+}
+
+.layout-resizer:hover::after,
+.layout-resizer:focus-visible::after,
+.layout-resizer.dragging::after {
+  opacity: 1;
+}
+
+/* Как у `.sidebar-resizer`: фокус обозначает сама акцентная линия, а не
+   браузерная рамка вокруг всей высоты контейнера. */
+.layout-resizer:focus-visible {
+  outline: none;
+}
+
+body.layout-resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+
+.sidebar {
+  padding: 1.25rem 1rem 2rem;
+  border-right: 1px solid var(--line);
+  font-size: 0.94rem;
+  align-self: start;
+  position: sticky;
+  top: 0;
+  max-height: 100vh;
+  overflow-y: auto;
+}
+
+.content {
+  min-width: 0;
+  padding: 1.75rem 2rem 3rem;
+}
+
+.sidebar ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nav-home {
+  display: block;
+  margin-bottom: 0.75rem;
+  font-weight: 600;
+}
+
+/* Ссылка на историю — первая в дереве навигации, над «Все предметы».
+   Счётчик записей не входит в подпись ссылки для скринридера (aria-hidden),
+   текст ссылки остаётся коротким. */
+.nav-history {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: 0 0 0.25rem;
+  padding: 0.15rem 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.nav-history:hover,
+.nav-history.active {
+  color: var(--accent);
+}
+
+.nav-count {
+  flex: 0 0 auto;
+  min-width: 1.35rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  text-align: center;
+}
+
+/* Подписи в дереве навигации обрезаются по ширине панели с «…»: панель
+   изменяемая (180–480 px), обрезка работает при любой ширине. Полный текст
+   подписи — в data-longhint ссылки (подсказка по долгому наведению, attachLongHints в app.js). */
+.nav-subject > a {
+  display: block;
+  padding: 0.3rem 0;
+  color: var(--fg);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nav-conspect > a {
+  display: block;
+  padding: 0.2rem 0 0.2rem 0.75rem;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nav-scene > a {
+  display: block;
+  padding: 0.15rem 0 0.15rem 1.5rem;
+  color: var(--muted);
+  font-size: 0.88rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nav-draft {
+  margin-left: 0.35rem;
+  font-size: 0.78em;
+  opacity: 0.75;
+}
+
+.nav-conspect > a.active,
+.nav-scene > a.active {
+  color: var(--accent);
+  font-weight: 600;
+}

@@ -1,0 +1,175 @@
+.status-control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.5rem 0 0.25rem;
+}
+
+.status-control label {
+  font-size: 0.9rem;
+}
+
+.status-select {
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card-bg);
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.9rem;
+}
+
+.button-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.scene-list {
+  margin: 1.25rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.scene-item {
+  margin-bottom: 0.7rem;
+  padding: 0.9rem 1.1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.scene-head {
+  /* Строка заголовка: ссылка слева, метки справа отдельным столбцом.
+     Метки не входят в текст заголовка и не переносятся вместе со словами. */
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  margin: 0 0 0.25rem;
+}
+
+.scene-head h3 {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: 1rem;
+}
+
+.scene-head h3 > a {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.scene-item .scene-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+/* Метки фрагмента («изменён», «черновик в браузере») — один столбец справа
+   от заголовка, вне текста. Ссылка переносит длинный заголовок сама, метки
+   не сжимаются и не попадают в текст заголовка. */
+.scene-badges {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.25rem;
+}
+
+.scene-badges .badge {
+  margin: 0;
+  pointer-events: none;
+}
+
+.scene-meta-path {
+  min-width: 0;
+}
+
+/* Перетаскивание фрагментов: порядок меняется мышью в дереве навигации и
+   в списке карточек. Исходная карточка схлопывается в ноль в обоих списках,
+   поэтому остальные элементы сдвигаются и закрывают разрыв, а место
+   вставки показывает акцентная линия 2 px вне потока. */
+.nav-scene,
+.scene-item {
+  position: relative;
+}
+
+.nav-scene[draggable="true"],
+.scene-item[draggable="true"] {
+  cursor: grab;
+}
+
+body.scene-dragging {
+  cursor: grabbing;
+  user-select: none;
+}
+
+body.scene-dragging .nav-scene,
+body.scene-dragging .scene-item,
+body.scene-dragging .nav-scene > a,
+body.scene-dragging .scene-item h3 a {
+  cursor: grabbing;
+}
+
+.nav-scene.is-dragging,
+.scene-item.is-dragging {
+  /* `display: none` на dragstart ломает drag в Chrome, поэтому исходный
+     элемент остаётся в DOM, но занимает ноль места. */
+  height: 0 !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  overflow: hidden !important;
+  visibility: hidden !important;
+}
+
+.nav-scene.drop-before::before,
+.nav-scene.drop-after::after,
+.scene-item.drop-before::before,
+.scene-item.drop-after::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+.nav-scene.drop-before::before {
+  top: 0;
+}
+
+.nav-scene.drop-after::after {
+  bottom: 0;
+}
+
+.scene-item.drop-before::before {
+  top: -1px;
+}
+
+.scene-item.drop-after::after {
+  bottom: -1px;
+}
+
+/* Пустой список: линия в конце списка, если бросать не на карточку. */
+.scene-list.drop-end::after,
+.nav-scenes.drop-end::after {
+  content: "";
+  display: block;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}

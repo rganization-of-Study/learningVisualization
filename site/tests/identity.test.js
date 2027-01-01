@@ -8,6 +8,7 @@ const vm = require("node:vm");
 
 const identity = require("../identity.js");
 const comments = require("../comments.js");
+const { readLinkedStyles } = require("./helpers/site-styles");
 
 const SITE = path.resolve(__dirname, "..");
 
@@ -348,7 +349,7 @@ test("app.js: видимые имена, ключи и патч подключе
   assert.match(app, /applySiteBrand\(\);/);
 });
 
-test("style.css не содержит захардкоженного старого имени проекта", () => {
-  const css = readSite("style.css");
+test("стили не содержат захардкоженного старого имени проекта", () => {
+  const css = readLinkedStyles();
   assert.equal(/learningVisualization|rganization/i.test(css), false);
 });

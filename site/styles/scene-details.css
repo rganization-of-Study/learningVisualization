@@ -1,0 +1,285 @@
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.section-head h2 {
+  margin: var(--space-section) 0 var(--space-heading);
+}
+
+.source-head {
+  align-items: flex-start;
+  /* Отступы h2 внутри flex-контейнера не схлопываются с внешними,
+     поэтому ритм задаётся самим контейнером. */
+  margin: var(--space-section) 0 var(--space-heading);
+}
+
+.source-head h2 {
+  margin: 0;
+}
+
+.source-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.copy-path {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-top: 0;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  opacity: 0.18;
+  cursor: pointer;
+  transition: opacity 0.15s ease, color 0.15s ease, border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.source-title:hover .copy-path,
+.source-title:focus-within .copy-path,
+.copy-path:hover,
+.copy-path:focus-visible {
+  border-color: var(--line);
+  background: var(--card-bg);
+  color: var(--accent);
+  opacity: 1;
+}
+
+.copy-path-icon {
+  display: block;
+  width: 15px;
+  height: 15px;
+}
+
+.copy-path-icon-done,
+.copy-path.is-copied .copy-path-icon-link {
+  display: none;
+}
+
+.copy-path.is-copied .copy-path-icon-done {
+  display: block;
+}
+
+.copy-path.is-copied {
+  border-color: #16a34a;
+  color: #16a34a;
+  opacity: 1;
+}
+
+.scene-id-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  margin: 0 0 var(--space-heading);
+  font-size: 0.9rem;
+}
+
+.scene-id-label {
+  color: var(--muted);
+}
+
+.scene-id-prefix,
+.scene-id-suffix {
+  color: var(--muted);
+  font-family: ui-monospace, "Cascadia Code", Consolas, "SF Mono", monospace;
+}
+
+/* Префикс фокусируется только ради пояснения: сам он не редактируется,
+   поэтому кольцо фокуса должно быть заметным. */
+.scene-id-prefix:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.scene-id-input {
+  max-width: 100%;
+  /* Поле — flex-элемент: без min-width: 0 его автоматический минимум равен
+     ширине по атрибуту `size`, и очень длинный id мог бы распереть строку.
+     Внутри поле по-прежнему прокручивает значение по горизонтали. */
+  min-width: 0;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--card-bg);
+  color: var(--fg);
+  font-family: ui-monospace, "Cascadia Code", Consolas, "SF Mono", monospace;
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+
+.scene-id-input:focus {
+  border-color: var(--accent);
+  outline: none;
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.scene-id-input.is-invalid {
+  border-color: #dc2626;
+  box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.18);
+}
+
+.scene-id-status {
+  color: #b91c1c;
+  font-size: 0.8rem;
+}
+
+.scene-id-status:empty {
+  display: none;
+}
+
+.scene-id-github {
+  margin-left: auto;
+  font-size: 0.85rem;
+}
+
+.draft-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin: 0.75rem 0 0;
+}
+
+.draft-actions .hint {
+  margin: 0;
+}
+
+/* Кнопка удаления прижата к правому краю контентной колонки, в том числе
+   когда подсказка занимает всю строку и кнопка переносится на новую. */
+.draft-actions .danger-action {
+  margin-left: auto;
+}
+
+.danger-action {
+  padding: 0.25rem 0.75rem;
+  border: 1px solid #dc2626;
+  border-radius: 8px;
+  background: transparent;
+  color: #b91c1c;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.danger-action:hover {
+  background: #fef2f2;
+}
+
+.danger-action:focus-visible {
+  outline: 2px solid #dc2626;
+  outline-offset: 2px;
+}
+
+:root[data-theme="dark"] .danger-action {
+  border-color: #7f1d1d;
+  color: #fca5a5;
+}
+
+:root[data-theme="dark"] .danger-action:hover {
+  background: #2a1215;
+}
+
+/* «Удалить предмет» и «Удалить конспект» — отдельный ряд в конце страницы
+   предмета или черновика конспекта: прижат вправо, с отступом сверху.
+   Это собственные классы, а не .draft-actions, чтобы не менять раскладку
+   действий на страницах фрагментов. */
+.subject-danger-row,
+.conspect-danger-row {
+  display: flex;
+  justify-content: flex-end;
+  margin: 2rem 0 0;
+}
+
+.subject-danger-row .danger-action,
+.conspect-danger-row .danger-action {
+  max-width: 100%;
+}
+
+/* Скрытые локально фрагменты: отдельная секция на странице конспекта, чтобы
+   список и счётчик видимых фрагментов не смешивались с «корзиной». */
+.removed-scenes {
+  margin: 1.25rem 0;
+  padding: 0.9rem 1.1rem;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius);
+}
+
+.removed-scenes h2 {
+  margin: 0 0 0.35rem;
+  font-size: 1.05rem;
+}
+
+.removed-scenes .hint {
+  margin: 0 0 0.5rem;
+}
+
+.removed-scenes-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.removed-scene {
+  /* Заголовок с путём и группа «метка + Вернуть» — две колонки: текст
+     переносится внутри своей, метка остаётся справа от него перед кнопкой
+     на любой ширине. */
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0.35rem 0.9rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.removed-scene:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.removed-scene-text {
+  min-width: 0;
+}
+
+.removed-scene-side {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: baseline;
+  gap: 0.6rem;
+}
+
+.removed-scene-side .badge {
+  margin: 0;
+  pointer-events: none;
+}
+
+.removed-scene-title {
+  font-weight: 600;
+}
+
+.removed-scene-path {
+  display: block;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.restore-scene,
+.restore-subject {
+  flex: 0 0 auto;
+}
+
+:root[data-theme="dark"] .scene-id-status {
+  color: #fca5a5;
+}

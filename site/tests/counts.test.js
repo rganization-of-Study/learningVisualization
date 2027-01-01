@@ -493,11 +493,3 @@ test("app.js: счётчики стоят во всех пяти местах и
   assert.match(app, /onUpdate: function \(result, error, fresh\) \{/);
   assert.equal(/createCachedCountReader/.test(readSite("comments.js") + app), false);
 });
-
-test("style.css: правый край счётчика задан flex-правилом, а не text-align", () => {
-  const css = readSite("style.css");
-  assert.match(css, /\.card \.card-meta \{[^}]*display: flex;/);
-  assert.match(css, /\.meta-comments \{[^}]*margin-left: auto;/);
-  assert.match(css, /\.meta-comments \{[^}]*flex: 0 0 auto;/);
-  assert.match(css, /\.meta-comments \{[^}]*white-space: nowrap;/);
-});

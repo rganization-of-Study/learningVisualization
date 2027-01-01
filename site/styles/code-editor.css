@@ -1,0 +1,198 @@
+/* Общая типографика вида и редактора: textarea должна совпадать с <pre>
+   по шрифту, line-height, padding и tab-size, иначе каретка «уезжает». */
+.code-view,
+.code-input,
+.code-lines {
+  font-family: ui-monospace, "Cascadia Code", Consolas, "SF Mono", monospace;
+  font-size: 0.85rem;
+  line-height: var(--code-line-height);
+  tab-size: 4;
+  -moz-tab-size: 4;
+}
+
+.code-lines {
+  position: sticky;
+  /* left: -1px вместе с отрицательным margin сдвигает только фон колонки
+     на 1 px влево (край обрезается прокруткой), а padding возвращает
+     номера и код на прежние места. */
+  left: -1px;
+  z-index: 2;
+  flex: 0 0 auto;
+  margin-left: -1px;
+  padding: 0 0.5rem 0 calc(1rem + 1px);
+  background: var(--code-bg);
+  background-clip: border-box;
+  color: var(--muted);
+  text-align: right;
+  white-space: pre;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Полосы изменённых строк лежат в слое поверх gutter: разметка не участвует
+   в потоке, поэтому ширина колонки и перенос кода не меняются. Высота строки
+   берётся из --code-line-height — того же множителя, что у текста и textarea. */
+.code-marks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.code-mark {
+  position: absolute;
+  left: 0;
+  width: 3px;
+  border-radius: 2px;
+}
+
+.code-mark.is-added {
+  background: var(--diff-add-mark);
+}
+
+.code-mark.is-modified {
+  background: var(--diff-mod-mark);
+}
+
+.code-mark.is-deleted {
+  right: 0;
+  width: auto;
+  height: 2px;
+  border-radius: 0;
+  background: var(--diff-del-mark);
+}
+
+.code-numbers {
+  white-space: pre;
+}
+
+.code-main {
+  position: relative;
+  flex: 1 0 auto;
+  min-width: 12rem;
+  padding-right: 1rem;
+}
+
+.code-view {
+  display: block;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  white-space: pre;
+  overflow: visible;
+}
+
+.code-highlight {
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.code-input {
+  display: none;
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--accent);
+  resize: none;
+  outline: none;
+  overflow: hidden;
+  white-space: pre;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.code-block.is-editing .code-input {
+  display: block;
+}
+
+.code-block.is-editing .code-main {
+  min-height: 7rem;
+}
+
+.code-input::selection {
+  background: rgba(96, 165, 250, 0.35);
+  color: transparent;
+}
+
+.code-style {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.5rem;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.code-style-label,
+.code-style-sep {
+  color: var(--muted);
+}
+
+.code-style .code-style-option {
+  font-size: 0.8rem;
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.code-style .code-style-option:hover,
+.code-style .code-style-option:focus-visible {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.code-style .code-style-option.is-active {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.code-original {
+  margin-top: 0.5rem;
+}
+
+.code-original summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.code-original pre {
+  max-height: 360px;
+}
+
+.button {
+  display: inline-block;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.button:hover {
+  background: var(--accent-dark);
+  text-decoration: none;
+}
+
+.button-ghost {
+  background: var(--card-bg);
+  color: var(--accent);
+}
+
+.button-ghost:hover {
+  background: var(--accent-soft);
+}

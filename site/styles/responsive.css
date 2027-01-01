@@ -1,0 +1,66 @@
+@media (max-width: 860px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+
+  .sidebar-resizer,
+  .layout-resizer {
+    display: none;
+  }
+
+  .sidebar {
+    position: static;
+    max-height: none;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .content {
+    padding: 1.25rem 1.25rem 2.5rem;
+  }
+}
+
+/* Подпись у кнопки коммита занимает место в шапке: на средней ширине
+   подпись-слоган скрывается раньше, чем кнопки, чтобы шапка не переносилась,
+   а подпись «Коммит» оставалась видимой. */
+@media (max-width: 720px) {
+  .tagline {
+    display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  /* Узкая шапка: кнопка коммита добавляет второй элемент справа. Подпись
+     бренда ужимается с многоточием, чтобы кнопки в .header-tools не ломали
+     строку и не появлялся горизонтальный скролл на 320–420 px. */
+  .site-header {
+    gap: 0.6rem;
+    padding: 0.9rem 1rem;
+  }
+
+  .brand {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .brand-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Узкий экран: время и кнопка отмены делят первую строку, описание
+     действия занимает всю ширину. */
+  .history-item {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .history-body {
+    grid-column: 1 / -1;
+  }
+
+  .history-undo {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}

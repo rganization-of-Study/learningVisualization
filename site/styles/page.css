@@ -1,0 +1,286 @@
+/* Зазор после h1 — тот же, что после h2: один ритм на всех страницах. */
+h1 {
+  margin: 0 0 var(--space-heading);
+  font-size: 1.8rem;
+  line-height: 1.25;
+}
+
+h2 {
+  margin: var(--space-section) 0 var(--space-heading);
+  font-size: 1.25rem;
+}
+
+.inline-editable {
+  width: fit-content;
+  max-width: 100%;
+  /* Длинные неразрывные токены (URL, 100 цифр подряд) переносятся по
+     символам, иначе текст вылезает за контентную колонку. `anywhere`
+     (а не `word-break: break-all`) рвёт обычные слова только при
+     необходимости: он влияет на min-content, но не на разрывы в строке,
+     которая и без разрыва влезает целиком. */
+  overflow-wrap: anywhere;
+  border-radius: 6px;
+  cursor: text;
+  outline: none;
+}
+
+.inline-editable:hover {
+  color: var(--accent);
+}
+
+.inline-editable:focus-visible {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.inline-edit-mark {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  margin-left: 0.5rem;
+  color: var(--muted);
+  opacity: 0.3;
+  vertical-align: 0.05em;
+  transition: opacity 0.15s ease, color 0.15s ease;
+}
+
+#scene-title .inline-edit-mark,
+#conspect-title .inline-edit-mark,
+#subject-title .inline-edit-mark {
+  width: 18px;
+  height: 18px;
+}
+
+.inline-edit-mark svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.inline-editable:hover .inline-edit-mark,
+.inline-editable:focus-visible .inline-edit-mark {
+  color: var(--accent);
+  opacity: 1;
+}
+
+/* Правка «прямо в строке»: без заливки, рамки и скругления — надпись
+   остаётся на месте, тем же шрифтом и цветом. Ввод обозначают акцентная
+   каретка и тонкая линия снизу; box-shadow не влияет на метрики, поэтому
+   текст не сдвигается при входе в правку и выходе из неё. */
+.inline-editable.is-editing {
+  background: none;
+  box-shadow: inset 0 -1px 0 var(--accent);
+  caret-color: var(--accent);
+  color: var(--fg);
+  min-width: 4ch;
+}
+
+/* Кольцо :focus-visible в правке заменяет встроенная линия: рамки-поля
+   вокруг надписи быть не должно. */
+.inline-editable.is-editing:focus-visible {
+  box-shadow: inset 0 -1px 0 var(--accent);
+}
+
+.inline-editable.is-editing .inline-edit-mark {
+  display: none;
+}
+
+.inline-editable-text[contenteditable] {
+  outline: none;
+  cursor: text;
+  /* Chrome задаёт contenteditable собственный overflow-wrap: break-word;
+     возвращаем `anywhere`, чтобы длинные токены переносились как в покое. */
+  overflow-wrap: anywhere;
+}
+
+/* Заголовок фрагмента и кнопка промпта — одна строка. h1 остаётся
+   кликабельным только по своему тексту (flex: 0 1 auto), но может
+   сжиматься и переносить длинное слово; кнопка прижата вправо и не
+   сжимается. min-width: 0 обязателен: без него min-content длинного
+   неразрывного заголовка распирает строку и появляется горизонтальный скролл. */
+.scene-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.scene-title-row #scene-title {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.icon-button.scene-ai-toggle {
+  flex: 0 0 auto;
+  width: 2rem;
+  height: 2rem;
+  margin-top: 0.1rem;
+}
+
+.scene-ai-toggle .icon-button-icon {
+  width: 18px;
+  height: 18px;
+}
+
+/* Страницы фрагмента, конспекта и предмета, описание на главной: одинаковый
+   зазор после заголовка и описания, как и после каждого h2. Браузерный
+   margin абзаца (1em) здесь не годится: он больше ритма на 4 px. */
+#scene-title,
+#conspect-title,
+#subject-title {
+  margin-bottom: var(--space-heading);
+}
+
+#scene-summary,
+#conspect-description,
+#subject-description,
+.hero p {
+  margin: 0 0 var(--space-heading);
+}
+
+.scene-edit-hint {
+  margin: 0 0 var(--space-heading);
+}
+
+.breadcrumbs {
+  /* Верхний отступ как у `.page-head`: 16px вместо браузерного 1em
+     у абзаца (14.4px при font-size 0.9rem). */
+  margin: 1rem 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.breadcrumbs a {
+  color: var(--muted);
+}
+
+/* Страницы конспекта и предмета: хлебные крошки и ссылка на исходники
+   в одной строке, ссылка прижата вправо. Отступы ряда повторяют отступы
+   отдельного `.breadcrumbs` (1em сверху, 1rem снизу).
+
+   Ряд не переносится (`flex-wrap: nowrap`): длинный путь переносится
+   внутри своей колонки, а ссылка остаётся справа в первой строке и не
+   уезжает под крошки. `flex: 1 1 auto` и `min-width: 0` позволяют колонке
+   крошек сжиматься: без `min-width` её min-content распирал бы ряд.
+   Ссылка не участвует в переносе ряда (`flex: 0 0 auto`), но на очень
+   узком экране ей оставлено место под крошки — тогда текст переносится
+   внутри самой ссылки, а ряд по-прежнему помещается в ширину контента.
+   `flex-start`, а не `baseline`: шрифт ссылки крупнее, и по базовой линии
+   её верх оказался бы на пару пикселей выше начала крошек. */
+.page-head {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 0.5rem 1rem;
+  margin: 1em 0 1rem;
+}
+
+.page-head .breadcrumbs {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+}
+
+.page-head-link {
+  flex: 0 0 auto;
+  /* Восемь rem (минус gap остаётся 7rem) — минимум для колонки крошек:
+     при нехватке ширины ссылка переносится внутри себя, но не уходит
+     под крошки и не вызывает горизонтальной прокрутки. */
+  max-width: calc(100% - 8rem);
+  margin-left: auto;
+  overflow-wrap: anywhere;
+  text-align: right;
+  white-space: normal;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.hero h1 {
+  font-size: 2rem;
+}
+
+/* Полоса статистики: 2rem сверху и снизу, как перед h2-секцией. Раньше
+   зазор складывался из трёх слагаемых (margin абзаца, padding .hero и этот
+   margin) и доходил до 48 px. */
+.stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2.5rem;
+  margin: 2rem 0;
+}
+
+.stat b {
+  display: block;
+  font-size: 1.5rem;
+}
+
+.stat span {
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 1rem;
+}
+
+/* Сетка карточек предмета — первый блок контента после шапки страницы:
+   отрыв от описания такой же, как перед h2-секцией. На главной перед
+   сеткой стоит h2, и этот зазор задаёт уже он. */
+.subject-grid {
+  margin-top: var(--space-section);
+}
+
+.card {
+  /* Контейнер позиционирования для закреплённой метки («изменён» или
+     «черновик в браузере»): она стоит в правом верхнем углу карточки,
+     вне текстового потока. */
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card-bg);
+}
+
+.card h3 {
+  margin: 0 0 0.35rem;
+  font-size: 1.05rem;
+}
+
+.card p {
+  margin: 0 0 0.75rem;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.card .card-meta {
+  /* Строка метаданных: текст слева, счётчик комментариев у правого края.
+     Flex важен именно для выравнивания, а не только для text-align:
+     счётчик — отдельный элемент и не налезает на текст. */
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  margin-top: auto;
+  /* Последний абзац карточки не добавляет свой margin снизу: иначе нижний
+     внутренний отступ вдвое больше верхнего. */
+  margin-bottom: 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.card .card-meta-text {
+  min-width: 0;
+}
+
+/* Счётчик комментариев в строке метаданных (карточка предмета/конспекта и
+   плашка фрагмента): прижат к правому краю той же строки. Сжимается только
+   текст слева — счётчик остаётся целым и не переносится по словам. */
+.meta-comments {
+  flex: 0 0 auto;
+  margin-left: auto;
+  white-space: nowrap;
+}

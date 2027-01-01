@@ -1,0 +1,161 @@
+/* ------------------------------------------------------------------
+   Кнопка коммита и панель с патчем.
+
+   Панель — нативный dialog-подобный слой без библиотек: подложка на весь
+   экран и карточка с прокруткой. Длинные diff-строки прокручиваются внутри
+   <pre>, сама страница горизонтального скролла не получает.
+   ------------------------------------------------------------------ */
+
+body.commit-panel-open {
+  overflow: hidden;
+  /* Пока панель открыта, страница не прокручивается, и её скроллбар исчезает.
+     Без компенсации вьюпорт становится шире, и центрированные `.layout`
+     и шапка сдвигаются вправо. app.js измеряет ширину полосы до блокировки
+     и кладёт её в переменную: правый отступ возвращает прежнюю ширину
+     контента. На странице без скроллбара переменная равна 0. */
+  padding-right: var(--commit-scrollbar-w, 0px);
+}
+
+.commit-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1002;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgba(15, 23, 42, 0.55);
+  overflow-y: auto;
+  /* Прокрутка не проваливается на страницу: на мобильном подложка —
+     единственный скроллер панели, а на десктопе страховка от лишнего жеста. */
+  overscroll-behavior: contain;
+}
+
+.commit-backdrop[hidden] {
+  display: none;
+}
+
+:root[data-theme="dark"] .commit-backdrop {
+  background: rgba(0, 0, 0, 0.68);
+}
+
+.commit-dialog {
+  display: flex;
+  flex-direction: column;
+  /* Горизонтальный отступ панели. Его же используют подвал (margin-inline и
+     padding-inline) и мобильное переопределение, поэтому отступ задан
+     переменной: одна точка правки вместо пары магических чисел. */
+  --commit-pad-x: 1.25rem;
+  /* Вертикальный ритм панели — одна 4-px сетка на все зазоры:
+     xs — строки одной группы, sm — связанные элементы, md — между
+     блоками, lg — между секциями и до края панели. Значения заданы
+     переменными, чтобы правка ритма не расползалась по правилам. */
+  --commit-space-xs: 0.25rem;
+  --commit-space-sm: 0.5rem;
+  --commit-space-md: 0.75rem;
+  --commit-space-lg: 1rem;
+  /* Размер панели не зависит от содержимого: пока грузятся план, отчёт и
+     diff'ы, панель остаётся 780×720 (или меньше, если не помещается во
+     вьюпорт). Нижний правый угол можно тянуть: resize: both меняет ширину
+     и высоту, а flex-центрирование подложки удерживает панель по центру. */
+  width: min(780px, calc(100vw - 2rem));
+  height: min(720px, calc(100vh - 2rem));
+  min-width: min(420px, calc(100vw - 2rem));
+  min-height: min(320px, calc(100vh - 2rem));
+  max-width: calc(100vw - 2rem);
+  max-height: calc(100vh - 2rem);
+  margin: auto;
+  padding: var(--commit-space-lg) var(--commit-pad-x) 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--bg);
+  color: var(--fg);
+  box-shadow: 0 20px 60px rgba(15, 23, 42, 0.32);
+  overflow-y: auto;
+  resize: both;
+  overflow-wrap: anywhere;
+  /* Ползунок не сдвигает содержимое, прокрутка не уходит на страницу. */
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+
+:root[data-theme="dark"] .commit-dialog {
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7);
+}
+
+.commit-dialog-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 0 0 auto;
+}
+
+.commit-dialog-head h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.commit-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  margin-left: auto;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 1.35rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.commit-close:hover {
+  border-color: var(--line);
+  color: var(--fg);
+}
+
+.commit-dialog .hint {
+  margin: var(--commit-space-sm) 0 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.commit-form {
+  flex: 0 0 auto;
+  margin-top: var(--commit-space-lg);
+}
+
+.commit-label {
+  display: block;
+  margin: var(--commit-space-sm) 0 var(--commit-space-xs);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.commit-input {
+  display: block;
+  width: 100%;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card-bg);
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.9rem;
+}
+
+.commit-input:focus-visible {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.commit-textarea {
+  min-height: 4.5rem;
+  resize: vertical;
+}

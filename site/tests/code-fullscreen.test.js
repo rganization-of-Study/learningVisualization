@@ -6,6 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const SITE = path.resolve(__dirname, "..");
+const { readLinkedStyles } = require("./helpers/site-styles");
 
 function readSite(name) {
   return fs.readFileSync(path.join(SITE, name), "utf8");
@@ -32,7 +33,7 @@ test("кнопка полного экрана: иконка, доступное
 
 test("полный экран: CSS-режим, блокировка прокрутки и сохранение буфера", () => {
   const app = readSite("app.js");
-  const css = readSite("style.css");
+  const css = readLinkedStyles();
 
   assert.match(app, /function enterCodeFullscreen\(block, button\) \{/);
   assert.match(app, /block\.classList\.add\("is-fullscreen"\)/);
@@ -68,7 +69,7 @@ test("полный экран: CSS-режим, блокировка прокру
 
 test("полный экран виден по единому правилу для real и local, без has-code-edit", () => {
   const app = readSite("app.js");
-  const css = readSite("style.css");
+  const css = readLinkedStyles();
 
   // Старое правило зависело от наличия сохранённой правки: у черновика и у
   // реального фрагмента после сохранения кнопка вела себя по-разному.
@@ -120,7 +121,7 @@ test("клик по пустой области fullscreen фокусирует 
 });
 
 test("иконочные кнопки используют общий класс, пригодный для других блоков", () => {
-  const css = readSite("style.css");
+  const css = readLinkedStyles();
 
   assert.match(css, /\.icon-button \{/);
   assert.match(css, /\.icon-button-icon \{/);
@@ -132,7 +133,7 @@ test("иконочные кнопки используют общий класс
 });
 
 test("код редактора не тянет внешних зависимостей и не меняет ширину текста", () => {
-  const css = readSite("style.css");
+  const css = readLinkedStyles();
   const app = readSite("app.js");
 
   assert.doesNotMatch(app, /import\s+.*from/);

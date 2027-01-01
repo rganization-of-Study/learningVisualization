@@ -1,0 +1,249 @@
+/* Пользовательский и редактируемый текст (заголовки и описания фрагментов,
+   пути, комментарии, названия предметов и конспектов) выводится не только
+   в `.inline-editable`, но и в списках и карточках. Здесь те же
+   данные показываются повторно, поэтому длинные неразрывные токены (URL,
+   100 цифр подряд) тоже должны переноситься по символам.
+   `overflow-wrap: anywhere` рвёт обычные слова только при необходимости и,
+   в отличие от `word-break: break-all`, не ломает их без нужды; при этом он
+   уменьшает min-content, поэтому flex- и grid-элементы (`.scene-nav`,
+   `.comment-head`, `.card` в сетке) не распирают колонку. Ссылки дерева
+   навигации (`.nav-subject > a`, `.nav-conspect > a`, `.nav-scene > a`)
+   в правило не входят: их подписи обрезаются по ширине панели с «…», что
+   само защищает от горизонтального скролла, а перенос слов конфликтовал бы
+   с обрезкой. */
+.scene-item,
+.breadcrumbs,
+.scene-nav,
+.comments,
+.comment-md,
+.comment-byline,
+.comment-title,
+.comment-tag,
+.comment-head,
+.card,
+.removed-scenes,
+.history-item {
+  overflow-wrap: anywhere;
+}
+
+.hint {
+  max-width: none;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.scene-nav {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: var(--space-section);
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.9rem;
+}
+
+.scene-nav .next {
+  margin-left: auto;
+  text-align: right;
+}
+
+.site-footer {
+  padding: 1.5rem;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.85rem;
+  text-align: center;
+}
+
+.site-footer p {
+  margin: 0;
+}
+
+.site-version {
+  margin-top: 0.4rem !important;
+  font-size: 0.8rem;
+}
+
+.site-version a {
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.site-version a:hover {
+  color: var(--accent);
+}
+
+/* Страница истории действий: список новых сверху, время отдельной
+   колонкой, у последней записи — кнопка отмены. */
+.history-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin: 0.75rem 0 1rem;
+}
+
+.history-toolbar .hint {
+  margin: 0;
+}
+
+.history-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem 1rem;
+}
+
+.history-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+
+.history-item {
+  display: grid;
+  grid-template-columns: 10.5rem minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0.35rem 1rem;
+  padding: 0.65rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+/* Последнее действие — единственное, которое можно отменить кнопкой:
+   отмена идёт по цепочке сверху вниз. */
+.history-item.is-latest {
+  padding-left: 0.75rem;
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.history-time {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.history-action {
+  margin: 0;
+  font-weight: 600;
+}
+
+.history-object {
+  margin: 0.15rem 0 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.history-object a {
+  color: var(--muted);
+}
+
+.history-object a:hover {
+  color: var(--accent);
+}
+
+.history-undo {
+  white-space: nowrap;
+}
+
+.history-empty {
+  margin: 1rem 0;
+}
+
+/* Ненавязчивое сообщение после отмены или повтора. Живёт прямо в <body>,
+   поэтому render(), пересобирающий контент, его не удаляет. */
+.site-toast {
+  position: fixed;
+  z-index: 1001;
+  left: 50%;
+  bottom: 1.25rem;
+  max-width: min(26rem, calc(100vw - 2rem));
+  padding: 0.55rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card-bg);
+  color: var(--fg);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18);
+  font-size: 0.9rem;
+  line-height: 1.4;
+  text-align: center;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, 0.5rem);
+  transition: opacity 0.15s ease, transform 0.15s ease, visibility 0.15s ease;
+}
+
+.site-toast.is-visible {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+}
+
+:root[data-theme="dark"] .site-toast {
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.55);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-toast {
+    transition: none;
+  }
+}
+
+.notice {
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--code-bg);
+}
+
+.noscript {
+  margin: 1rem;
+  padding: 1rem;
+  border: 1px solid #fca5a5;
+  border-radius: var(--radius);
+  background: #fef2f2;
+}
+
+:root[data-theme="dark"] .noscript {
+  border-color: #7f1d1d;
+  background: #2a1215;
+}
+
+/* Радиальная смена темы: новый кадр раскрывается кругом от точки нажатия.
+   Координаты и радиус задаёт app.js перед document.startViewTransition. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
+  animation: theme-reveal 0.55s ease-in;
+}
+
+@keyframes theme-reveal {
+  from {
+    clip-path: circle(0px at var(--theme-x) var(--theme-y));
+  }
+
+  to {
+    clip-path: circle(var(--theme-r) at var(--theme-x) var(--theme-y));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
+  }
+}

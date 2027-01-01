@@ -6,6 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const SITE = path.resolve(__dirname, "..");
+const { readLinkedStyles } = require("./helpers/site-styles");
 
 function readSite(name) {
   return fs.readFileSync(path.join(SITE, name), "utf8");
@@ -13,7 +14,7 @@ function readSite(name) {
 
 test("полоса изменённых строк: разметка, база из scene.code и модуль diff", () => {
   const app = readSite("app.js");
-  const css = readSite("style.css");
+  const css = readLinkedStyles();
   const html = readSite("index.html");
 
   assert.match(app, /function codeMarksHtml\(base, current\) \{/);

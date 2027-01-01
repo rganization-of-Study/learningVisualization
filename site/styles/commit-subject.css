@@ -1,0 +1,273 @@
+/* Тема коммита — одна неразрывная строка `тип(раздел): сообщение`, но
+   визуально разделённая на три части-поля. Рамок и заливок нет, как у
+   инлайн-редакторов названий: у каждой части своя тонкая линия снизу,
+   которая появляется на hover и становится акцентной в фокусе. */
+.commit-subject {
+  display: flex;
+  align-items: stretch;
+  flex-wrap: nowrap;
+  gap: 0.5rem;
+  width: 100%;
+  min-width: 0;
+  font-size: 0.95rem;
+  line-height: 1.5;
+  white-space: nowrap;
+  cursor: text;
+}
+
+/* Часть строки темы: тип, раздел или сообщение. Общая высота и общая
+   линия снизу задаются одинаковыми padding и line-height, а не общей
+   границей строки. */
+.commit-subject-part {
+  display: inline-flex;
+  align-items: baseline;
+  min-width: 0;
+  padding: 0.3rem 0 0.35rem;
+  border-bottom: 1px solid transparent;
+}
+
+.commit-subject-part:hover {
+  border-bottom-color: var(--line);
+}
+
+.commit-subject-part:focus-within {
+  border-bottom-color: var(--accent);
+}
+
+/* Фокус в строке темы показывают акцентная каретка и линия снизу — как в
+   инлайн-редакторах названий. Кольцо :focus-visible здесь лишнее, но правило
+   должно быть специфичнее `.commit-dialog :focus-visible`, чтобы не отключать
+   рамку у остальных контролов панели. `outline: 0` (а не `none`) ещё и
+   обнуляет ширину, поэтому computed-стиль остаётся без рамки целиком. */
+.commit-dialog .commit-subject :focus-visible {
+  outline: 0;
+}
+
+/* Тип: видимый код и прозрачный нативный select поверх него. Так остаются
+   системный список с полными подписями и обычная клавиатурная навигация. */
+.commit-subject-type {
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
+  inline-size: 9.6ch;
+  min-inline-size: 9.6ch;
+  /* Зазор до следующей части даёт `gap` строки: отдельный margin здесь
+     вернул бы двойной отступ. */
+  flex: 0 0 auto;
+  cursor: pointer;
+}
+
+.commit-subject-type-value {
+  color: var(--accent);
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.commit-subject-type::after {
+  content: "";
+  position: absolute;
+  right: 0.1rem;
+  top: 50%;
+  width: 0.42em;
+  height: 0.42em;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: translateY(-70%) rotate(45deg);
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.commit-subject-type:focus-within .commit-subject-type-value {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.commit-subject-type-select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+/* Раздел в скобках: необязательный, автошириной по значению. */
+.commit-subject-scope-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  max-inline-size: 16ch;
+}
+
+.commit-subject-scope {
+  width: 6ch;
+  min-width: 1ch;
+  max-width: 16ch;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  outline: none;
+  caret-color: var(--accent);
+}
+
+.commit-subject-scope:focus {
+  color: var(--fg);
+}
+
+.commit-subject-scope::placeholder {
+  color: var(--muted);
+  opacity: 0;
+}
+
+.commit-subject-scope:focus::placeholder {
+  opacity: 0.65;
+}
+
+.commit-subject-scope-ghost {
+  position: absolute;
+  left: 0;
+  top: 0;
+  visibility: hidden;
+  white-space: pre;
+  font: inherit;
+  pointer-events: none;
+}
+
+.commit-subject-paren {
+  color: var(--muted);
+  flex: 0 0 auto;
+}
+
+/* Пустой раздел: скобок нет даже в фокусе, но в поле можно попасть
+   и увидеть placeholder. */
+.commit-subject-scope-wrap.is-empty .commit-subject-paren {
+  display: none;
+}
+
+.commit-subject-scope-wrap.is-empty:not(:focus-within) .commit-subject-scope {
+  width: 3ch;
+  min-width: 3ch;
+}
+
+.commit-subject-scope-wrap.is-empty:focus-within .commit-subject-scope {
+  width: 7ch;
+}
+
+.commit-subject-colon {
+  color: var(--muted);
+  white-space: pre;
+  flex: 0 0 auto;
+}
+
+.commit-subject-message-wrap {
+  flex: 1 1 0;
+}
+
+.commit-subject-message {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 4ch;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  outline: none;
+  caret-color: var(--accent);
+  text-overflow: ellipsis;
+}
+
+.commit-subject-message::placeholder {
+  color: var(--muted);
+  opacity: 0.75;
+}
+
+.commit-subject-note {
+  margin: var(--commit-space-sm) 0 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.commit-subject-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin: var(--commit-space-xs) 0 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.commit-subject-count {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Переполнение лимита: линии всех частей и счётчик меняют цвет, текст
+   остаётся читаемым. Правило идёт после :focus-within, чтобы
+   предупреждение не перекрывалось акцентом. */
+.commit-subject.is-over-limit .commit-subject-part {
+  border-bottom-color: #b45309;
+}
+
+.commit-subject.is-over-limit .commit-subject-count {
+  color: #b45309;
+}
+
+:root[data-theme="dark"] .commit-subject.is-over-limit .commit-subject-part {
+  border-bottom-color: #fbbf24;
+}
+
+:root[data-theme="dark"] .commit-subject.is-over-limit .commit-subject-count {
+  color: #fbbf24;
+}
+
+.commit-subject-hint {
+  margin: var(--commit-space-xs) 0 0;
+  color: #b45309;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+:root[data-theme="dark"] .commit-subject-hint {
+  color: #fbbf24;
+}
+
+/* Системные контрастные цвета: прозрачный select не виден, поэтому
+   показываем нативный элемент поверх кода. Select остаётся absolute
+   внутри контейнера типа: иначе полный текст option растягивает его
+   на ~290px и он перекрывает раздел и сообщение. */
+@media (forced-colors: active) {
+  .commit-subject-type-value,
+  .commit-subject-type::after {
+    visibility: hidden;
+  }
+
+  .commit-subject-type-select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 1;
+  }
+
+  /* В контрастном режиме линия снизу может слиться с фоном, поэтому
+     возвращаем системную рамку — только вокруг контролов строки темы. */
+  .commit-dialog .commit-subject :focus-visible {
+    outline: 2px solid CanvasText;
+    outline-offset: 1px;
+  }
+}

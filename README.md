@@ -57,7 +57,7 @@ Scenebook/
 │   └── new_conspect.py
 ├── site/                          # статический сайт навигации
 │   ├── index.html
-│   ├── style.css
+│   ├── styles/                    # тематические CSS-модули; порядок задаёт index.html
 │   ├── app.js
 │   ├── comments.js                # публичное чтение GitHub Issues
 │   ├── config.js
@@ -163,6 +163,11 @@ node --test
 Сайт полностью статический: `site/data.js` собирается из `data/` скриптом
 `tools/build_site.py` и коммитится в репозиторий. Поэтому сайт работает
 и при открытии `index.html` напрямую, и на GitHub Pages.
+
+Стили разбиты на тематические модули в `site/styles/`; `site/index.html`
+подключает их последовательными `<link rel="stylesheet">`. Порядок ссылок —
+это порядок каскада, поэтому переставлять модули без проверки нельзя.
+Тесты собирают CSS в порядке ссылок из `index.html` общим helper'ом.
 
 Комментарии к фрагментам — это публичные GitHub Issues репозитория с общей
 меткой `comment` (имя метки задаёт `commentsLabel` в `site/config.js`).

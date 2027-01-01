@@ -6,6 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const SITE = path.resolve(__dirname, "..");
+const { readLinkedStyles } = require("./helpers/site-styles");
 
 function readSite(name) {
   return fs.readFileSync(path.join(SITE, name), "utf8");
@@ -15,7 +16,7 @@ function readSite(name) {
 function cssRule(css, selector) {
   const marker = selector + " {";
   const start = css.indexOf(marker);
-  assert.notEqual(start, -1, "в style.css нет правила " + selector);
+  assert.notEqual(start, -1, "в подключённых стилях нет правила " + selector);
   const end = css.indexOf("}", start);
   assert.notEqual(end, -1, "не закрыта скобка у " + selector);
   return css.slice(start, end + 1);
@@ -101,7 +102,7 @@ test("кнопка AI — inline SVG в строке #scene-title справа",
 });
 
 test("подложка центрирует панель, высота подстраивается под содержимое и ограничена вьюпортом", () => {
-  const css = readSite("style.css");
+  const css = readLinkedStyles();
   const app = readSite("app.js");
   const backdrop = cssRule(css, ".prompt-backdrop");
   const panel = cssRule(css, ".prompt-panel");
@@ -221,7 +222,7 @@ test("подложка центрирует панель, высота подс�
 });
 
 test("скроллбар панели тонкий, тематический и остаётся видимым в Firefox и Chromium/WebKit", () => {
-  const css = readSite("style.css");
+  const css = readLinkedStyles();
   const body = cssRule(css, ".prompt-panel-body");
 
   // Тематические переменные заданы для светлой и тёмной темы, поэтому

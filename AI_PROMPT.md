@@ -518,7 +518,7 @@ GitHub Search по пути из `scene.file` и проверяет метку �
     абсолютным слоем `.code-marks` (`.code-mark.is-added/is-modified`),
     deleted — 2px на границе (`.code-mark.is-deleted`). Высота и смещение
     считаются как `calc(var(--code-line-height) * 1em * N)`: межфайловый
-    контракт `--code-line-height` (`style.css` ↔ `app.js`) меняй только
+    контракт `--code-line-height` (`site/styles/tokens.css` ↔ `app.js`) меняй только
     вместе с `line-height`/`font-size` кода, иначе полосы разъедутся с
     номерами. Полосы только визуальные: gutter лежит в
     `aria-hidden="true"` и ничего не озвучивает.
@@ -1039,7 +1039,7 @@ python tools/render_conspect.py <subject>/<conspect> --scene <id>
   `detail === 0` для программного `.click()`. Это не костыль: без проверки
   панель закрывается при отпускании ручки и ломает программное закрытие.
 - Размер, минимум, отступ и брейкпоинт (780×720, 420×320, 32px, 560px)
-  продублированы в `site/style.css` и `site/app.js`. `commitPanelDefaultSize()`
+  продублированы в CSS-модулях `site/styles/` и `site/app.js`. `commitPanelDefaultSize()`
   обязан совпадать с CSS: иначе закрытие панели запишет CSS-размер как «выбор
   пользователя». При правке CSS синхронизируй константы в app.js.
 - `commitPanelSize` хранится в `scenebook.commitPanelSize`; в

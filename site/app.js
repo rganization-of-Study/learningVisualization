@@ -42,7 +42,7 @@
   var LAYOUT_MIN = 720;
   var LAYOUT_MAX = 1800;
   var LAYOUT_DEFAULT = 1200;
-  // Совпадает с media query в style.css: там же скрыты маркеры.
+  // Совпадает с media query в styles/responsive.css: там же скрыты маркеры.
   var LAYOUT_NARROW = 860;
   var layoutWidth = LAYOUT_DEFAULT;
   var COMMIT_PANEL_SIZE_KEY = storageKey("commitPanelSize");
@@ -52,7 +52,7 @@
   var COMMIT_PANEL_MIN_HEIGHT = 320;
   // Совпадает с padding: 1rem у .commit-backdrop (html { font-size: 16px }).
   var COMMIT_PANEL_INSET = 32;
-  // Совпадает с media query в style.css: на ≤560px панель занимает весь экран.
+  // Совпадает с media query в styles/commit-footer.css: на ≤560px панель занимает весь экран.
   var COMMIT_PANEL_MOBILE = 560;
   var STATUS_KEY = storageKey("statusOverrides");
   var NARRATION_KEY = storageKey("narrationEdits");
@@ -6018,7 +6018,7 @@
   // Одна подсказка на документ: текст лежит в data-longhint элемента, а
   // показывается она после задержки при наведении, долгом нажатии на
   // touch-экране или сразу при фокусе с клавиатуры. Позицию считает
-  // скрипт, стили — .long-hint в style.css.
+  // скрипт, стили — .long-hint в styles/overlays.css.
   var LONG_HINT_DELAY = 650;
   // Смещение пальца в пикселях, после которого долгое нажатие отменяется:
   // иначе прокрутка списка показывала бы подсказку вместо скролла.
