@@ -1667,6 +1667,10 @@ window.LEARNING_PATCH = (function () {
     };
     var subjectByDir = {};
     var conspectByDir = {};
+    // Конспекты-черновики, которые не попали в план. Их сцены должны
+    // говорить о пропущенном родителе, а не о том, что конспекта будто бы
+    // не существует.
+    var skippedConspects = {};
     var plannedFiles = {};
     var draftFiles = {};
 
@@ -1680,6 +1684,11 @@ window.LEARNING_PATCH = (function () {
       if (result.skipped.indexOf(message) === -1) {
         result.skipped.push(message);
       }
+    }
+
+    function skipConspect(dir, message) {
+      skippedConspects[dir] = true;
+      skip(message);
     }
 
     function reserve(path) {
@@ -1817,28 +1826,29 @@ window.LEARNING_PATCH = (function () {
       var id = typeof record.id === "string" ? record.id.trim() : "";
       var title = typeof record.title === "string" ? record.title.trim() : "";
       if (!KEBAB_RE.test(subjectId)) {
-        skip("Черновик конспекта «" + (title || dir) + "» пропущен: неверный предмет.");
+        skipConspect(dir, "Черновик конспекта «" + (title || dir) + "» пропущен: неверный предмет.");
         return;
       }
       var subject = subjectByDir["data/" + subjectId];
       if (!subject) {
-        skip("Черновик конспекта «" + (title || dir) + "» пропущен: предмет не найден.");
+        skipConspect(dir, "Черновик конспекта «" + (title || dir) + "» пропущен: предмет не найден.");
         return;
       }
       if (!KEBAB_RE.test(id) || !title) {
-        skip("Черновик конспекта «" + (title || dir) + "» пропущен: неверный id или название.");
+        skipConspect(dir, "Черновик конспекта «" + (title || dir) + "» пропущен: неверный id или название.");
         return;
       }
       var targetDir = subject.dir + "/" + id;
       if (dir !== targetDir) {
-        skip(
+        skipConspect(
+          dir,
           "Черновик конспекта «" + title + "» пропущен: путь " + dir +
             " не совпадает с " + targetDir + "."
         );
         return;
       }
       if (hasOwn(conspectByDir, dir) || hasOwn(index.conspectByDir, dir)) {
-        skip("Черновик конспекта «" + title + "» пропущен: папка " + dir + " уже есть.");
+        skipConspect(dir, "Черновик конспекта «" + title + "» пропущен: папка " + dir + " уже есть.");
         return;
       }
       var meta = isObject(edits.conspectMeta[dir]) ? edits.conspectMeta[dir] : {};
@@ -1849,7 +1859,8 @@ window.LEARNING_PATCH = (function () {
         text(record.description, "").trim()
       );
       if (!description) {
-        skip(
+        skipConspect(
+          dir,
           "Черновик конспекта «" + title + "» пропущен: не заполнено описание " +
             "(check_data.py его не примет)."
         );
@@ -1886,6 +1897,7 @@ window.LEARNING_PATCH = (function () {
         return;
       }
       var conspect = conspectByDir[dir];
+      var parentSkipped = hasOwn(skippedConspects, dir);
       list.forEach(function (raw) {
         if (!isObject(raw)) {
           return;
@@ -1894,10 +1906,17 @@ window.LEARNING_PATCH = (function () {
         var title = typeof raw.title === "string" ? raw.title.trim() : "";
         var label = title || id || "без id";
         if (!conspect) {
-          skip(
-            "Черновик фрагмента «" + label + "» пропущен: конспект " + dir +
-              " не найден."
-          );
+          if (parentSkipped) {
+            skip(
+              "Черновик фрагмента «" + label + "» пропущен: родительский конспект " +
+                "пропущен (см. причину выше)."
+            );
+          } else {
+            skip(
+              "Черновик фрагмента «" + label + "» пропущен: конспект " + dir +
+                " не найден."
+            );
+          }
           return;
         }
         var match = DRAFT_ID_RE.exec(id);

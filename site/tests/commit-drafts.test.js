@@ -149,6 +149,65 @@ test("черновик конспекта в реальном предмете: 
   assert.equal(state.visible, true);
 });
 
+test("фрагмент пропущенного конспекта ссылается на родителя, а не на отсутствие конспекта", () => {
+  const api = patchApi();
+  const result = plan(api, {
+    localConspects: {
+      [LOCAL_CONSPECT_DIR]: localConspect("mathematics", "local-1", ""),
+    },
+    localScenes: {
+      [LOCAL_CONSPECT_DIR]: [
+        { id: "00_draft", title: "Новый фрагмент", code: sceneCode("DraftScene") },
+      ],
+    },
+  });
+
+  assert.equal(result.files.length, 0);
+  assert.ok(
+    result.skipped.some(function (message) {
+      return /Черновик конспекта «Новый конспект» пропущен: не заполнено описание/.test(message);
+    })
+  );
+  assert.ok(
+    result.skipped.some(function (message) {
+      return /Черновик фрагмента «Новый фрагмент» пропущен: родительский конспект пропущен/.test(
+        message
+      );
+    })
+  );
+  assert.ok(
+    !result.skipped.some(function (message) {
+      return message.indexOf("конспект " + LOCAL_CONSPECT_DIR + " не найден") !== -1;
+    }),
+    "не должно быть ложного «конспект … не найден»"
+  );
+  assert.ok(
+    !result.skipped.some(function (message) {
+      return /SCENE_META/.test(message);
+    }),
+    "валидный фрагмент не проверяется дальше пропущенного родителя"
+  );
+  assert.equal(result.skipped.length, 2);
+  const state = api.commitPlanState(result);
+  assert.equal(state.files, 0);
+  assert.equal(state.skipped, 2);
+  assert.equal(state.visible, true);
+
+  const orphan = plan(api, {
+    localScenes: {
+      [LOCAL_CONSPECT_DIR]: [
+        { id: "00_draft", title: "Новый фрагмент", code: sceneCode("DraftScene") },
+      ],
+    },
+  });
+  assert.ok(
+    orphan.skipped.some(function (message) {
+      return message.indexOf("конспект " + LOCAL_CONSPECT_DIR + " не найден") !== -1;
+    }),
+    "без записи конспекта сообщение «не найден» остаётся"
+  );
+});
+
 test("черновик конспекта в реальном предмете с валидным фрагментом становится патчем", async () => {
   const api = patchApi();
   const result = plan(api, {

@@ -186,6 +186,7 @@ test("app.js: кнопку коммита показывают и файлы п�
   assert.match(app, /var state = commitPlanInfo\(plan\);/);
   assert.match(app, /button\.hidden = !state\.visible;/);
   assert.match(app, /if \(!state\.visible\) \{/);
+  assert.match(app, /"Коммит изменений: файлов в плане — " \+ count/);
   assert.match(app, /commitSetSkippedSummary\(\);/);
   assert.match(app, /commitFullPlan\.skipped && commitFullPlan\.skipped\.length/);
   assert.match(app, /"Пропущено: " \+ item/);
