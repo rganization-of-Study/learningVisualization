@@ -28,7 +28,7 @@ data/                          исходники конспектов
       scenes/
         NN_slug.py             фрагмент = ровно одна сцена Manim
 tools/                         инструменты (Python 3.10+, stdlib)
-site/                          статический сайт; data.js генерируется, comments.js читает GitHub Issues
+site/                          статический сайт; data.js генерируется, comments.js и comments/ читают GitHub Issues
 site/tests/                    Node-тесты (node:test, без зависимостей)
 .github/workflows/             CI, тесты и публикация сайта
 README.md                      описание для людей
@@ -96,7 +96,8 @@ class LimitDefinition(Scene):
 (`commentsLabel` в `site/config.js`): один верхний комментарий — одна Issue,
 ответы — её комментарии. Сайт читает GitHub REST API без токена и только
 GET-запросами; OAuth, Worker, сессий, CSRF и секретов нет. На странице
-фрагмента `site/comments.js` (подключается до `app.js`) ищет Issues через
+фрагмента `site/comments.js` (агрегатор UMD-частей из `site/comments/`,
+подключается до `app.js`) ищет Issues через
 GitHub Search по пути из `scene.file` и проверяет метку и строку
 `**Фрагмент:**` в теле (поддерживается скрытый `page_id`). Первые служебные
 строки Issue не показываются, метки кроме `comment` выводятся тегами,
@@ -190,8 +191,8 @@ GitHub Search по пути из `scene.file` и проверяет метку �
 
 1. HTML/CSS/JS без сборщиков и внешних CDN.
 2. Данные конспектов — только из `window.LEARNING_DATA` (`site/data.js`).
-   Комментарии — из публичного GitHub REST API в `site/comments.js`;
-   в `data.js` их нет.
+   Комментарии — из публичного GitHub REST API в `site/comments/`
+   (публичная точка входа — агрегатор `site/comments.js`); в `data.js` их нет.
 3. Настройки — в `site/config.js` (репозиторий, ветка, метка комментариев,
    `comments.cacheTtlMs` и лимиты пагинации).
 4. Экранируй пользовательские строки при вставке в DOM. Для Markdown
@@ -438,9 +439,18 @@ GitHub Search по пути из `scene.file` и проверяет метку �
    ребёнка включает новых родителей; путь, пропущенный планом, перестаёт
    быть выбранным и попадает в `skipped`.
 10. Комментарии к фрагментам — только чтение публичных GitHub Issues.
-    `site/comments.js` (UMD, подключается до `app.js`, в Node доступен через
-    `require`) экспортирует `window.LEARNING_COMMENTS`: безопасный Markdown,
-    `pageIdForScene`, разбор тела Issue, GitHub-клиент, `viewHtml`, `mount`.
+    `site/comments.js` (UMD-агрегатор, подключается до `app.js`, в Node
+    доступен через `require`) экспортирует `window.LEARNING_COMMENTS`:
+    безопасный Markdown, `pageIdForScene`, разбор тела Issue, GitHub-клиент,
+    `viewHtml`, `mount`. Части лежат в `site/comments/` (constants, text,
+    markdown, markdown-blocks, issues, urls, github, client-cache,
+    client-index, client-scene, client, html, clipboard, index-reader,
+    mount): в браузере `index.html` подключает их обычными `<script>` до
+    агрегатора через namespace `LEARNING_COMMENTS_PARTS`, в Node — `require`.
+    `createCommentsClient` собран из транспорта, кеша страницы, индекса и
+    загрузчика. Части не трогают DOM при загрузке; fetch/storage/часы/root
+    передаются параметрами. Новую часть подключай в namespace, index.html и
+    агрегатор; каждый файл части держи меньше 500 строк.
     Связь с Issue: метка `commentsLabel` (сейчас `comment`) + путь
     `**Фрагмент:**` в теле (сравнивается с `scene.file`; старый формат
     обязателен) или скрытый маркер `learning-comments:page_id=...`.
@@ -462,7 +472,8 @@ GitHub Search по пути из `scene.file` и проверяет метку �
 
     Счётчики комментариев (`renderCommentsStat`, `renderMetaComments`,
     `renderSceneCommentsBadge`) берут числа из общего индекса репозитория
-    (`createCommentIndexReader` в `comments.js`): `count()` для фрагмента,
+    (`createCommentIndexReader` в `site/comments/index-reader.js`, публично
+    через `comments.js`): `count()` для фрагмента,
     `total()`/`totalAll()` для агрегатов. Индекс строится одним поисковым
     запросом по метке (`is:issue label:<commentsLabel>`, по 100 Issues на
     страницу, лимит — `comments.indexPageLimit`) и не запрашивает детали
@@ -1237,7 +1248,8 @@ python tools/render_conspect.py <subject>/<conspect> --scene <id>
 ### Копирование
 
 - SVG, подписи и задержка 1500 мс продублированы между `app.js` и
-  `comments.js`, сигнатуры `copyTextToClipboard` разные. У каждого кодового
+  `comments/constants.js` (копирование — `comments/clipboard.js`),
+  сигнатуры `copyTextToClipboard` разные. У каждого кодового
   блока свой `role="status"`, touch-target кнопок — 24×24 px. Копирование
   комментария берёт `code.textContent`: будущая подсветка или номера строк
   попадут в копию. Тестовые точки: `mount` принимает

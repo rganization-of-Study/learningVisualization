@@ -42,6 +42,11 @@
 - стили `site/style.css` разбиты на тематические модули в `site/styles/`;
   `site/index.html` подключает их последовательными `<link rel="stylesheet">`
   в прежнем порядке каскада, а тесты собирают CSS через общий helper.
+- код комментариев `site/comments.js` разбит на UMD-части в `site/comments/`;
+  агрегатор остался прежней точкой входа (`window.LEARNING_COMMENTS` и
+  `require`), части подключаются обычными `<script>` до него.
+  `createCommentsClient` собран из транспорта, кеша, индекса и загрузчика,
+  а `site/tests/client.test.js` разделён на тесты запросов и кеша.
 
 ## 0.12.3 — 2027-01-02
 

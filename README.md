@@ -59,7 +59,8 @@ Scenebook/
 │   ├── index.html
 │   ├── styles/                    # тематические CSS-модули; порядок задаёт index.html
 │   ├── app.js
-│   ├── comments.js                # публичное чтение GitHub Issues
+│   ├── comments.js                # агрегатор публичного чтения GitHub Issues
+│   ├── comments/                  # UMD-части комментариев; порядок задаёт index.html
 │   ├── config.js
 │   ├── identity.js                # имя, namespace ключей и миграция данных
 │   ├── data.js                    # генерируется tools/build_site.py
@@ -168,6 +169,13 @@ node --test
 подключает их последовательными `<link rel="stylesheet">`. Порядок ссылок —
 это порядок каскада, поэтому переставлять модули без проверки нельзя.
 Тесты собирают CSS в порядке ссылок из `index.html` общим helper'ом.
+
+Код комментариев разбит на UMD-части в `site/comments/`: константы и текст,
+Markdown, разбор Issues и URL, GitHub-транспорт, кеш страницы, индекс
+счётчиков, HTML, копирование и mount. `site/index.html` подключает части
+обычными `<script>` в порядке зависимостей, а `site/comments.js` остаётся
+точкой входа и собирает прежний `window.LEARNING_COMMENTS`; в Node его
+`require` возвращает тот же объект из частей.
 
 Комментарии к фрагментам — это публичные GitHub Issues репозитория с общей
 меткой `comment` (имя метки задаёт `commentsLabel` в `site/config.js`).
