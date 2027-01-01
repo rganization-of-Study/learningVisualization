@@ -2333,7 +2333,8 @@ pre code {
 
 .comments-cta-hint {
   flex: 1 1 100%;
-  margin: 0;
+  /* Дополнительный шаг 4 px к row-gap 0.5rem: подсказка ниже действий. */
+  margin: 0.25rem 0 0;
   color: var(--muted);
   font-size: 0.8rem;
 }

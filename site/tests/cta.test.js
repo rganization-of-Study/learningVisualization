@@ -33,6 +33,16 @@ function ruleBody(css, selector) {
   return match ? match[1] : null;
 }
 
+function topMarginPx(rule) {
+  const explicit = /(?:^|;)\s*margin-top:\s*([^;]+)/.exec(rule);
+  const shorthand = /(?:^|;)\s*margin:\s*([^;]+)/.exec(rule);
+  const value = explicit ? explicit[1].trim() : shorthand ? shorthand[1].trim().split(/\s+/)[0] : null;
+  if (!value) return null;
+  const match = /^(\d*\.?\d+)(rem|px)$/.exec(value);
+  if (!match) return null;
+  return parseFloat(match[1]) * (match[2] === "rem" ? 16 : 1);
+}
+
 test("CTA: «Все комментарии» идёт первой, «Оставить комментарий» — второй, подсказка — внизу", () => {
   const cta = ctaMarkup();
   const allIndex = cta.indexOf("Все комментарии в Issues");
@@ -67,4 +77,22 @@ test("CTA: flex-раскладка прижимает действия к пра
   // На узких экранах основная кнопка остаётся во всю ширину, а общий
   // flex-контейнер по-прежнему выравнивает оставшиеся действия справа.
   assert.match(css, /\.comments-cta \.button\s*\{[^}]*width:\s*100%/);
+});
+
+test("CTA: подсказка опущена отдельным верхним отступом, зазор действий не тронут", () => {
+  const css = fs.readFileSync(STYLE_PATH, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const cta = ruleBody(css, "\\.comments-cta");
+  const hint = ruleBody(css, "\\.comments-cta-hint");
+  assert.ok(cta, "нет правила .comments-cta");
+  assert.ok(hint, "нет правила .comments-cta-hint");
+
+  // Между действиями остаётся прежний row-gap 0.5rem: трогаем только подсказку.
+  assert.match(cta, /gap:\s*0\.5rem\s+1rem/);
+
+  // Новый отступ задан свойством, а не измерением: он положительный и лежит
+  // на 4-px сетке, поэтому подсказка становится ниже действий.
+  const top = topMarginPx(hint);
+  assert.ok(top !== null, "верхний отступ подсказки должен быть задан в rem или px");
+  assert.ok(top > 0, "верхний отступ подсказки должен быть положительным");
+  assert.equal(top % 4, 0, "верхний отступ подсказки должен держаться 4-px сетки");
 });
