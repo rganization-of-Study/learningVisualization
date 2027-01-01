@@ -1612,13 +1612,13 @@
       return "";
     }
     var html = '<div class="comments-cta">';
-    if (newIssueUrl) {
-      html += '<a class="button comments-new-issue" href="' + escapeHtml(newIssueUrl) +
-        '" target="_blank" rel="noopener noreferrer">Оставить комментарий в GitHub Issues</a>';
-    }
     if (allUrl) {
       html += '<a class="comments-all-link" href="' + escapeHtml(allUrl) +
         '" target="_blank" rel="noopener noreferrer">Все комментарии в Issues ↗</a>';
+    }
+    if (newIssueUrl) {
+      html += '<a class="button comments-new-issue" href="' + escapeHtml(newIssueUrl) +
+        '" target="_blank" rel="noopener noreferrer">Оставить комментарий в GitHub Issues</a>';
     }
     html += '<p class="comments-cta-hint">Сайт только читает GitHub. Написать комментарий, ответить ' +
       "или поставить реакцию можно на GitHub.</p></div>";
@@ -1851,7 +1851,7 @@
   }
 
   return {
-    version: "0.11.1",
+    version: "0.11.2",
     COMMENT_LABEL_DEFAULT: COMMENT_LABEL_DEFAULT,
     DEFAULT_CACHE_TTL_MS: DEFAULT_CACHE_TTL_MS,
     COMMENT_PLACEHOLDER: COMMENT_PLACEHOLDER,
