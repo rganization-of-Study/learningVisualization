@@ -2466,6 +2466,29 @@ body.code-fullscreen-open {
   overflow-wrap: normal;
 }
 
+/* Кодовый блок комментария или ответа: кнопка копирования в правом верхнем
+   углу. Обёртка держит прежний внешний отступ (у <pre> он снят), а верхний
+   padding у <pre> освобождает место под кнопку 1.5rem + 0.25rem, поэтому
+   она не наезжает на первую строку кода. max-width/overflow-x у <pre>
+   остаются прежними. */
+.comment-code-block {
+  position: relative;
+  max-width: 100%;
+  margin: 0.5rem 0;
+}
+
+.comment-code-block > pre {
+  margin: 0;
+  padding-top: 2rem;
+}
+
+.comment-code-block .comment-code-copy {
+  position: absolute;
+  top: 0.25rem;
+  right: 0.5rem;
+  z-index: 2;
+}
+
 .comment-md a {
   color: var(--accent);
   overflow-wrap: anywhere;

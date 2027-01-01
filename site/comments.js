@@ -65,6 +65,19 @@
     "июля", "августа", "сентября", "октября", "ноября", "декабря",
   ];
 
+  // Кнопка копирования в кодовом блоке комментария. Разметка статическая:
+  // текст кода в HTML-атрибуты не попадает, кнопка берёт его из DOM
+  // (code.textContent) в момент клика.
+  var COPY_CODE_LABEL = "Скопировать код";
+  var COPIED_CODE_LABEL = "Код скопирован";
+  var COPY_PROMPT_HINT = "Скопируйте код:";
+  // Сколько кнопка показывает успех, как у кнопки копирования кода фрагмента.
+  var COPY_FEEDBACK_MS = 1500;
+  var COPY_ICON_SVG =
+    '<svg class="icon-button-icon icon-button-icon-main" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+  var COPY_DONE_SVG =
+    '<svg class="icon-button-icon icon-button-icon-alt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg>';
+
   /* ------------------------------------------------------------------ */
   /* Базовые помощники                                                    */
   /* ------------------------------------------------------------------ */
@@ -84,6 +97,24 @@
 
   function normalizeNewlines(value) {
     return String(value == null ? "" : value).replace(/\r\n?/g, "\n");
+  }
+
+  // Fenced code block комментария/ответа: обёртка нужна для абсолютной
+  // кнопки в правом верхнем углу, <pre><code> остаётся прежним. Язык после
+  // ``` по-прежнему не используется — подписи и заголовка у блока нет.
+  function renderCodeBlock(code) {
+    return (
+      '<div class="comment-code-block">' +
+      '<button type="button" class="icon-button copy-button comment-code-copy" ' +
+      'data-comments-action="copy-code" aria-label="' + escapeHtml(COPY_CODE_LABEL) +
+      '" title="' + escapeHtml(COPY_CODE_LABEL) + '">' +
+      COPY_ICON_SVG +
+      COPY_DONE_SVG +
+      "</button>" +
+      '<span class="visually-hidden" role="status" data-comments-code-status></span>' +
+      "<pre><code>" + escapeHtml(code) + "</code></pre>" +
+      "</div>"
+    );
   }
 
   /* ------------------------------------------------------------------ */
@@ -473,7 +504,7 @@
           codeLines.push(lines[cursor]);
           cursor += 1;
         }
-        output.push("<pre><code>" + escapeHtml(codeLines.join("\n")) + "</code></pre>");
+        output.push(renderCodeBlock(codeLines.join("\n")));
         continue;
       }
 
@@ -2036,6 +2067,102 @@
     };
   }
 
+  /* ------------------------------------------------------------------ */
+  /* Копирование кода комментария                                         */
+  /* ------------------------------------------------------------------ */
+
+  // Запасной путь для браузеров без navigator.clipboard (небезопасный
+  // контекст, старые движки). Возвращает true, если копирование удалось.
+  function legacyCopyText(text) {
+    if (typeof document === "undefined" || !document || typeof document.createElement !== "function") {
+      return false;
+    }
+    var area = document.createElement("textarea");
+    if (!area || !area.style) {
+      return false;
+    }
+    area.value = text;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.left = "-9999px";
+    if (!document.body || typeof document.body.appendChild !== "function") {
+      return false;
+    }
+    document.body.appendChild(area);
+    var copied = false;
+    try {
+      if (typeof area.select === "function") {
+        area.select();
+      }
+      copied = typeof document.execCommand === "function" && !!document.execCommand("copy");
+    } catch (error) {
+      copied = false;
+    }
+    document.body.removeChild(area);
+    return copied;
+  }
+
+  function promptCopyText(text) {
+    if (!root || typeof root.prompt !== "function") {
+      return false;
+    }
+    root.prompt(COPY_PROMPT_HINT, text);
+    return true;
+  }
+
+  // Копирование кода без поломки виджета: navigator.clipboard (или явно
+  // переданный clipboard), затем скрытая textarea + execCommand, затем
+  // prompt. onFail срабатывает и после prompt: успех в этом случае неизвестен.
+  // options.legacyCopy/options.promptCopy нужны тестам, чтобы не трогать
+  // реальные document.body и window.prompt.
+  function copyTextToClipboard(text, options, onDone, onFail) {
+    var settings = options || {};
+    var value = String(text == null ? "" : text);
+    var done = typeof onDone === "function" ? onDone : function () {};
+    var fail = typeof onFail === "function" ? onFail : function () {};
+
+    function finish() {
+      try {
+        done();
+      } catch (error) {}
+    }
+
+    function fallback() {
+      var legacy = typeof settings.legacyCopy === "function" ? settings.legacyCopy : legacyCopyText;
+      var prompt = typeof settings.promptCopy === "function" ? settings.promptCopy : promptCopyText;
+      var copied = false;
+      try {
+        copied = !!legacy(value);
+      } catch (error) {
+        copied = false;
+      }
+      if (copied) {
+        finish();
+        return;
+      }
+      try {
+        prompt(value);
+      } catch (error) {}
+      try {
+        fail();
+      } catch (error) {}
+    }
+
+    var clipboard = settings.clipboard;
+    if (clipboard === undefined) {
+      clipboard = typeof navigator !== "undefined" ? navigator.clipboard : null;
+    }
+    if (clipboard && typeof clipboard.writeText === "function") {
+      try {
+        Promise.resolve(clipboard.writeText(value)).then(finish, fallback);
+        return;
+      } catch (error) {
+        // Синхронное исключение writeText — переходим к запасным путям.
+      }
+    }
+    fallback();
+  }
+
   function mount(container, options) {
     var settings = options || {};
     var context = settings.context || null;
@@ -2048,14 +2175,132 @@
     var destroyed = false;
     var sequence = 0;
     var controller = null;
+    var copyTimers = [];
+    var copyFeedbackMs =
+      typeof settings.copyFeedbackMs === "number" && isFinite(settings.copyFeedbackMs) && settings.copyFeedbackMs >= 0
+        ? settings.copyFeedbackMs
+        : COPY_FEEDBACK_MS;
+    // copyText — точка внедрения для тестов; по умолчанию работает
+    // navigator.clipboard с запасными путями. settings.clipboard позволяет
+    // подменить только clipboard API, не трогая fallback.
+    var copyText = typeof settings.copyText === "function"
+      ? settings.copyText
+      : function (textValue, done, fail) {
+          copyTextToClipboard(textValue, { clipboard: settings.clipboard }, done, fail);
+        };
+
+    function clearCopyTimers() {
+      for (var index = 0; index < copyTimers.length; index += 1) {
+        root.clearTimeout(copyTimers[index].timer);
+      }
+      copyTimers = [];
+    }
 
     function render() {
       if (destroyed) {
         return;
       }
+      clearCopyTimers();
       container.innerHTML = viewHtml(state, {
         context: context,
         isScene: true,
+      });
+    }
+
+    function hasClass(node, name) {
+      if (!node) {
+        return false;
+      }
+      if (node.classList && typeof node.classList.contains === "function") {
+        return node.classList.contains(name);
+      }
+      var value = node.className;
+      return typeof value === "string" && (" " + value + " ").indexOf(" " + name + " ") !== -1;
+    }
+
+    function closestClass(node, name) {
+      var current = node;
+      while (current && current !== container) {
+        if (hasClass(current, name)) {
+          return current;
+        }
+        current = current.parentNode;
+      }
+      return null;
+    }
+
+    function queryWithin(from, selector) {
+      if (!from || typeof from.querySelector !== "function") {
+        return null;
+      }
+      try {
+        return from.querySelector(selector);
+      } catch (error) {
+        return null;
+      }
+    }
+
+    function findCodeNode(block) {
+      return queryWithin(block, "code");
+    }
+
+    function findStatusNode(block) {
+      return queryWithin(block, "[data-comments-code-status]");
+    }
+
+    function setCopyState(button, status, copied) {
+      if (button.classList && typeof button.classList.toggle === "function") {
+        button.classList.toggle("is-copied", copied);
+      }
+      var label = copied ? COPIED_CODE_LABEL : COPY_CODE_LABEL;
+      if (typeof button.setAttribute === "function") {
+        button.setAttribute("aria-label", label);
+        button.setAttribute("title", label);
+      }
+      if (status) {
+        status.textContent = copied ? label : "";
+      }
+    }
+
+    function scheduleCopyReset(button, status) {
+      for (var index = copyTimers.length - 1; index >= 0; index -= 1) {
+        if (copyTimers[index].button === button) {
+          root.clearTimeout(copyTimers[index].timer);
+          copyTimers.splice(index, 1);
+        }
+      }
+      var entry = { button: button };
+      entry.timer = root.setTimeout(function () {
+        var position = copyTimers.indexOf(entry);
+        if (position !== -1) {
+          copyTimers.splice(position, 1);
+        }
+        if (!destroyed) {
+          setCopyState(button, status, false);
+        }
+      }, copyFeedbackMs);
+      copyTimers.push(entry);
+    }
+
+    // Текст берётся из DOM (code.textContent), а не из HTML-атрибута:
+    // сущности уже раскодированы, сама кнопка в текст не попадает.
+    function copyCode(button) {
+      var block = closestClass(button, "comment-code-block");
+      var code = findCodeNode(block);
+      if (!block || !code) {
+        return;
+      }
+      var status = findStatusNode(block);
+      var value = code.textContent == null ? "" : String(code.textContent);
+      copyText(value, function () {
+        if (destroyed) {
+          return;
+        }
+        setCopyState(button, status, true);
+        scheduleCopyReset(button, status);
+      }, function () {
+        // Копирование не удалось: виджет продолжает работать, состояние
+        // успеха не показываем (пользователю уже показан prompt).
       });
     }
 
@@ -2125,6 +2370,11 @@
           event.preventDefault();
         }
         load(false);
+      } else if (action === "copy-code") {
+        if (typeof event.preventDefault === "function") {
+          event.preventDefault();
+        }
+        copyCode(target);
       }
     }
 
@@ -2141,6 +2391,7 @@
           } catch (error) {}
         }
         controller = null;
+        clearCopyTimers();
         container.removeEventListener("click", onClick);
         container.innerHTML = "";
       },
@@ -2166,6 +2417,7 @@
     safeHttpUrl: safeHttpUrl,
     renderMarkdown: renderMarkdown,
     renderInline: renderInline,
+    copyTextToClipboard: copyTextToClipboard,
     scenePageId: scenePageId,
     pageIdForScene: pageIdForScene,
     parseIssueBody: parseIssueBody,
