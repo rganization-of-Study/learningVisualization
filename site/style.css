@@ -153,6 +153,8 @@ html {
   /* Прокручиваемые контейнеры панели коммита — в общий тон сайта. */
   .commit-backdrop,
   .commit-dialog,
+  /* Тело панели промпта — её единственный вертикальный скроллер. */
+  .prompt-panel-body,
   pre,
   textarea {
     scrollbar-width: thin;
@@ -601,6 +603,35 @@ h2 {
   /* Chrome задаёт contenteditable собственный overflow-wrap: break-word;
      возвращаем `anywhere`, чтобы длинные токены переносились как в покое. */
   overflow-wrap: anywhere;
+}
+
+/* Заголовок фрагмента и кнопка промпта — одна строка. h1 остаётся
+   кликабельным только по своему тексту (flex: 0 1 auto), но может
+   сжиматься и переносить длинное слово; кнопка прижата вправо и не
+   сжимается. min-width: 0 обязателен: без него min-content длинного
+   неразрывного заголовка распирает строку и появляется горизонтальный скролл. */
+.scene-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.scene-title-row #scene-title {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.icon-button.scene-ai-toggle {
+  flex: 0 0 auto;
+  width: 2rem;
+  height: 2rem;
+  margin-top: 0.1rem;
+}
+
+.scene-ai-toggle .icon-button-icon {
+  width: 18px;
+  height: 18px;
 }
 
 /* Страницы фрагмента, конспекта и предмета, описание на главной: одинаковый
@@ -1597,6 +1628,74 @@ body.scene-dragging .scene-item h3 a {
 
 .prompt-preview pre {
   max-height: 360px;
+}
+
+/* Панель промпта для нейросети. Немодальная: страница и код остаются
+   доступны и не блокируются. Размер задан явно и не зависит от содержимого:
+   textarea, статус и раскрытый предпросмотр прокручиваются внутри
+   .prompt-panel-body, а не растягивают панель. Верхняя граница привязана
+   к нижней кромке кнопки заголовка (--prompt-panel-top выставляет
+   openPromptPanel): фиксированный top: 1rem на 1200px перекрыл бы саму
+   кнопку и кнопки шапки. Справа панель всегда в 1rem от края вьюпорта. */
+.prompt-panel {
+  --prompt-panel-top: 1rem;
+  position: fixed;
+  top: var(--prompt-panel-top);
+  right: 1rem;
+  z-index: 990;
+  display: flex;
+  flex-direction: column;
+  width: min(26rem, calc(100vw - 2rem));
+  height: min(38rem, calc(100vh - var(--prompt-panel-top) - 1rem));
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--bg);
+  color: var(--fg);
+  box-shadow: 0 20px 60px rgba(15, 23, 42, 0.32);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+:root[data-theme="dark"] .prompt-panel {
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7);
+}
+
+/* Атрибут hidden обязан побеждать display: flex панели. Предпросмотр
+   при этом остаётся в DOM: attachPromptTools находит его и обновляет
+   textContent ещё до открытия. */
+.prompt-panel[hidden] {
+  display: none;
+}
+
+.prompt-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 0 0 auto;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.prompt-panel-head h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.icon-button.prompt-panel-close {
+  flex: 0 0 auto;
+  width: 2rem;
+  height: 2rem;
+  margin-left: auto;
+}
+
+.prompt-panel-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 1rem;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
 }
 
 pre {

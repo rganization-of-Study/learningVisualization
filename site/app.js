@@ -1335,13 +1335,52 @@
     return lines.join("\n");
   }
 
+  // Панель промпта — немодальный диалог поверх страницы: .prompt-panel лежит
+  // в DOM вне потока (position: fixed) и по умолчанию скрыт атрибутом hidden.
+  // Кнопка в строке заголовка — единственный видимый вход в неё, поэтому
+  // весь прежний блок .prompt-tools (пожелание, статус, копирование и
+  // предпросмотр) переехал сюда целиком, без изменения id и логики.
+  var PROMPT_PANEL_OPEN_LABEL = "Открыть панель промпта для нейросети";
+  var PROMPT_PANEL_CLOSE_LABEL = "Закрыть панель промпта для нейросети";
+  var PROMPT_PANEL_OPEN_HINT =
+    "Открыть панель с промптом для нейросети. Escape закрывает панель и возвращает фокус на кнопку.";
+  var PROMPT_PANEL_CLOSE_HINT =
+    "Закрыть панель промпта для нейросети. Escape тоже закрывает её.";
+  var PROMPT_PANEL_ICON_SVG =
+    '<svg class="icon-button-icon icon-button-icon-main" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10 3.5l1.6 4.4 4.4 1.6-4.4 1.6L10 15.5l-1.6-4.4L4 9.5l4.4-1.6z"/><path d="M18.5 14v5"/><path d="M16 16.5h5"/><path d="M5.5 17v3"/><path d="M4 18.5h3"/></svg>';
+  var PROMPT_PANEL_CLOSE_ICON_SVG =
+    '<svg class="icon-button-icon icon-button-icon-alt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
+  var PROMPT_PANEL_X_SVG =
+    '<svg class="icon-button-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
+
+  function renderPromptToggle() {
+    return (
+      '<button type="button" class="icon-button scene-ai-toggle" id="scene-ai-toggle" ' +
+      'aria-controls="prompt-panel" aria-expanded="false" ' +
+      'aria-label="' + esc(PROMPT_PANEL_OPEN_LABEL) + '" ' +
+      'title="' + esc(PROMPT_PANEL_OPEN_LABEL) + '" ' +
+      'data-longhint="' + esc(PROMPT_PANEL_OPEN_HINT) + '">' +
+      PROMPT_PANEL_ICON_SVG +
+      PROMPT_PANEL_CLOSE_ICON_SVG +
+      "</button>"
+    );
+  }
+
   function renderPromptTools(subject, conspect, scene) {
     var hint = isLocalScene(scene)
       ? "Копирует контекст черновика: проект, путь, метаданные, озвучку и правила. Без пожелания в блоке «Задача» будет просьба составить фрагмент с нуля."
       : "Копирует контекст фрагмента: проект, путь, метаданные, озвучку и текущий код; внизу промпта — блок «Задача» с вашим пожеланием.";
     return (
-      '<section class="prompt-tools" id="prompt-tools">' +
-      "<h2>Промпт для нейросети</h2>" +
+      '<aside class="prompt-panel" id="prompt-panel" role="dialog" aria-modal="false" ' +
+      'aria-labelledby="prompt-panel-title" hidden>' +
+      '<div class="prompt-panel-head">' +
+      '<h2 id="prompt-panel-title">Промпт для нейросети</h2>' +
+      '<button type="button" class="icon-button prompt-panel-close" id="prompt-panel-close" ' +
+      'aria-label="' + esc(PROMPT_PANEL_CLOSE_LABEL) + '" title="Закрыть">' +
+      PROMPT_PANEL_X_SVG +
+      "</button>" +
+      "</div>" +
+      '<div class="prompt-panel-body">' +
       '<label class="prompt-wish-label" for="prompt-wish">Пожелание к правке (необязательно)</label>' +
       '<textarea id="prompt-wish" class="prompt-wish" rows="2" placeholder="Например: сделай подписи крупнее и добавь пример с расходящейся последовательностью"></textarea>' +
       '<p class="narration-actions">' +
@@ -1350,11 +1389,13 @@
       '">Скопировать промпт для нейросети</button>' +
       "</p>" +
       '<details class="prompt-preview"><summary>Показать текст промпта</summary><pre><code id="prompt-preview"></code></pre></details>' +
-      "</section>"
+      "</div>" +
+      "</aside>"
     );
   }
 
   function attachPromptTools(subject, conspect, scene) {
+    attachPromptPanel();
     var copyButton = document.getElementById("copy-prompt");
     var wishInput = document.getElementById("prompt-wish");
     var preview = document.getElementById("prompt-preview");
@@ -1395,6 +1436,176 @@
         }
       );
     });
+  }
+
+  // Состояние открытой панели живёт, пока не перерисован маршрут: закрытие
+  // и повторное открытие не пересоздают разметку, поэтому текст в textarea
+  // и раскрытый предпросмотр сохраняются. Глобальные слушатели ставятся
+  // только на время открытия и снимаются в closePromptPanel/resetPromptPanel.
+  var promptPanelState = null;
+
+  function syncPromptPanelToggle(button, active) {
+    if (!button) {
+      return;
+    }
+    button.classList.toggle("is-active", active);
+    button.setAttribute("aria-expanded", active ? "true" : "false");
+    button.setAttribute(
+      "aria-label",
+      active ? PROMPT_PANEL_CLOSE_LABEL : PROMPT_PANEL_OPEN_LABEL
+    );
+    button.title = active ? PROMPT_PANEL_CLOSE_LABEL : PROMPT_PANEL_OPEN_LABEL;
+    button.setAttribute(
+      "data-longhint",
+      active ? PROMPT_PANEL_CLOSE_HINT : PROMPT_PANEL_OPEN_HINT
+    );
+  }
+
+  function onPromptPanelKeydown(event) {
+    if (
+      !promptPanelState ||
+      !promptPanelState.open ||
+      event.key !== "Escape" ||
+      event.defaultPrevented
+    ) {
+      return;
+    }
+    event.preventDefault();
+    closePromptPanel({ focus: true });
+  }
+
+  function isPromptPanelOutside(target) {
+    return (
+      !!promptPanelState &&
+      !promptPanelState.panel.contains(target) &&
+      !promptPanelState.toggle.contains(target)
+    );
+  }
+
+  function onPromptPanelPointerDown(event) {
+    if (!promptPanelState || !promptPanelState.open || !isPromptPanelOutside(event.target)) {
+      return;
+    }
+    // Фокус не перехватываем: браузер сам переведёт его на элемент, по
+    // которому кликнули (или на body, если он не фокусируется).
+    closePromptPanel({ focus: false });
+  }
+
+  function onPromptPanelClick(event) {
+    // Страховка для программных/клавиатурных кликов (detail === 0): обычный
+    // клик снаружи уже закрыл панель на pointerdown. Клик с detail > 0 вне
+    // панели сюда не относится: он может быть концом выделения текста,
+    // начатого внутри панели, и закрывать её тогда нельзя.
+    if (
+      event.detail !== 0 ||
+      !promptPanelState ||
+      !promptPanelState.open ||
+      !isPromptPanelOutside(event.target)
+    ) {
+      return;
+    }
+    closePromptPanel({ focus: false });
+  }
+
+  // Верх панели — сразу под кнопкой-переключателем: она fixed, поэтому
+  // перекрытие заголовка и собственной кнопки исключено и на 1200px, и на
+  // узком экране. Высота при этом задана CSS и от содержимого не зависит.
+  function positionPromptPanel() {
+    var state = promptPanelState;
+    if (!state) {
+      return;
+    }
+    var rect = state.toggle.getBoundingClientRect();
+    var top = Math.max(16, Math.round(rect.bottom + 8));
+    state.panel.style.setProperty("--prompt-panel-top", top + "px");
+  }
+
+  function onPromptPanelResize() {
+    if (promptPanelState && promptPanelState.open) {
+      positionPromptPanel();
+    }
+  }
+
+  function addPromptPanelDocumentListeners() {
+    document.addEventListener("keydown", onPromptPanelKeydown, false);
+    document.addEventListener("pointerdown", onPromptPanelPointerDown, false);
+    document.addEventListener("click", onPromptPanelClick, false);
+    window.addEventListener("resize", onPromptPanelResize, false);
+  }
+
+  function removePromptPanelDocumentListeners() {
+    document.removeEventListener("keydown", onPromptPanelKeydown, false);
+    document.removeEventListener("pointerdown", onPromptPanelPointerDown, false);
+    document.removeEventListener("click", onPromptPanelClick, false);
+    window.removeEventListener("resize", onPromptPanelResize, false);
+  }
+
+  function openPromptPanel() {
+    var state = promptPanelState;
+    if (!state || state.open) {
+      return;
+    }
+    state.open = true;
+    positionPromptPanel();
+    state.panel.hidden = false;
+    syncPromptPanelToggle(state.toggle, true);
+    addPromptPanelDocumentListeners();
+    // Панель не модальная, но фокус уводим внутрь: продолжать ввод
+    // пожелания можно сразу, а Tab, как и раньше, уходит дальше по странице.
+    var wishInput = document.getElementById("prompt-wish");
+    if (wishInput) {
+      wishInput.focus({ preventScroll: true });
+    }
+  }
+
+  function closePromptPanel(options) {
+    var state = promptPanelState;
+    if (!state || !state.open) {
+      return;
+    }
+    state.open = false;
+    state.panel.hidden = true;
+    syncPromptPanelToggle(state.toggle, false);
+    removePromptPanelDocumentListeners();
+    if (options && options.focus && state.toggle && state.toggle.isConnected) {
+      state.toggle.focus({ preventScroll: true });
+    }
+  }
+
+  // Вызывается из renderRoute до замены DOM: снимает открытое состояние,
+  // слушатели и не возвращает фокус на исчезающую кнопку.
+  function resetPromptPanel() {
+    if (!promptPanelState) {
+      return;
+    }
+    removePromptPanelDocumentListeners();
+    promptPanelState.open = false;
+    promptPanelState.panel.hidden = true;
+    syncPromptPanelToggle(promptPanelState.toggle, false);
+    promptPanelState = null;
+  }
+
+  function attachPromptPanel() {
+    var panel = document.getElementById("prompt-panel");
+    var toggle = document.getElementById("scene-ai-toggle");
+    if (!panel || !toggle) {
+      return;
+    }
+    promptPanelState = { panel: panel, toggle: toggle, open: false };
+    syncPromptPanelToggle(toggle, false);
+    toggle.addEventListener("click", function () {
+      if (promptPanelState && promptPanelState.open) {
+        closePromptPanel({ focus: true });
+      } else {
+        openPromptPanel();
+      }
+    });
+    var closeButton = document.getElementById("prompt-panel-close");
+    if (closeButton) {
+      closeButton.addEventListener("click", function () {
+        closePromptPanel({ focus: true });
+      });
+    }
   }
 
   function renderNarration(scene) {
@@ -5503,12 +5714,18 @@
       { label: sceneTitle(scene) },
     ]);
 
+    // Кнопка промпта стоит в одной строке с заголовком и прижата вправо.
+    // Обёртка нужна только для раскладки: inline-редактор по-прежнему ищет
+    // #scene-title и правит его содержимое, не задевая кнопку.
+    html += '<div class="scene-title-row">';
     html += '<h1 class="inline-editable" id="scene-title" tabindex="0" role="button" ' +
       'data-longhint="Двойной клик или Enter — изменить заголовок; клик вне текста сохраняет правку. Изменение останется только в этом браузере." ' +
       'aria-label="Заголовок фрагмента. Двойной клик или Enter — изменить.">' +
       '<span class="inline-editable-text">' + esc(sceneTitle(scene)) + "</span>" +
       '<span class="inline-edit-mark">' + EDIT_MARK_SVG + "</span>" +
       "</h1>";
+    html += renderPromptToggle();
+    html += "</div>";
     html += '<p class="muted inline-editable" id="scene-summary" tabindex="0" role="button" ' +
       'data-longhint="Двойной клик или Enter — изменить описание; клик вне текста сохраняет правку. Изменение останется только в этом браузере." ' +
       'aria-label="Описание фрагмента. Двойной клик или Enter — изменить.">' +
@@ -5524,7 +5741,6 @@
     }
     html += '<span class="badge">' + esc(scene.class || "Scene") + "</span>";
     html += "</div>";
-    html += renderPromptTools(subject, conspect, scene);
     html += renderNarration(scene);
 
     html += '<div class="section-head source-head">' +
@@ -5561,6 +5777,11 @@
         : "<span></span>";
       html += "</nav>";
     }
+
+    // Панель промпта фиксирована и по умолчанию скрыта, поэтому в поток
+    // страницы не попадает; в DOM она остаётся, чтобы attachPromptTools
+    // нашёл #prompt-wish/#prompt-preview и обновил их до открытия.
+    html += renderPromptTools(subject, conspect, scene);
 
     return html;
   }
@@ -8850,6 +9071,7 @@
     hideLongHint();
     destroyCommentsWidget();
     resetCodeFullscreen();
+    resetPromptPanel();
     resetCommentCounters();
     activeDragContext = null;
     var parts = parseHash();
