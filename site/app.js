@@ -4943,23 +4943,59 @@
     return html;
   }
 
+  // Кнопка полного экрана у редактора кода: видимой подписи нет, состояние
+  // читается иконкой и aria-pressed. Разворачивание сделано CSS-классом, а не
+  // Fullscreen API: API требует жеста, может быть отклонён политикой браузера
+  // и не работает в headless Chrome, а CSS-режим даёт детерминированные
+  // Escape, возврат фокуса и очистку при смене маршрута.
+  var CODE_EXPAND_SVG =
+    '<svg class="icon-button-icon icon-button-icon-main" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>';
+  var CODE_COLLAPSE_SVG =
+    '<svg class="icon-button-icon icon-button-icon-alt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/></svg>';
+  var CODE_FULLSCREEN_LABEL = "Развернуть редактор кода на весь экран";
+  var CODE_FULLSCREEN_EXIT_LABEL = "Свернуть редактор кода";
+  var CODE_FULLSCREEN_HINT =
+    "Развернуть редактор кода на весь экран. Escape в полноэкранном режиме сворачивает редактор, а не отменяет правку.";
+  var CODE_FULLSCREEN_EXIT_HINT =
+    "Свернуть редактор кода. Escape в полноэкранном режиме сворачивает редактор, а не отменяет правку.";
+
+  function renderCodeFullscreenButton() {
+    return (
+      '<button type="button" class="icon-button code-fullscreen" id="code-fullscreen" ' +
+      'aria-label="' + esc(CODE_FULLSCREEN_LABEL) + '" ' +
+      'title="' + esc(CODE_FULLSCREEN_LABEL) + '" ' +
+      'aria-pressed="false" ' +
+      'data-longhint="' + esc(CODE_FULLSCREEN_HINT) + '">' +
+      CODE_EXPAND_SVG +
+      CODE_COLLAPSE_SVG +
+      "</button>"
+    );
+  }
+
   function renderSceneCode(scene) {
     var code = effectiveSceneCode(scene);
     var hasCode = !!code.trim();
+    var hasCodeEdit = !isLocalScene(scene) && getCodeEdit(scene) !== null;
     var editHint = hasCode
       ? "Двойной клик или Enter — редактировать код; клик вне или Ctrl+Enter — сохранить, Escape — отменить. Изменения сохранятся только в этом браузере."
       : "Двойной клик или Enter — добавить код; клик вне или Ctrl+Enter — сохранить, Escape — отменить. Изменения сохранятся только в этом браузере.";
     var lines = code.split("\n");
     var digits = String(lines.length).length;
     var html = '<div class="code-block' + (hasCode ? " has-copy" : " code-block-empty") +
+      (hasCodeEdit ? " has-code-edit" : "") +
       '" id="scene-code" data-scene-file="' + esc(scene.file) +
       '" tabindex="0" role="button"' +
       ' data-longhint="' + esc(editHint) + '"' +
       ' aria-label="Код фрагмента. Двойной клик или Enter — ' +
       (hasCode ? "редактировать." : "добавить код.") + '">';
     if (hasCode) {
-      html += '<button type="button" class="button-link code-copy" id="code-copy" ' +
-        'title="Скопировать код фрагмента">Копировать</button>';
+      html += '<div class="code-actions">' +
+        '<button type="button" class="button-link code-copy" id="code-copy" ' +
+        'title="Скопировать код фрагмента">Копировать</button>' +
+        renderCodeFullscreenButton() +
+        "</div>";
+    } else {
+      html += '<div class="code-actions">' + renderCodeFullscreenButton() + "</div>";
     }
     if (!hasCode) {
       html += '<div class="code-empty" data-placeholder="Двойной клик, чтобы добавить код"></div>';
@@ -5041,10 +5077,135 @@
     return true;
   }
 
+  // Полноэкранный режим редактора кода — CSS-разворачивание блока поверх
+  // вьюпорта. Состояние хранится отдельно от DOM: renderRoute обязан снять
+  // классы и блокировку прокрутки, даже если редактор уже пересоздан.
+  var codeFullscreenState = null;
+
+  function isCodeFullscreen() {
+    return codeFullscreenState !== null;
+  }
+
+  function syncCodeFullscreenButton(button, active) {
+    if (!button) {
+      return;
+    }
+    button.classList.toggle("is-active", active);
+    button.setAttribute("aria-pressed", active ? "true" : "false");
+    button.setAttribute(
+      "aria-label",
+      active ? CODE_FULLSCREEN_EXIT_LABEL : CODE_FULLSCREEN_LABEL
+    );
+    button.title = active
+      ? CODE_FULLSCREEN_EXIT_LABEL + ". Escape — выйти."
+      : CODE_FULLSCREEN_LABEL;
+    button.setAttribute(
+      "data-longhint",
+      active ? CODE_FULLSCREEN_EXIT_HINT : CODE_FULLSCREEN_HINT
+    );
+  }
+
+  // Ширина классического скроллбара страницы: пока режим открыт, body
+  // не прокручивается, и без компенсации центрированная страница сдвигается.
+  function codeFullscreenScrollbarWidth() {
+    return Math.max(0, window.innerWidth - document.documentElement.clientWidth);
+  }
+
+  function enterCodeFullscreen(block, button) {
+    if (codeFullscreenState) {
+      return;
+    }
+    var scrollEl = block.querySelector(".code-scroll");
+    var textarea = block.querySelector(".code-input");
+    codeFullscreenState = {
+      block: block,
+      button: button,
+      scrollEl: scrollEl,
+      scrollLeft: scrollEl ? scrollEl.scrollLeft : 0,
+      scrollTop: scrollEl ? scrollEl.scrollTop : 0,
+      caretStart: textarea ? textarea.selectionStart : 0,
+      caretEnd: textarea ? textarea.selectionEnd : 0,
+    };
+    document.documentElement.style.setProperty(
+      "--code-scrollbar-w",
+      codeFullscreenScrollbarWidth() + "px"
+    );
+    document.body.classList.add("code-fullscreen-open");
+    block.classList.add("is-fullscreen");
+    syncCodeFullscreenButton(button, true);
+    document.addEventListener("keydown", onCodeFullscreenKeydown, false);
+
+    // Метрики блока меняются после переключения в fixed; прокрутку и каретку
+    // возвращаем на следующем кадре, когда браузер уже пересчитал layout.
+    window.requestAnimationFrame(function () {
+      if (!codeFullscreenState || codeFullscreenState.block !== block) {
+        return;
+      }
+      if (scrollEl) {
+        scrollEl.scrollLeft = codeFullscreenState.scrollLeft;
+        scrollEl.scrollTop = codeFullscreenState.scrollTop;
+      }
+      var active = block.querySelector(".code-input");
+      if (active) {
+        active.focus({ preventScroll: true });
+        active.setSelectionRange(
+          codeFullscreenState.caretStart,
+          codeFullscreenState.caretEnd
+        );
+      }
+    });
+  }
+
+  function exitCodeFullscreen(options) {
+    var state = codeFullscreenState;
+    if (!state) {
+      return;
+    }
+    var focus = !!(options && options.focus);
+    codeFullscreenState = null;
+    document.removeEventListener("keydown", onCodeFullscreenKeydown, false);
+    state.block.classList.remove("is-fullscreen");
+    document.body.classList.remove("code-fullscreen-open");
+    document.documentElement.style.removeProperty("--code-scrollbar-w");
+    syncCodeFullscreenButton(state.button, false);
+
+    if (state.scrollEl) {
+      state.scrollEl.scrollLeft = state.scrollLeft;
+      state.scrollEl.scrollTop = state.scrollTop;
+    }
+    if (!focus) {
+      return;
+    }
+    window.requestAnimationFrame(function () {
+      var textarea = state.block.querySelector(".code-input");
+      if (textarea) {
+        textarea.focus({ preventScroll: true });
+        textarea.setSelectionRange(state.caretStart, state.caretEnd);
+      } else if (state.button && state.button.isConnected) {
+        state.button.focus({ preventScroll: true });
+      }
+    });
+  }
+
+  // Вызывается из renderRoute: DOM страницы заменяется, поэтому режим надо
+  // снять без возврата фокуса на исчезающий элемент.
+  function resetCodeFullscreen() {
+    exitCodeFullscreen({ focus: false });
+  }
+
+  function onCodeFullscreenKeydown(event) {
+    if (event.key !== "Escape" || !codeFullscreenState) {
+      return;
+    }
+    event.preventDefault();
+    exitCodeFullscreen({ focus: true });
+  }
+
   function attachCodeEditing(subject, conspect, scene, block) {
     var highlightEl = document.getElementById("code-highlight");
     var linesEl = document.getElementById("code-lines");
     var mainEl = document.getElementById("code-main");
+    var fullscreenButton = document.getElementById("code-fullscreen");
     if (!highlightEl || !linesEl || !mainEl) {
       return;
     }
@@ -5099,6 +5260,12 @@
           }
         } else if (event.key === "Escape") {
           event.preventDefault();
+          // В полном экране Escape сначала сворачивает редактор и только
+          // второй Escape отменяет правку.
+          if (isCodeFullscreen()) {
+            exitCodeFullscreen({ focus: true });
+            return;
+          }
           finishEditing(true);
         }
       });
@@ -5116,6 +5283,9 @@
         return;
       }
       finished = true;
+      if (isCodeFullscreen() && codeFullscreenState.block === block) {
+        exitCodeFullscreen({ focus: false });
+      }
       var value = normalizeCode(textarea.value);
       block.classList.remove("is-editing");
       if (textarea.parentNode) {
@@ -5151,6 +5321,24 @@
         }
       }
       window.setTimeout(render, 60);
+    }
+
+    if (fullscreenButton) {
+      // preventDefault на mousedown не даёт textarea потерять фокус: иначе
+      // blur сохранил бы правку и render() убрал бы блок вместе с режимом.
+      fullscreenButton.addEventListener("mousedown", function (event) {
+        event.preventDefault();
+      });
+      fullscreenButton.addEventListener("click", function () {
+        if (isCodeFullscreen()) {
+          exitCodeFullscreen({ focus: true });
+          return;
+        }
+        if (!textarea) {
+          beginEditing();
+        }
+        enterCodeFullscreen(block, fullscreenButton);
+      });
     }
 
     block.addEventListener("dblclick", function (event) {
@@ -8578,6 +8766,7 @@
   function renderRoute() {
     hideLongHint();
     destroyCommentsWidget();
+    resetCodeFullscreen();
     resetCommentCounters();
     activeDragContext = null;
     var parts = parseHash();
