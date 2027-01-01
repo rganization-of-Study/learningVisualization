@@ -3421,7 +3421,8 @@
         var draft = !!subject.local;
         var edited = !draft && hasSubjectLocalEdits(subject);
         html += '<article class="card' +
-          (draft ? " card-pinned card-pinned-draft" : edited ? " card-pinned" : "") + '">';
+          (draft ? " card-pinned card-pinned-draft" : edited ? " card-pinned" : "") +
+          '" data-comments-subject="' + esc(subject.id) + '">';
         if (draft) {
           html += '<span class="badge badge-local badge-pinned">черновик в браузере</span>';
         } else if (edited) {
@@ -3478,7 +3479,8 @@
         var draft = !!conspect.local;
         var edited = !draft && hasConspectLocalEdits(conspect);
         html += '<article class="card' +
-          (draft ? " card-pinned card-pinned-draft" : edited ? " card-pinned" : "") + '">';
+          (draft ? " card-pinned card-pinned-draft" : edited ? " card-pinned" : "") +
+          '" data-comments-conspect="' + esc(conspect.id) + '">';
         if (draft) {
           html += '<span class="badge badge-local badge-pinned">черновик в браузере</span>';
         } else if (edited) {
@@ -3718,8 +3720,8 @@
     commentsWidget = window.LEARNING_COMMENTS.mount(mountEl, {
       context: context,
       config: config,
-      onUpdate: function (result) {
-        updateSceneCommentsBadge(result);
+      onUpdate: function (result, error, fresh) {
+        handleCommentsUpdate(result, error, fresh);
       },
     });
   }
@@ -3734,15 +3736,18 @@
     commentsWidget = null;
   }
 
-  /* ---------- Счётчики комментариев из кеша прошлого обновления ---------- */
+  /* ---------- Счётчики комментариев по общему индексу репозитория -------- */
 
-  // Число берётся только из сохранённого результата виджета (память и
-  // sessionStorage в comments.js): главная, страница предмета и страница
-  // конспекта не делают из-за счётчиков ни одного сетевого запроса.
-  // Агрегат показывается, только если результат есть у всех реальных
-  // фрагментов скоупа: неполная сумма врёт сильнее, чем отсутствие числа.
+  // Числа берутся из одного индекса `comments.js`: он строится одним
+  // поисковым запросом по метке (плюс страницы, если Issues больше пер-страницы)
+  // и кешируется с общим TTL. Поэтому счётчики появляются на всех страницах
+  // после одной загрузки индекса, а не только после открытия фрагмента.
+  // Индекс запрашивается один раз за загрузку страницы со счётчиками;
+  // повторно — по TTL или после «Обновить» на странице фрагмента.
 
   var commentsCountReader = null;
+  var commentsIndexStarted = false;
+  var commentCounterUpdaters = [];
 
   // Один reader на страницу: он держит общий клиент comments.js, поэтому
   // кеш в памяти работает как обычно. Без comments.js счётчиков нет.
@@ -3750,10 +3755,10 @@
     if (commentsCountReader) {
       return commentsCountReader;
     }
-    if (!window.LEARNING_COMMENTS || typeof window.LEARNING_COMMENTS.createCachedCountReader !== "function") {
+    if (!window.LEARNING_COMMENTS || typeof window.LEARNING_COMMENTS.createCommentIndexReader !== "function") {
       return null;
     }
-    commentsCountReader = window.LEARNING_COMMENTS.createCachedCountReader(config);
+    commentsCountReader = window.LEARNING_COMMENTS.createCommentIndexReader(config);
     return commentsCountReader;
   }
 
@@ -3797,7 +3802,7 @@
     if (total == null) {
       return "";
     }
-    return '<div class="stat stat-comments"><b>' + total + "</b><span>" +
+    return '<div class="stat stat-comments" id="stats-comments"><b>' + total + "</b><span>" +
       plural(total, "комментарий", "комментария", "комментариев") + "</span></div>";
   }
 
@@ -3810,14 +3815,30 @@
       esc(commentsCountText(count)) + "</span>";
   }
 
-  // Виджет сообщает результат загрузки или «Обновить». null (ошибка или
-  // отсутствие данных) не трогает прошлое значение: ложный 0 хуже
-  // устаревшего числа.
-  function updateSceneCommentsBadge(result) {
-    if (!window.LEARNING_COMMENTS || typeof window.LEARNING_COMMENTS.issueCount !== "function") {
+  // Запись числа в уже отрисованную строку: подпись создаётся, если индекса
+  // при отрисовке ещё не было, и убирается, если числа больше нет.
+  function setMetaComments(row, count) {
+    if (!row) {
       return;
     }
-    var count = window.LEARNING_COMMENTS.issueCount(result);
+    var element = row.querySelector(".meta-comments");
+    if (count == null) {
+      if (element && element.parentNode) {
+        element.parentNode.removeChild(element);
+      }
+      return;
+    }
+    if (!element) {
+      element = document.createElement("span");
+      element.className = "meta-comments";
+      row.appendChild(element);
+    }
+    element.textContent = commentsCountText(count);
+  }
+
+  // Плашка обновляется и результатом виджета, и индексом. null (ошибка или
+  // неполный индекс) не трогает прошлое число: ложный 0 хуже устаревшего.
+  function setSceneCommentsBadge(count) {
     if (count == null) {
       return;
     }
@@ -3826,19 +3847,133 @@
       return;
     }
     var badge = document.getElementById("scene-comments-badge");
-    if (badge) {
-      badge.textContent = commentsCountText(count);
+    if (!badge) {
+      var position = badges.querySelector(".badge-position");
+      if (!position) {
+        return;
+      }
+      badge = document.createElement("span");
+      badge.className = "badge badge-comments";
+      badge.id = "scene-comments-badge";
+      badges.insertBefore(badge, position.nextSibling);
+    }
+    badge.textContent = commentsCountText(count);
+  }
+
+  // Перезагрузка индекса по правилам TTL. Ошибка сети или лимита GitHub
+  // оставляет прошлый кеш и уже показанные числа как есть.
+  function reloadCommentsIndex(fresh) {
+    var reader = commentsCounts();
+    if (!reader) {
       return;
     }
-    var position = badges.querySelector(".badge-position");
-    if (!position) {
+    reader.load({ fresh: !!fresh }).then(function (entry) {
+      if (entry) {
+        refreshCommentCounters();
+      }
+    }, function () {});
+  }
+
+  // Одна попытка загрузки индекса на страницу: при отсутствии кеша страницы
+  // со счётчиками ждут один запрос, дальше числа берутся из кеша.
+  function ensureCommentsIndex() {
+    if (commentsIndexStarted) {
       return;
     }
-    var created = document.createElement("span");
-    created.className = "badge badge-comments";
-    created.id = "scene-comments-badge";
-    created.textContent = commentsCountText(count);
-    badges.insertBefore(created, position.nextSibling);
+    commentsIndexStarted = true;
+    reloadCommentsIndex(false);
+  }
+
+  // Виджет сообщил результат загрузки или «Обновить». Свежий ответ (и ручное
+  // «Обновить») обновляет и общий индекс, чтобы агрегаты на других страницах
+  // не отставали; ответ из кеша виджета индекс не трогает.
+  function handleCommentsUpdate(result, error, fresh) {
+    if (!result || !window.LEARNING_COMMENTS || typeof window.LEARNING_COMMENTS.issueCount !== "function") {
+      return;
+    }
+    setSceneCommentsBadge(window.LEARNING_COMMENTS.issueCount(result));
+    if (fresh || !result.cached) {
+      reloadCommentsIndex(!!fresh);
+    }
+  }
+
+  // Счётчики отрисованы из кеша; после загрузки индекса их нужно обновить
+  // без полной перерисовки маршрута: перерисовка сбросила бы фокус,
+  // незаконченную правку на месте и заново смонтировала виджет.
+  function resetCommentCounters() {
+    commentCounterUpdaters = [];
+  }
+
+  function registerCommentCounter(update) {
+    if (typeof update === "function") {
+      commentCounterUpdaters.push(update);
+    }
+  }
+
+  function refreshCommentCounters() {
+    commentCounterUpdaters.forEach(function (update) {
+      try {
+        update();
+      } catch (error) {}
+    });
+  }
+
+  function registerCommentsStatCounter() {
+    var stats = document.querySelector(".stats");
+    if (!stats) {
+      return;
+    }
+    registerCommentCounter(function () {
+      var html = renderCommentsStat();
+      var current = document.getElementById("stats-comments");
+      if (current) {
+        if (html) {
+          current.outerHTML = html;
+        } else if (current.parentNode) {
+          current.parentNode.removeChild(current);
+        }
+        return;
+      }
+      if (html) {
+        stats.insertAdjacentHTML("beforeend", html);
+      }
+    });
+  }
+
+  function registerSubjectCardCounters() {
+    Array.prototype.forEach.call(document.querySelectorAll("[data-comments-subject]"), function (card) {
+      var subject = findSubject(card.getAttribute("data-comments-subject"));
+      var meta = card.querySelector(".card-meta");
+      registerCommentCounter(function () {
+        setMetaComments(meta, subject ? cachedSubjectComments(subject) : null);
+      });
+    });
+  }
+
+  function registerConspectCardCounters(subject) {
+    Array.prototype.forEach.call(document.querySelectorAll("[data-comments-conspect]"), function (card) {
+      var conspect = findConspect(subject, card.getAttribute("data-comments-conspect"));
+      var meta = card.querySelector(".card-meta");
+      registerCommentCounter(function () {
+        setMetaComments(meta, conspect ? cachedConspectComments(subject, conspect) : null);
+      });
+    });
+  }
+
+  function registerSceneRowCounters(subject, conspect) {
+    Array.prototype.forEach.call(document.querySelectorAll(".scene-item[data-scene-file]"), function (item) {
+      var scene = findSceneByFile(conspect, item.getAttribute("data-scene-file"));
+      var meta = item.querySelector(".scene-meta");
+      registerCommentCounter(function () {
+        setMetaComments(meta, scene ? cachedSceneComments(subject, conspect, scene) : null);
+      });
+    });
+  }
+
+  function registerSceneBadgeCounter(subject, conspect, scene) {
+    registerCommentCounter(function () {
+      setSceneCommentsBadge(cachedSceneComments(subject, conspect, scene));
+    });
   }
 
   function renderSceneMetaHint(scene) {
@@ -8315,6 +8450,7 @@
   function renderRoute() {
     hideLongHint();
     destroyCommentsWidget();
+    resetCommentCounters();
     activeDragContext = null;
     var parts = parseHash();
     var state = { subject: null, conspect: null, scene: null, history: false };
@@ -8334,6 +8470,9 @@
       contentEl.innerHTML = renderHome();
       attachAddSubject();
       attachRestoreRemovedSubjects();
+      registerCommentsStatCounter();
+      registerSubjectCardCounters();
+      ensureCommentsIndex();
       return;
     }
 
@@ -8361,6 +8500,8 @@
       attachSubjectMetaEditing(subject);
       attachDeleteSubject(subject);
       attachAddConspect(subject);
+      registerConspectCardCounters(subject);
+      ensureCommentsIndex();
       return;
     }
 
@@ -8387,6 +8528,8 @@
       if (conspect.local) {
         attachDeleteConspect(subject, conspect);
       }
+      registerSceneRowCounters(subject, conspect);
+      ensureCommentsIndex();
       return;
     }
 
@@ -8420,6 +8563,7 @@
       attachDeleteScene(subject, conspect, scene);
     }
     mountCommentsWidget(subject, conspect, scene);
+    registerSceneBadgeCounter(subject, conspect, scene);
   }
 
   function render() {

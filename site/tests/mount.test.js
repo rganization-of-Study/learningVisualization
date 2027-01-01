@@ -155,13 +155,13 @@ test("mount: onUpdate сообщает результат загрузки и о
   const widget = comments.mount(container, {
     context: CONTEXT,
     client: client,
-    onUpdate: function (result, error) {
-      updates.push({ count: result ? result.issues.length : null, error: error || null });
+    onUpdate: function (result, error, fresh) {
+      updates.push({ count: result ? result.issues.length : null, error: error || null, fresh: fresh });
     },
   });
 
   await tick();
-  assert.deepEqual(updates, [{ count: 0, error: null }]);
+  assert.deepEqual(updates, [{ count: 0, error: null, fresh: false }]);
   assert.match(container.innerHTML, /Комментариев пока нет/);
 
   // «Обновить» с ошибкой: наружу уходит null, а в разметке — состояние ошибки,
@@ -180,6 +180,7 @@ test("mount: onUpdate сообщает результат загрузки и о
   assert.equal(updates.length, 2);
   assert.equal(updates[1].count, null);
   assert.equal(updates[1].error.kind, "network");
+  assert.equal(updates[1].fresh, true);
 
   widget.destroy();
 });

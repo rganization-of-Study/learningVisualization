@@ -25,10 +25,14 @@
   var DEFAULT_CACHE_TTL_MS = 5 * 60 * 1000;
   var DEFAULT_SEARCH_PAGE_LIMIT = 2;
   var DEFAULT_COMMENTS_PAGE_LIMIT = 2;
+  var DEFAULT_INDEX_PAGE_LIMIT = 5;
   // 10 Issue × (детали + до двух страниц ответов) укладываются в анонимный
   // лимит core API (60 запросов/час) с запасом на другие вкладки.
   var DEFAULT_ISSUES_LIMIT = 10;
   var DEFAULT_PER_PAGE = 100;
+  // Общий индекс комментариев репозитория: один поисковый запрос на
+  // страницу по 100 Issues. Отдельный ключ кеша с общим TTL.
+  var INDEX_CACHE_PREFIX = "learningVisualization.comments.index.v1:";
   var EDIT_THRESHOLD_MS = 60 * 1000;
   var COMMENT_PLACEHOLDER = "<!-- Опишите комментарий ниже этой строки -->";
   var PAGE_ID_MARKER_RE = /<!--\s*learning-comments:page_id=([^\s>]+)\s*-->/;
@@ -1096,6 +1100,7 @@
       cacheTtlMs: comments.cacheTtlMs,
       searchPageLimit: comments.searchPageLimit,
       commentsPageLimit: comments.commentsPageLimit,
+      indexPageLimit: comments.indexPageLimit,
       maxIssues: comments.issuesLimit != null ? comments.issuesLimit : comments.maxIssues,
       perPage: comments.perPage,
     };
@@ -1125,11 +1130,15 @@
     var cacheTtlMs = asPositiveInt(source.cacheTtlMs, DEFAULT_CACHE_TTL_MS);
     var searchPageLimit = asPositiveInt(source.searchPageLimit, DEFAULT_SEARCH_PAGE_LIMIT);
     var commentsPageLimit = asPositiveInt(source.commentsPageLimit, DEFAULT_COMMENTS_PAGE_LIMIT);
+    var indexPageLimit = asPositiveInt(source.indexPageLimit, DEFAULT_INDEX_PAGE_LIMIT);
     var maxIssues = asPositiveInt(source.maxIssues, DEFAULT_ISSUES_LIMIT);
     var perPage = Math.min(100, asPositiveInt(source.perPage, DEFAULT_PER_PAGE));
     var now = typeof source.now === "function" ? source.now : Date.now;
     var memory = {};
     var storedKeys = {};
+    var indexMemory = null;
+    var indexPending = null;
+    var indexSequence = 0;
 
     function cacheKey(context) {
       return (
@@ -1138,17 +1147,11 @@
       );
     }
 
-    function isStored(entry) {
-      return Boolean(
-        entry && typeof entry === "object" && isFinite(entry.storedAt) &&
-        entry.result && Array.isArray(entry.result.issues)
-      );
-    }
-
     function isFresh(entry, current) {
       return Boolean(
-        isStored(entry) &&
-        current - entry.storedAt >= 0 && current - entry.storedAt < cacheTtlMs
+        entry && typeof entry === "object" && isFinite(entry.storedAt) &&
+        current - entry.storedAt >= 0 && current - entry.storedAt < cacheTtlMs &&
+        entry.result && Array.isArray(entry.result.issues)
       );
     }
 
@@ -1178,45 +1181,6 @@
       return null;
     }
 
-    // Сохранённый результат прошлого успешного обновления — без сети и без
-    // учёта TTL. Счётчикам комментариев нечем обновить устаревшую запись
-    // (сеть им запрещена), а пропавшее через TTL число выглядело бы ошибкой.
-    // Отдельного кеша нет: читаются те же записи, а заменяет или удаляет их
-    // обычный `readCache` при следующей загрузке страницы фрагмента.
-    function readStored(context) {
-      if (!context || !context.pageId || !context.sceneFile) {
-        return null;
-      }
-      var key = cacheKey(context);
-      var entry = memory[key];
-      if (isStored(entry)) {
-        return entry.result;
-      }
-      if (!storage) {
-        return null;
-      }
-      try {
-        var raw = storage.getItem(key);
-        if (!raw) {
-          return null;
-        }
-        var parsed = JSON.parse(raw);
-        if (!isStored(parsed)) {
-          return null;
-        }
-        memory[key] = parsed;
-        return parsed.result;
-      } catch (error) {
-        return null;
-      }
-    }
-
-    // Счётчик верхних комментариев из кеша: целое число (0 — валидный пустой
-    // результат) или null, если сохранённого результата нет.
-    function cachedIssueCount(context) {
-      return issueCount(readStored(context));
-    }
-
     function writeCache(context, result) {
       var key = cacheKey(context);
       var entry = { storedAt: now(), result: result };
@@ -1236,6 +1200,181 @@
       });
       copy.cached = true;
       return copy;
+    }
+
+    /* --- Общий индекс комментариев репозитория ------------------------ */
+
+    // Счётчикам нужны только «сколько Issues у фрагмента», поэтому индекс
+    // строится одним поисковым запросом по метке: детали Issues и ответы
+    // не запрашиваются. Кеш — отдельный ключ с тем же TTL; он один на весь
+    // репозиторий и переживает переходы между страницами.
+    function indexCacheKey() {
+      return INDEX_CACHE_PREFIX + owner + "/" + repo + ":" + commentsLabel;
+    }
+
+    function isIndexEntry(entry) {
+      return Boolean(
+        entry && typeof entry === "object" && isFinite(entry.storedAt) &&
+        entry.pageIds && typeof entry.pageIds === "object" &&
+        entry.files && typeof entry.files === "object" &&
+        entry.pairs && typeof entry.pairs === "object"
+      );
+    }
+
+    function readCommentIndex() {
+      if (isIndexEntry(indexMemory)) {
+        return indexMemory;
+      }
+      if (!storage) {
+        return null;
+      }
+      try {
+        var raw = storage.getItem(indexCacheKey());
+        if (!raw) {
+          return null;
+        }
+        var parsed = JSON.parse(raw);
+        if (!isIndexEntry(parsed)) {
+          return null;
+        }
+        indexMemory = parsed;
+        return parsed;
+      } catch (error) {
+        return null;
+      }
+    }
+
+    function writeCommentIndex(entry) {
+      indexMemory = entry;
+      if (!storage) {
+        return;
+      }
+      try {
+        storage.setItem(indexCacheKey(), JSON.stringify(entry));
+      } catch (error) {}
+    }
+
+    function indexIsFresh(entry, current) {
+      return Boolean(
+        isIndexEntry(entry) &&
+        current - entry.storedAt >= 0 && current - entry.storedAt < cacheTtlMs
+      );
+    }
+
+    function addIndexCount(map, key) {
+      if (!key) {
+        return;
+      }
+      map[key] = (map[key] || 0) + 1;
+    }
+
+    function indexableIssue(issue) {
+      return Boolean(
+        issue && typeof issue === "object" && !issue.pull_request &&
+        typeof issue.body === "string" && hasCommentLabel(issue, commentsLabel)
+      );
+    }
+
+    async function fetchCommentIndex(signal) {
+      var query = "repo:" + owner + "/" + repo + " is:issue " + labelSearchToken(commentsLabel);
+      var url = (
+        API_ORIGIN + "/search/issues?q=" + encodeURIComponent(query) +
+        "&per_page=" + perPage + "&page=1&sort=created&order=asc"
+      );
+      var pageIds = {};
+      var files = {};
+      var pairs = {};
+      var total = 0;
+      var seen = {};
+      var pageCount = 0;
+      var complete = true;
+      while (url && pageCount < indexPageLimit) {
+        var page = await requestJson(url, signal);
+        var items = page.json && Array.isArray(page.json.items) ? page.json.items : [];
+        // Search API сообщает о неполном результате (таймаут поиска):
+        // счётчики по такому ответу были бы заниженными.
+        if (page.json && page.json.incomplete_results === true) {
+          complete = false;
+        }
+        items.forEach(function (issue) {
+          if (!indexableIssue(issue)) {
+            return;
+          }
+          var number = Number(issue.number);
+          if (number && seen[number]) {
+            return;
+          }
+          var parsed = parseIssueBody(issue.body);
+          if (!parsed.pageId && !parsed.sceneFile) {
+            return;
+          }
+          if (number) {
+            seen[number] = true;
+          }
+          total += 1;
+          addIndexCount(pageIds, parsed.pageId);
+          addIndexCount(files, parsed.sceneFile);
+          if (parsed.pageId && parsed.sceneFile) {
+            addIndexCount(pairs, parsed.pageId + "\n" + parsed.sceneFile);
+          }
+        });
+        pageCount += 1;
+        url = linkNext(page.response, url);
+        if (url && pageCount >= indexPageLimit) {
+          complete = false;
+        }
+      }
+      return {
+        storedAt: now(),
+        complete: complete,
+        total: total,
+        pageIds: pageIds,
+        files: files,
+        pairs: pairs,
+      };
+    }
+
+    // Загрузка индекса по правилам TTL: свежий кеш отдаётся сразу, иначе —
+    // один запрос (плюс страницы, если Issues больше `perPage`). Параллельные
+    // вызовы делят один запрос; ошибка не затирает прошлый кеш.
+    async function loadCommentIndex(requestOptions) {
+      var optionsForRequest = requestOptions || {};
+      if (!optionsForRequest.fresh) {
+        var cached = readCommentIndex();
+        if (indexIsFresh(cached, now())) {
+          return cached;
+        }
+        if (indexPending) {
+          return indexPending;
+        }
+      }
+      var sequence = ++indexSequence;
+      var pending = fetchCommentIndex(optionsForRequest.signal).then(function (entry) {
+        if (sequence === indexSequence) {
+          writeCommentIndex(entry);
+          indexPending = null;
+        }
+        return entry;
+      }, function (error) {
+        if (sequence === indexSequence) {
+          indexPending = null;
+        }
+        throw error;
+      });
+      indexPending = pending;
+      return pending;
+    }
+
+    // Счётчик фрагмента из индекса. Полный индекс знает и нули: фрагмент без
+    // комментариев получает точный 0. Неполный индекс (обрезан по страницам)
+    // и отсутствие индекса дают null — неполное число не показываем.
+    function indexedCount(pageId, sceneFile) {
+      var entry = readCommentIndex();
+      if (!isIndexEntry(entry) || entry.complete !== true) {
+        return null;
+      }
+      var pair = pageId && sceneFile ? entry.pairs[pageId + "\n" + sceneFile] || 0 : 0;
+      return (entry.pageIds[pageId] || 0) + (entry.files[sceneFile] || 0) - pair;
     }
 
     async function readResponseBody(response) {
@@ -1469,9 +1608,15 @@
 
     function clearCache() {
       memory = {};
+      indexMemory = null;
+      indexPending = null;
+      indexSequence += 1;
       if (!storage) {
         return;
       }
+      try {
+        storage.removeItem(indexCacheKey());
+      } catch (error) {}
       Object.keys(storedKeys).forEach(function (key) {
         try {
           storage.removeItem(key);
@@ -1484,7 +1629,9 @@
       getSceneComments: getSceneComments,
       loadSceneComments: loadSceneComments,
       peekCache: peekCache,
-      cachedIssueCount: cachedIssueCount,
+      loadCommentIndex: loadCommentIndex,
+      readCommentIndex: readCommentIndex,
+      indexedCount: indexedCount,
       clearCache: clearCache,
       cacheKey: cacheKey,
       options: {
@@ -1494,6 +1641,7 @@
         cacheTtlMs: cacheTtlMs,
         searchPageLimit: searchPageLimit,
         commentsPageLimit: commentsPageLimit,
+        indexPageLimit: indexPageLimit,
         maxIssues: maxIssues,
         perPage: perPage,
       },
@@ -1810,7 +1958,8 @@
     }
     var key = [
       options.owner, options.repo, options.commentsLabel, options.cacheTtlMs,
-      options.searchPageLimit, options.commentsPageLimit, options.maxIssues, options.perPage,
+      options.searchPageLimit, options.commentsPageLimit, options.indexPageLimit,
+      options.maxIssues, options.perPage,
     ].join("|");
     if (!sharedClients[key]) {
       sharedClients[key] = createCommentsClient(options);
@@ -1824,16 +1973,15 @@
     return !!scene && !scene.local && !(conspect && conspect.local) && !(subject && subject.local);
   }
 
-  // Чтение счётчиков комментариев из кеша прошлого обновления: без сети,
-  // без записи в кеш и без обхода Issues. Возвращает объект:
-  //   count(subject, conspect, scene) — число или null (нет результата);
-  //   total(subject, conspects)      — сумма по реальным фрагментам;
-  //   totalAll(subjects)             — сумма по всем реальным фрагментам.
-  // Агрегат равен null, если сохранённого результата нет хотя бы у одного
-  // реального фрагмента скоупа: неполная сумма врёт сильнее, чем её
-  // отсутствие. Локальные черновики комментариев не имеют и в сумму
-  // не входят, поэтому и не блокируют её.
-  function createCachedCountReader(config, extra) {
+  // Счётчики комментариев по общему индексу репозитория. Возвращает объект:
+  //   read()                          — запись индекса из кеша (без сети);
+  //   load(options)                   — Promise<запись>, сеть по правилам TTL;
+  //   count(subject, conspect, scene) — число или null (индекса нет/он неполный);
+  //   total(subject, conspects)       — сумма по реальным фрагментам;
+  //   totalAll(subjects)              — сумма по всем реальным фрагментам.
+  // Полный индекс знает и нули, поэтому агрегат считается по всем реальным
+  // фрагментам. Локальные черновики комментариев не имеют и в сумму не входят.
+  function createCommentIndexReader(config, extra) {
     var client = null;
     try {
       client = sharedClientForConfig(config || {}, extra || null);
@@ -1845,12 +1993,10 @@
       if (!client || !commentable(subject, conspect, scene)) {
         return null;
       }
-      return client.cachedIssueCount(createSceneContext({
-        config: config || {},
-        subject: subject || {},
-        conspect: conspect || {},
-        scene: scene,
-      }));
+      return client.indexedCount(
+        scenePageId(subject.id, conspect.id, scene.id),
+        scene.file || ""
+      );
     }
 
     function collect(scopes) {
@@ -1872,6 +2018,12 @@
     }
 
     return {
+      read: function () {
+        return client ? client.readCommentIndex() : null;
+      },
+      load: function (options) {
+        return client ? client.loadCommentIndex(options) : Promise.resolve(null);
+      },
       count: count,
       total: function (subject, conspects) {
         return collect([{ subject: subject, conspects: conspects }]);
@@ -1908,14 +2060,15 @@
     }
 
     // Результат загрузки или обновления — наружу, чтобы страница могла
-    // обновить свой счётчик комментариев. Ошибка приходит как null: прошлое
-    // значение трогать нельзя, ложный 0 хуже устаревшего числа.
-    function notify(result, error) {
+    // обновить свой счётчик комментариев. Третий аргумент — было ли это
+    // ручное «Обновить» (fresh). Ошибка приходит как null: прошлое значение
+    // трогать нельзя, ложный 0 хуже устаревшего числа.
+    function notify(result, error, fresh) {
       if (typeof settings.onUpdate !== "function") {
         return;
       }
       try {
-        settings.onUpdate(result || null, error || null);
+        settings.onUpdate(result || null, error || null, !!fresh);
       } catch (callbackError) {}
     }
 
@@ -1939,7 +2092,7 @@
         }
         state = { status: "ready", data: result };
         render();
-        notify(result, null);
+        notify(result, null, fresh);
       }, function (error) {
         if (destroyed || currentSequence !== sequence) {
           return;
@@ -1949,7 +2102,7 @@
         }
         state = { status: "error", error: error };
         render();
-        notify(null, error);
+        notify(null, error, fresh);
       });
     }
 
@@ -2003,7 +2156,7 @@
   }
 
   return {
-    version: "0.11.4",
+    version: "0.11.5",
     COMMENT_LABEL_DEFAULT: COMMENT_LABEL_DEFAULT,
     DEFAULT_CACHE_TTL_MS: DEFAULT_CACHE_TTL_MS,
     COMMENT_PLACEHOLDER: COMMENT_PLACEHOLDER,
@@ -2032,7 +2185,7 @@
     allIssuesUrl: allIssuesUrl,
     createSceneContext: createSceneContext,
     createCommentsClient: createCommentsClient,
-    createCachedCountReader: createCachedCountReader,
+    createCommentIndexReader: createCommentIndexReader,
     viewHtml: viewHtml,
     mount: mount,
   };

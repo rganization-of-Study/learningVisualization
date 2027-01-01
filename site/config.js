@@ -2,7 +2,7 @@
 window.SITE_CONFIG = {
   // Версия сайта (семантическая, касается только папки site/).
   // Правила обновления и история — в CHANGELOG.md рядом с этим файлом.
-  version: "0.11.4",
+  version: "0.11.5",
 
   // Организация и репозиторий на GitHub — для ссылок на исходники и issues.
   owner: "rganization-of-Study",
@@ -21,6 +21,10 @@ window.SITE_CONFIG = {
     cacheTtlMs: 300000,
     searchPageLimit: 2,
     commentsPageLimit: 2,
+    // Общий индекс комментариев: страницы поиска по 100 Issues. Одного
+    // запроса хватает обычному репозиторию; при переполнении счётчики
+    // не показываются, чтобы не выводить неполные числа.
+    indexPageLimit: 5,
     issuesLimit: 10,
     perPage: 100,
   },
