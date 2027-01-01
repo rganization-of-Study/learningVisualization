@@ -15,7 +15,7 @@ function readSite(name) {
 }
 
 test("JS сайта синтаксически валиден и подключается в правильном порядке", () => {
-  for (const name of ["comments.js", "scene-order.js", "app.js", "patch.js", "config.js", "data.js"]) {
+  for (const name of ["comments.js", "scene-order.js", "code-diff.js", "app.js", "patch.js", "config.js", "data.js"]) {
     assert.doesNotThrow(function () {
       new vm.Script(readSite(name), { filename: "site/" + name });
     }, "синтаксис " + name);
@@ -24,12 +24,15 @@ test("JS сайта синтаксически валиден и подключ�
   const html = readSite("index.html");
   const commentsIndex = html.indexOf('<script src="comments.js"></script>');
   const orderIndex = html.indexOf('<script src="scene-order.js"></script>');
+  const diffIndex = html.indexOf('<script src="code-diff.js"></script>');
   const appIndex = html.indexOf('<script src="app.js"></script>');
   assert.ok(commentsIndex !== -1, "index.html должен подключать comments.js");
   assert.ok(orderIndex !== -1, "index.html должен подключать scene-order.js");
+  assert.ok(diffIndex !== -1, "index.html должен подключать code-diff.js");
   assert.ok(appIndex !== -1, "index.html должен подключать app.js");
   assert.ok(commentsIndex < appIndex, "comments.js должен идти до app.js");
   assert.ok(orderIndex < appIndex, "scene-order.js должен идти до app.js");
+  assert.ok(diffIndex < appIndex, "code-diff.js должен идти до app.js");
 });
 
 test("config.js: версия 0.11.10, метка comment и только публичные настройки", () => {

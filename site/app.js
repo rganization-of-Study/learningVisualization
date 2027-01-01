@@ -4842,6 +4842,41 @@
     return numbers.join("\n");
   }
 
+  // Полосы изменённых строк в gutter. Высоты задаются через
+  // --code-line-height: тот же множитель использует общая типографика кода,
+  // поэтому полосы не разъезжаются с номерами и текстом.
+  function codeMarksHtml(base, current) {
+    var helper = window.LEARNING_CODE_DIFF;
+    if (!helper || !helper.diffLines) {
+      return "";
+    }
+    var diff = helper.diffLines(base, current);
+    if (!diff.changed) {
+      return "";
+    }
+    function offset(count) {
+      return "calc(var(--code-line-height, 1.5) * 1em * " + count + ")";
+    }
+    var html = "";
+    diff.runs.forEach(function (run) {
+      html +=
+        '<span class="code-mark is-' +
+        run.kind +
+        '" style="top:' +
+        offset(run.start) +
+        ";height:" +
+        offset(run.count) +
+        '"></span>';
+    });
+    diff.deletedAt.forEach(function (index) {
+      html +=
+        '<span class="code-mark is-deleted" style="top:' +
+        offset(index) +
+        '"></span>';
+    });
+    return html;
+  }
+
   function normalizeCodeStyle(value) {
     return CODE_STYLES.indexOf(value) === -1 ? "classic" : value;
   }
@@ -4996,6 +5031,7 @@
 
   function renderSceneCode(scene) {
     var code = effectiveSceneCode(scene);
+    var baseCode = normalizeCode(scene.code || "");
     var hasCode = !!code.trim();
     var hasCodeEdit = !isLocalScene(scene) && getCodeEdit(scene) !== null;
     var editHint = hasCode
@@ -5025,7 +5061,9 @@
     html += '<div class="code-scroll" id="code-scroll">';
     html += '<div class="code-lines" id="code-lines" aria-hidden="true" ' +
       'style="min-width: ' + (digits + 1) + 'ch">' +
-      esc(codeLineNumbers(lines.length)) + "</div>";
+      '<span class="code-marks" id="code-marks">' + codeMarksHtml(baseCode, code) + "</span>" +
+      '<span class="code-numbers" id="code-numbers">' +
+      esc(codeLineNumbers(lines.length)) + "</span></div>";
     html += '<div class="code-main" id="code-main"><pre class="code-view">' +
       '<code class="code-highlight" id="code-highlight">' + highlightedCodeHtml(code) +
       "</code></pre></div>";
@@ -5226,12 +5264,15 @@
   function attachCodeEditing(subject, conspect, scene, block) {
     var highlightEl = document.getElementById("code-highlight");
     var linesEl = document.getElementById("code-lines");
+    var numbersEl = document.getElementById("code-numbers");
+    var marksEl = document.getElementById("code-marks");
     var mainEl = document.getElementById("code-main");
     var fullscreenButton = document.getElementById("code-fullscreen");
     if (!highlightEl || !linesEl || !mainEl) {
       return;
     }
     var original = effectiveSceneCode(scene);
+    var baseCode = normalizeCode(scene.code || "");
     var textarea = null;
     var finished = false;
 
@@ -5239,8 +5280,13 @@
       var code = normalizeCode(value);
       var lines = code.split("\n");
       highlightEl.innerHTML = highlightedCodeHtml(code);
-      linesEl.textContent = codeLineNumbers(lines.length);
+      if (numbersEl) {
+        numbersEl.textContent = codeLineNumbers(lines.length);
+      }
       linesEl.style.minWidth = String(lines.length).length + 1 + "ch";
+      if (marksEl) {
+        marksEl.innerHTML = codeMarksHtml(baseCode, code);
+      }
     }
 
     function beginEditing() {

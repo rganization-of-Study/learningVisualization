@@ -20,6 +20,7 @@
   --diff-add-bg: #e6ffec;
   --diff-del-bg: #ffebe9;
   --diff-add-mark: #1a7f37;
+  --diff-mod-mark: #bf8700;
   --diff-del-mark: #cf222e;
   --diff-meta-fg: #6b7280;
   --diff-meta-bg: #f1f3f5;
@@ -36,6 +37,9 @@
   --theme-r: 150%;
   /* Максимальная ширина контейнера страницы; меняется из app.js. */
   --layout-max: 1200px;
+  /* Высота строки кода: по ней выравниваются полосы изменённых строк,
+     поэтому менять её нужно вместе с line-height общей типографики. */
+  --code-line-height: 1.5;
   color-scheme: light;
 }
 
@@ -59,6 +63,7 @@
   --diff-add-bg: #10281a;
   --diff-del-bg: #2b1618;
   --diff-add-mark: #7ee787;
+  --diff-mod-mark: #d29922;
   --diff-del-mark: #ffa198;
   --diff-meta-fg: #8b949e;
   --diff-meta-bg: #0d1524;
@@ -1823,7 +1828,7 @@ body.code-fullscreen-open {
 .code-lines {
   font-family: ui-monospace, "Cascadia Code", Consolas, "SF Mono", monospace;
   font-size: 0.85rem;
-  line-height: 1.5;
+  line-height: var(--code-line-height);
   tab-size: 4;
   -moz-tab-size: 4;
 }
@@ -1845,6 +1850,42 @@ body.code-fullscreen-open {
   white-space: pre;
   user-select: none;
   -webkit-user-select: none;
+}
+
+/* Полосы изменённых строк лежат в слое поверх gutter: разметка не участвует
+   в потоке, поэтому ширина колонки и перенос кода не меняются. Высота строки
+   берётся из --code-line-height — того же множителя, что у текста и textarea. */
+.code-marks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.code-mark {
+  position: absolute;
+  left: 0;
+  width: 3px;
+  border-radius: 2px;
+}
+
+.code-mark.is-added {
+  background: var(--diff-add-mark);
+}
+
+.code-mark.is-modified {
+  background: var(--diff-mod-mark);
+}
+
+.code-mark.is-deleted {
+  right: 0;
+  width: auto;
+  height: 2px;
+  border-radius: 0;
+  background: var(--diff-del-mark);
+}
+
+.code-numbers {
+  white-space: pre;
 }
 
 .code-main {
