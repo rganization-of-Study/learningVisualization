@@ -1415,6 +1415,9 @@
 
     refreshPreview();
     wishInput.addEventListener("input", refreshPreview);
+    wishInput.addEventListener("input", function () {
+      fitPromptWishHeight(wishInput);
+    });
 
     copyButton.addEventListener("click", function () {
       var prompt = buildScenePrompt(subject, conspect, scene, wishInput.value);
@@ -1573,12 +1576,36 @@
     document.addEventListener("keydown", onPromptPanelKeydown, false);
     document.addEventListener("pointerdown", onPromptPanelPointerDown, false);
     document.addEventListener("click", onPromptPanelClick, false);
+    window.addEventListener("resize", onPromptPanelResize, false);
   }
 
   function removePromptPanelDocumentListeners() {
     document.removeEventListener("keydown", onPromptPanelKeydown, false);
     document.removeEventListener("pointerdown", onPromptPanelPointerDown, false);
     document.removeEventListener("click", onPromptPanelClick, false);
+    window.removeEventListener("resize", onPromptPanelResize, false);
+  }
+
+  // Textarea пожелания растёт по строкам до max-height из CSS: обычно у поля
+  // нет собственного скроллбара, а высота панели следует за содержимым.
+  // Скрытая панель имеет display: none (offsetHeight и scrollHeight — нули),
+  // поэтому до изменения высоты проверяем, что поле реально отрисовано.
+  function fitPromptWishHeight(input) {
+    if (!input || !input.getClientRects().length) {
+      return;
+    }
+    input.style.height = "auto";
+    // При border-box scrollHeight не включает рамку: без её прибавки поле
+    // оказывалось бы на 2px ниже содержимого и показывало лишний скроллбар.
+    var border = input.offsetHeight - input.clientHeight;
+    input.style.height = input.scrollHeight + border + "px";
+  }
+
+  // При изменении ширины окна строки textarea переносятся заново. Без
+  // пересчёта прежняя инлайн-высота оставила бы полю собственный скроллбар
+  // вместо прокрутки тела панели. Позиционирование панели от resize не зависит.
+  function onPromptPanelResize() {
+    fitPromptWishHeight(document.getElementById("prompt-wish"));
   }
 
   function openPromptPanel() {
@@ -1597,6 +1624,7 @@
     var wishInput = document.getElementById("prompt-wish");
     if (wishInput) {
       wishInput.focus({ preventScroll: true });
+      fitPromptWishHeight(wishInput);
     }
   }
 

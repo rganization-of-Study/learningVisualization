@@ -27,6 +27,10 @@
   --diff-hunk-fg: #1d4ed8;
   --diff-hunk-bg: #eff6ff;
   --card-bg: #ffffff;
+  /* Ползунок скроллбара заметнее линии, но остаётся в палитре темы;
+     эти переменные используют и Firefox, и Chromium/WebKit. */
+  --scrollbar-thumb: #b6c0cf;
+  --scrollbar-thumb-hover: #8b97a9;
   --radius: 10px;
   /* Вертикальный ритм страницы фрагмента: зазор перед h2-секцией и после
      любого заголовка (h1 или h2) до следующего блока. */
@@ -70,6 +74,8 @@
   --diff-hunk-fg: #9ec1ff;
   --diff-hunk-bg: #16233c;
   --card-bg: #101a2d;
+  --scrollbar-thumb: #44536f;
+  --scrollbar-thumb-hover: #5e7396;
   color-scheme: dark;
 }
 
@@ -141,7 +147,7 @@ html {
   font-size: 16px;
 }
 
-/* Firefox: стандартные тонкие скроллбары в цвет линий. В Chromium эти
+/* Firefox: стандартные тонкие скроллбары в цвет темы. В Chromium эти
    свойства отключают WebKit-псевдоэлементы, поэтому они заданы только
    для движков без поддержки ::-webkit-scrollbar. */
 @supports (-moz-appearance: none) {
@@ -158,13 +164,16 @@ html {
   pre,
   textarea {
     scrollbar-width: thin;
-    scrollbar-color: var(--line) transparent;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
   }
 }
 
+/* Chromium/WebKit: классическая полоса занимает место в контейнере, а не
+   перекрывает текст. 10px дорожки и 2px прозрачной рамки оставляют видимый
+   ползунок 6px; theme-переменные те же, что у Firefox. */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 10px;
 }
 
 ::-webkit-scrollbar-track {
@@ -172,12 +181,14 @@ html {
 }
 
 ::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
   border-radius: 999px;
-  background: var(--line);
+  background-color: var(--scrollbar-thumb);
+  background-clip: content-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--muted);
+  background-color: var(--scrollbar-thumb-hover);
 }
 
 ::-webkit-scrollbar-corner {
@@ -1617,7 +1628,11 @@ body.scene-dragging .scene-item h3 a {
   font: inherit;
   font-size: 0.92rem;
   line-height: 1.5;
-  resize: vertical;
+  overflow-y: auto;
+  /* Высоту ведёт fitPromptWishHeight: ручка тянула бы панель мимо
+     содержимого, а поле и так растёт по строкам без отдельного предела —
+     ограничивает только высота панели и её тела. */
+  resize: none;
 }
 
 .prompt-preview {
@@ -1641,9 +1656,11 @@ body.scene-dragging .scene-item h3 a {
 /* Панель промпта для нейросети — модальный диалог по центру экрана.
    .prompt-backdrop занимает весь вьюпорт и центрирует .prompt-panel по обеим
    осям; подложка — единственный слой с z-index (990: ниже подсказок 1000 и
-   панели коммита 1002, выше контента). Размер панели задан явно и не зависит
-   от содержимого: 34rem × 38rem, но не больше вьюпорта минус поля 1rem.
-   Скроллится только .prompt-panel-body; шапка остаётся на месте. */
+   панели коммита 1002, выше контента). Ширина ограничена 34rem или шириной
+   подложки, а высота подстраивается под содержимое (height: auto) и растёт
+   до max-height: min(38rem, вьюпорт минус поля). Поэтому короткое содержимое
+   не оставляет пустого места, а при переполнении сжимается и прокручивается
+   только .prompt-panel-body; шапка остаётся на месте. */
 .prompt-backdrop {
   position: fixed;
   inset: 0;
@@ -1670,13 +1687,14 @@ body.scene-dragging .scene-item h3 a {
 }
 
 .prompt-panel {
-  --prompt-panel-pad: 1rem;
+  --prompt-panel-pad: 1.25rem;
   display: flex;
   flex-direction: column;
-  width: min(34rem, calc(100vw - 2rem));
-  height: min(38rem, calc(100vh - 2rem));
-  max-width: calc(100vw - 2rem);
-  max-height: calc(100vh - 2rem);
+  width: min(34rem, 100%);
+  height: auto;
+  max-width: 100%;
+  max-height: min(38rem, calc(100vh - 2rem));
+  max-height: min(38rem, calc(100dvh - 2rem));
   border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--bg);
@@ -1726,7 +1744,7 @@ body.prompt-panel-open {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-height: 0;
   padding: 1rem var(--prompt-panel-pad);
   overflow-y: auto;
@@ -1770,6 +1788,18 @@ body.prompt-panel-open {
   margin-left: auto;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+/* На узком экране поля подложки и панели меньше: панель шире использует
+   экран, а заголовок, поля и кнопки не выезжают за её край. */
+@media (max-width: 560px) {
+  .prompt-backdrop {
+    padding: 0.75rem;
+  }
+
+  .prompt-panel {
+    --prompt-panel-pad: 1rem;
+  }
 }
 
 pre {

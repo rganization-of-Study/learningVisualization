@@ -100,7 +100,7 @@ test("кнопка AI — inline SVG в строке #scene-title справа",
   );
 });
 
-test("подложка центрирует панель, размер фиксирован, скроллится только тело", () => {
+test("подложка центрирует панель, высота подстраивается под содержимое и ограничена вьюпортом", () => {
   const css = readSite("style.css");
   const app = readSite("app.js");
   const backdrop = cssRule(css, ".prompt-backdrop");
@@ -118,28 +118,35 @@ test("подложка центрирует панель, размер фикс�
   assert.match(backdrop, /background:\s*rgba\(15, 23, 42, 0\.55\);/);
   assert.match(backdrop, /overflow:\s*hidden;/);
 
-  // Явные width/height самой панели: ни auto, ни привязки к содержимому,
-  // ни собственного fixed-позиционирования — место задаёт только подложка.
+  // Ширина ограничена, а высота — auto: панель заканчивается по содержимому.
+  // Предел задаёт max-height (38rem или вьюпорт минус поля подложки), поэтому
+  // длинный предпросмотр не растягивает панель за экран.
   assert.match(panel, /display:\s*flex;/);
   assert.match(panel, /flex-direction:\s*column;/);
-  assert.match(panel, /width:\s*min\(34rem, calc\(100vw - 2rem\)\);/);
-  assert.match(panel, /height:\s*min\(38rem, calc\(100vh - 2rem\)\);/);
-  assert.match(panel, /max-width:\s*calc\(100vw - 2rem\);/);
-  assert.match(panel, /max-height:\s*calc\(100vh - 2rem\);/);
-  assert.doesNotMatch(panel, /(?:^|[;\s])(?:min-|max-)?(?:height|width):\s*auto\s*;/);
+  assert.match(panel, /width:\s*min\(34rem, 100%\);/);
+  assert.match(panel, /height:\s*auto;/);
+  assert.match(panel, /max-width:\s*100%;/);
+  assert.match(panel, /max-height:\s*min\(38rem, calc\(100vh - 2rem\)\);/);
+  assert.match(panel, /max-height:\s*min\(38rem, calc\(100dvh - 2rem\)\);/);
+  assert.doesNotMatch(panel, /[\s;]height:\s*min\(/);
   assert.doesNotMatch(panel, /position:\s*(?:fixed|absolute)\s*;/);
   assert.match(panel, /overflow:\s*hidden;/);
 
-  // Динамического позиционирования по кнопке и resize-слушателя больше нет.
+  // Динамического позиционирования по кнопке больше нет. Resize-слушатель
+  // остался только для пересчёта высоты textarea и панель не двигает.
   assert.doesNotMatch(css, /--prompt-panel-top/);
-  assert.doesNotMatch(app, /--prompt-panel-top|positionPromptPanel|onPromptPanelResize/);
-  assert.doesNotMatch(app, /addEventListener\("resize", onPromptPanel/);
+  assert.doesNotMatch(app, /--prompt-panel-top|positionPromptPanel/);
+  assert.match(
+    app,
+    /function onPromptPanelResize\(\) \{\s*fitPromptWishHeight\(document\.getElementById\("prompt-wish"\)\);\s*\}/
+  );
 
   // Шапка не участвует в прокрутке, h2 и крестик выровнены по центру строки.
   assert.match(head, /display:\s*flex;/);
   assert.match(head, /align-items:\s*center;/);
   assert.match(head, /flex:\s*0 0 auto;/);
   assert.match(head, /padding:\s*0\.75rem var\(--prompt-panel-pad\);/);
+  assert.match(panel, /--prompt-panel-pad:\s*1\.25rem;/);
   assert.match(css, /\.prompt-panel-head h2 \{[^}]*flex:\s*1 1 auto;[^}]*min-width:\s*0;/);
   assert.match(css, /\.icon-button\.prompt-panel-close \{[^}]*flex:\s*0 0 auto;[^}]*margin-left:\s*auto;/);
 
@@ -148,7 +155,10 @@ test("подложка центрирует панель, размер фикс�
   assert.match(body, /display:\s*flex;/);
   assert.match(body, /flex-direction:\s*column;/);
   assert.match(body, /gap:\s*0\.75rem;/);
-  assert.match(body, /flex:\s*1 1 auto;/);
+  // flex-grow: 0 — короткое содержимое не растягивается на всю панель;
+  // сжиматься (flex-shrink: 1) тело может только когда упёрлось в max-height.
+  assert.match(body, /flex:\s*0 1 auto;/);
+  assert.doesNotMatch(body, /flex:\s*1 1 auto;/);
   assert.match(body, /min-height:\s*0;/);
   assert.match(body, /padding:\s*1rem var\(--prompt-panel-pad\);/);
   assert.match(body, /overflow-y:\s*auto;/);
@@ -161,11 +171,25 @@ test("подложка центрирует панель, размер фикс�
   assert.match(field, /display:\s*flex;/);
   assert.match(field, /flex-direction:\s*column;/);
   assert.match(field, /gap:\s*0\.25rem;/);
-  assert.match(cssRule(css, ".prompt-wish"), /width:\s*100%;/);
+  const wish = cssRule(css, ".prompt-wish");
+  assert.match(wish, /width:\s*100%;/);
+  // Пожелание растёт по строкам (высоту ведёт fitPromptWishHeight) без
+  // собственного предела: иначе поле показывало бы второй скроллбар рядом
+  // с телом панели. overflow-y оставлен страховкой на случай сбоя скрипта.
+  assert.doesNotMatch(wish, /max-height:/);
+  assert.match(wish, /overflow-y:\s*auto;/);
+  assert.match(wish, /resize:\s*none;/);
   assert.match(cssRule(css, ".prompt-preview"), /width:\s*100%;/);
   assert.match(cssRule(css, ".prompt-panel-body .narration-actions"), /justify-content:\s*flex-end;/);
   assert.match(cssRule(css, ".prompt-panel-body #prompt-status"), /flex:\s*1 1 12rem;[^}]*min-width:\s*0;/);
   assert.match(cssRule(css, ".prompt-panel-body #copy-prompt"), /flex:\s*0 1 auto;[^}]*margin-left:\s*auto;/);
+
+  // На узком экране панель занимает доступную ширину подложки, а поля
+  // уменьшаются до 1rem, чтобы заголовок, textarea и кнопка не выезжали.
+  assert.match(
+    css,
+    /@media \(max-width: 560px\) \{\s*\.prompt-backdrop \{\s*padding: 0\.75rem;\s*\}\s*\.prompt-panel \{\s*--prompt-panel-pad: 1rem;\s*\}\s*\}/
+  );
 
   // hidden обязан побеждать display: flex у подложки и панели.
   assert.match(
@@ -188,19 +212,62 @@ test("подложка центрирует панель, размер фикс�
   assert.match(bodyLock, /overflow:\s*hidden;/);
   assert.match(bodyLock, /padding-right:\s*var\(--prompt-scrollbar-w, 0px\);/);
 
-  // Firefox-список общих скроллбаров — тело панели добавлено туда же;
-  // Chromium подхватывает его общим ::-webkit-scrollbar.
-  assert.match(
-    css,
-    /@supports \(-moz-appearance: none\) \{[\s\S]*?\.prompt-panel-body,[\s\S]*?scrollbar-width: thin;/
-  );
-
   // Строка заголовка не даёт длинному h1 распереть колонку.
   const titleRow = cssRule(css, ".scene-title-row");
   assert.match(titleRow, /display:\s*flex;/);
   assert.match(titleRow, /justify-content:\s*space-between;/);
   assert.match(css, /\.scene-title-row #scene-title \{\s*flex: 0 1 auto;\s*min-width: 0;\s*\}/);
   assert.match(css, /\.icon-button\.scene-ai-toggle \{[^}]*flex: 0 0 auto;/);
+});
+
+test("скроллбар панели тонкий, тематический и остаётся видимым в Firefox и Chromium/WebKit", () => {
+  const css = readSite("style.css");
+  const body = cssRule(css, ".prompt-panel-body");
+
+  // Тематические переменные заданы для светлой и тёмной темы, поэтому
+  // ползунок не сливается с фоном, как прежний --line.
+  const light = cssRule(css, ":root");
+  const dark = cssRule(css, ':root[data-theme="dark"]');
+  assert.match(light, /--scrollbar-thumb:\s*#[0-9a-f]{6};/i);
+  assert.match(light, /--scrollbar-thumb-hover:\s*#[0-9a-f]{6};/i);
+  assert.match(dark, /--scrollbar-thumb:\s*#[0-9a-f]{6};/i);
+  assert.match(dark, /--scrollbar-thumb-hover:\s*#[0-9a-f]{6};/i);
+  const lightThumb = /--scrollbar-thumb:\s*(#[0-9a-f]{6})/i.exec(light);
+  const darkThumb = /--scrollbar-thumb:\s*(#[0-9a-f]{6})/i.exec(dark);
+  assert.ok(lightThumb && darkThumb);
+  assert.notEqual(lightThumb[1].toLowerCase(), darkThumb[1].toLowerCase(),
+    "в тёмной теме ползунок должен быть своим цветом");
+
+  // Firefox: тело панели в общем списке; thin не отключает полосу, а
+  // scrollbar-color берёт тот же тематический цвет, что и WebKit.
+  assert.match(
+    css,
+    /@supports \(-moz-appearance: none\) \{[\s\S]*?\.prompt-panel-body,[\s\S]*?scrollbar-width:\s*thin;\s*scrollbar-color:\s*var\(--scrollbar-thumb\) transparent;/
+  );
+
+  // Chromium/WebKit: 10px дорожки, 2px прозрачной рамки и background-clip
+  // дают видимый ползунок 6px, не перекрывающий текст. Полоса не скрыта.
+  const bar = cssRule(css, "::-webkit-scrollbar");
+  assert.match(bar, /width:\s*10px;/);
+  assert.match(bar, /height:\s*10px;/);
+  assert.match(cssRule(css, "::-webkit-scrollbar-track"), /background:\s*transparent;/);
+  const thumb = cssRule(css, "::-webkit-scrollbar-thumb");
+  assert.match(thumb, /border:\s*2px solid transparent;/);
+  assert.match(thumb, /background-color:\s*var\(--scrollbar-thumb\);/);
+  assert.match(thumb, /background-clip:\s*content-box;/);
+  assert.match(
+    cssRule(css, "::-webkit-scrollbar-thumb:hover"),
+    /background-color:\s*var\(--scrollbar-thumb-hover\);/
+  );
+  assert.match(cssRule(css, "::-webkit-scrollbar-corner"), /background:\s*transparent;/);
+
+  // Полоса не отключена и не превращена в overlay: тело резервирует место
+  // под неё, поэтому появление скроллбара не сдвигает содержимое панели.
+  assert.doesNotMatch(css, /scrollbar-width:\s*none;/);
+  assert.doesNotMatch(css, /overflow(?:-y)?:\s*overlay;/);
+  assert.doesNotMatch(thumb, /display:\s*none|width:\s*0/);
+  assert.match(body, /overflow-y:\s*auto;/);
+  assert.match(body, /scrollbar-gutter:\s*stable;/);
 });
 
 test("поля, предпросмотр, статус и копирование сохранены внутри панели", () => {
@@ -225,6 +292,16 @@ test("поля, предпросмотр, статус и копирование
   assert.match(app, /function attachPromptTools\(subject, conspect, scene\) \{\s*attachPromptPanel\(\);/);
   assert.match(app, /preview\.textContent = buildScenePrompt\(subject, conspect, scene, wishInput\.value\);/);
   assert.match(app, /wishInput\.addEventListener\("input", refreshPreview\);/);
+  // Пожелание растёт по строкам: перед замером высота сбрасывается, к
+  // scrollHeight прибавляется рамка border-box, иначе поле всегда скроллится.
+  assert.match(
+    app,
+    /wishInput\.addEventListener\("input", function \(\) \{\s*fitPromptWishHeight\(wishInput\);\s*\}\);/
+  );
+  assert.match(
+    app,
+    /function fitPromptWishHeight\(input\) \{[\s\S]*?if \(!input \|\| !input\.getClientRects\(\)\.length\) \{\s*return;\s*\}\s*input\.style\.height = "auto";[\s\S]*?var border = input\.offsetHeight - input\.clientHeight;\s*input\.style\.height = input\.scrollHeight \+ border \+ "px";/
+  );
   assert.match(app, /copyTextToClipboard\(\s*prompt,\s*function \(\) \{/);
   assert.match(app, /var details = document\.querySelector\("\.prompt-preview"\);\s*if \(details\) \{\s*details\.open = true;/);
   assert.match(app, /status\.textContent = "Промпт скопирован — вставьте его в нейросеть\.";/);
@@ -279,6 +356,10 @@ test("модальная панель закрывается, держит focus
   assert.match(app, /var wishInput = document\.getElementById\("prompt-wish"\);\s*if \(wishInput\) \{\s*wishInput\.focus\(\{ preventScroll: true \}\);/);
   assert.match(
     app,
+    /var wishInput = document\.getElementById\("prompt-wish"\);\s*if \(wishInput\) \{\s*wishInput\.focus\(\{ preventScroll: true \}\);\s*fitPromptWishHeight\(wishInput\);/
+  );
+  assert.match(
+    app,
     /state\.backdrop\.hidden = true;\s*state\.panel\.hidden = true;\s*syncPromptPanelToggle\(state\.toggle, false\);\s*removePromptPanelDocumentListeners\(\);\s*promptPanelUnlockPageScroll\(\);\s*if \(options && options\.focus[\s\S]*?state\.toggle\.focus\(\{ preventScroll: true \}\)/
   );
 
@@ -291,8 +372,8 @@ test("модальная панель закрывается, держит focus
     /function promptPanelUnlockPageScroll\(\) \{[\s\S]*?document\.body\.classList\.remove\("prompt-panel-open"\);[\s\S]*?removeProperty\("--prompt-scrollbar-w"\);/
   );
 
-  // Все глобальные слушатели (keydown/pointerdown/click) снимаются и при
-  // закрытии, и при смене маршрута; resize-слушателя больше нет.
+  // Все глобальные слушатели (keydown/pointerdown/click и resize для
+  // пересчёта textarea) снимаются и при закрытии, и при смене маршрута.
   const addStart = app.indexOf("function addPromptPanelDocumentListeners() {");
   const removeStart = app.indexOf("function removePromptPanelDocumentListeners() {");
   const openStart = app.indexOf("function openPromptPanel() {");
@@ -305,8 +386,10 @@ test("модальная панель закрывается, держит focus
   assert.match(removeBlock, /document\.removeEventListener\("keydown", onPromptPanelKeydown, false\);/);
   assert.match(removeBlock, /document\.removeEventListener\("pointerdown", onPromptPanelPointerDown, false\);/);
   assert.match(removeBlock, /document\.removeEventListener\("click", onPromptPanelClick, false\);/);
-  assert.doesNotMatch(addBlock, /resize/);
-  assert.doesNotMatch(removeBlock, /resize/);
+  assert.match(addBlock, /window\.addEventListener\("resize", onPromptPanelResize, false\);/);
+  assert.match(removeBlock, /window\.removeEventListener\("resize", onPromptPanelResize, false\);/);
+  assert.doesNotMatch(addBlock, /positionPromptPanel|--prompt-panel-top/);
+  assert.doesNotMatch(removeBlock, /positionPromptPanel|--prompt-panel-top/);
 
   assert.match(
     app,
