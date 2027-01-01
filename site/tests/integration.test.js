@@ -15,7 +15,7 @@ function readSite(name) {
 }
 
 test("JS сайта синтаксически валиден и подключается в правильном порядке", () => {
-  for (const name of ["comments.js", "app.js", "patch.js", "config.js", "data.js"]) {
+  for (const name of ["comments.js", "scene-order.js", "app.js", "patch.js", "config.js", "data.js"]) {
     assert.doesNotThrow(function () {
       new vm.Script(readSite(name), { filename: "site/" + name });
     }, "синтаксис " + name);
@@ -23,17 +23,20 @@ test("JS сайта синтаксически валиден и подключ�
 
   const html = readSite("index.html");
   const commentsIndex = html.indexOf('<script src="comments.js"></script>');
+  const orderIndex = html.indexOf('<script src="scene-order.js"></script>');
   const appIndex = html.indexOf('<script src="app.js"></script>');
   assert.ok(commentsIndex !== -1, "index.html должен подключать comments.js");
+  assert.ok(orderIndex !== -1, "index.html должен подключать scene-order.js");
   assert.ok(appIndex !== -1, "index.html должен подключать app.js");
   assert.ok(commentsIndex < appIndex, "comments.js должен идти до app.js");
+  assert.ok(orderIndex < appIndex, "scene-order.js должен идти до app.js");
 });
 
-test("config.js: версия 0.11.3, метка comment и только публичные настройки", () => {
+test("config.js: версия 0.11.4, метка comment и только публичные настройки", () => {
   const sandbox = { window: {} };
   vm.runInNewContext(readSite("config.js"), sandbox, { filename: "site/config.js" });
   const config = sandbox.window.SITE_CONFIG;
-  assert.equal(config.version, "0.11.3");
+  assert.equal(config.version, "0.11.4");
   assert.equal(config.commentsLabel, "comment");
   assert.equal(config.owner, "rganization-of-Study");
   assert.equal(config.repo, "learningVisualization");

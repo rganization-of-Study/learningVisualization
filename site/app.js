@@ -754,6 +754,18 @@
     return savedSceneOrder(conspect) !== null;
   }
 
+  // Локальная перестановка определяется по фактическому порядку, а не по
+  // записи в localStorage: запись может потеряться (очистка хранилища,
+  // другая вкладка), а порядок на странице останется изменённым. Исходный
+  // порядок задаёт `_baseOrder`, см. site/scene-order.js.
+  function sceneOrderChanged(conspect) {
+    var orderLib = window.LEARNING_SCENE_ORDER;
+    if (orderLib && typeof orderLib.orderChanged === "function") {
+      return orderLib.orderChanged(conspect.scenes || []);
+    }
+    return hasSceneOrder(conspect);
+  }
+
   function storeSceneOrder(conspect, files) {
     var store = readSceneOrders();
     if (Array.isArray(files) && files.length) {
@@ -2035,7 +2047,7 @@
     if (
       hasConspectMetaEdit(conspect) ||
       hasConspectTagEdit(conspect) ||
-      hasSceneOrder(conspect) ||
+      sceneOrderChanged(conspect) ||
       removedScenesForConspect(conspect).length
     ) {
       return true;
@@ -3045,17 +3057,14 @@
       return false;
     }
     // Возврат к исходному порядку из data.js не оставляет локальной правки.
-    var base = conspect.scenes
-      .slice()
-      .sort(function (left, right) {
-        return left._baseOrder - right._baseOrder;
-      })
-      .map(function (scene) {
-        return scene.file;
-      });
+    var orderLib = window.LEARNING_SCENE_ORDER;
+    var base =
+      orderLib && typeof orderLib.baseFiles === "function"
+        ? orderLib.baseFiles(conspect.scenes)
+        : null;
     storeSceneOrder(
       conspect,
-      next.join("\n") === base.join("\n") ? [] : next
+      base && next.join("\n") === base.join("\n") ? [] : next
     );
     return true;
   }
@@ -3553,7 +3562,7 @@
   }
 
   function renderSceneOrderHint(conspect) {
-    if (!hasSceneOrder(conspect)) {
+    if (!sceneOrderChanged(conspect)) {
       return "";
     }
     return '<p class="hint scene-order-hint">' +
