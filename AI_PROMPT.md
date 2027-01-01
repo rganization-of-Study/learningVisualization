@@ -544,32 +544,45 @@ GitHub Search по пути из `scene.file` и проверяет метку �
     каретку в конец; кнопки и попадание в скроллбар (`isCodeScrollbarHit`)
     пропускаются, вне fullscreen обработчик не вмешивается. Focus trap и
     `role="dialog"` у fullscreen нет.
-13. Промпт для нейросети живёт в отдельной немодальной панели, а не в
-    потоке страницы. `renderPromptTools` возвращает `aside.prompt-panel`
-    (`role="dialog"`, `aria-modal="false"`, по умолчанию `hidden`), а не
-    прежний inline `.prompt-tools`; `renderScene` добавляет панель в конец
-    разметки, а кнопку `#scene-ai-toggle` (`icon-button scene-ai-toggle`,
-    SVG «искры») — в `.scene-title-row` справа от `h1#scene-title`.
-    Панель фиксирована: `position: fixed; right: 1rem; top:
-    var(--prompt-panel-top)`, `width: min(26rem, calc(100vw - 2rem))`,
-    `height: min(38rem, calc(100vh - var(--prompt-panel-top) - 1rem))`,
-    `z-index: 990` (ниже long-hint и панели коммита). JS при открытии и
-    `resize` ставит `--prompt-panel-top` = низ кнопки + 8px. Правило
-    `.prompt-panel[hidden] { display: none }` обязано побеждать
-    `display: flex`, иначе скрытая панель останется на экране. Единственный
-    вертикальный скроллер самой панели — `.prompt-panel-body`
-    (`flex: 1 1 auto; min-height: 0; overflow-y: auto`; шапка —
-    `flex: 0 0 auto`), он же в Firefox-списке общих скроллбаров. Поле
+13. Промпт для нейросети живёт в отдельной модальной панели по центру
+    экрана, а не в потоке страницы. `renderPromptTools` возвращает
+    `div.prompt-backdrop[hidden]` с вложенным `aside.prompt-panel`
+    (`role="dialog"`, `aria-modal="true"`, `aria-labelledby`, тоже `hidden`),
+    а не прежний inline `.prompt-tools`; `renderScene` добавляет панель в
+    конец разметки, а кнопку `#scene-ai-toggle` (`icon-button
+    scene-ai-toggle`, SVG «искры») — в `.scene-title-row` справа от
+    `h1#scene-title`. Подложка `position: fixed; inset: 0; z-index: 990`
+    (ниже long-hint 1000 и панели коммита 1002) — flex-центрирование по обеим
+    осям с `padding: 1rem` и тёмной полупрозрачной заливкой. Размер панели
+    фиксирован и не зависит от содержимого:
+    `width: min(34rem, calc(100vw - 2rem))`,
+    `height: min(38rem, calc(100vh - 2rem))`, плюс такие же
+    `max-width/max-height`. Панель не позиционируется сама: её место задаёт
+    подложка. Правило `.prompt-backdrop[hidden], .prompt-panel[hidden] {
+    display: none }` обязано побеждать `display: flex`, иначе скрытая панель
+    останется на экране. Единственный вертикальный скроллер самой панели —
+    `.prompt-panel-body` (`display: flex; flex-direction: column; gap:
+    0.75rem; flex: 1 1 auto; min-height: 0; overflow-y: auto`; шапка —
+    `flex: 0 0 auto`), он же в Firefox-списке общих скроллбаров. Шапка
+    (h2 слева + иконочная кнопка закрытия справа, `align-items: center`) и
+    тело используют общий `--prompt-panel-pad`; `.prompt-wish-field` держит
+    label над textarea, строка `.narration-actions` — статус слева и кнопку
+    копирования справа, `details.prompt-preview` — на всю ширину. Поле
     `#prompt-wish`, предпросмотр `#prompt-preview`, статус `#prompt-status`
     и кнопка `#copy-prompt` сохраняют id и прежнюю логику. Состояние
     (пожелание, раскрытый предпросмотр) переживает закрытие и повторное
     открытие, но не `renderRoute`/`render`: его пересоздаёт разметка, а
-    `resetPromptPanel()` вызывается в `renderRoute()`. Document/window-
-    слушатели добавляются только на время открытия и снимаются при
-    закрытии/сбросе. Открытие фокусирует `#prompt-wish`; крестик, Escape и
-    toggle возвращают фокус на кнопку, клик вне закрывает на pointerdown
-    (фокус при этом не перехватывается, программный click с detail 0 —
-    страховка). Панель не модальная: focus trap у неё нет.
+    `resetPromptPanel()` вызывается в `renderRoute()`. Document-слушатели
+    (keydown/pointerdown/click) добавляются только на время открытия и
+    снимаются при закрытии/сбросе; resize-слушателя и динамического
+    позиционирования по кнопке больше нет. Открытие фокусирует
+    `#prompt-wish` и блокирует прокрутку фона (`body.prompt-panel-open` +
+    компенсация `--prompt-scrollbar-w`). Escape, крестик, toggle и клик по
+    подложке возвращают фокус на кнопку. Клик по подложке закрывает, только
+    если pointerdown начался именно на `.prompt-backdrop` (клик после
+    выделения текста из панели её не закрывает); программный click с
+    `detail === 0` тоже закрывает. Tab/Shift+Tab зациклены в пределах панели
+    (`promptPanelFocusable`), модальность заявлена `aria-modal="true"`.
 
 ## Проверки
 
@@ -1189,11 +1202,20 @@ python tools/render_conspect.py <subject>/<conspect> --scene <id>
 ### Панель промпта
 
 - Состояние пожелания живёт в DOM и теряется при любом `renderRoute`/
-  `render`; закрытие и повторное открытие его сохраняют. `--prompt-panel-top`
-  фиксируется при открытии и `resize` и не следует за прокруткой.
-  Формула `height` не защищена от очень низкого вьюпорта (меньше ~240px):
-  `calc(...)` становится отрицательным, объявление отбрасывается и высота
-  становится `auto`. Панель не модальная, focus trap нет.
+  `render`; закрытие и повторное открытие его сохраняют. Модальность
+  держится на `aria-modal="true"`, focus trap по Tab и подложке; фон не
+  получает `inert`/`aria-hidden` и остаётся в DOM, поэтому виртуальный
+  курсор некоторых скринридеров может до него доходить. `promptPanelFocusable`
+  повторяет `commitFocusable`; общего helper'а нет.
+- Прокрутка фона блокируется `body.prompt-panel-open` с компенсацией
+  `--prompt-scrollbar-w` — это третья копия замера ширины скроллбара после
+  `codeFullscreenScrollbarWidth` и `commitScrollbarWidth`. Одновременно
+  открытые панель коммита и панель промпта не предусмотрены: их блокировки
+  независимы. `scrollbar-gutter: stable` у `.prompt-panel-body` постоянно
+  держит место под ползунок, поэтому правый край содержимого тела на ширину
+  полосы (8px) уже правого края шапки; левые края совпадают. При вьюпорте
+  ниже 2rem `calc(100vh - 2rem)` отрицателен и `height` отбрасывается
+  (становится `auto`) — это теоретический предел, обычные высоты покрыты.
 - Иконка X/SVG продублирована (`PROMPT_PANEL_CLOSE_ICON_SVG` и
   `PROMPT_PANEL_X_SVG`); AI-кнопка использует `icon-button scene-ai-toggle`
   и inline SVG «искры». Панель — не единственный overlay: её `z-index: 990`

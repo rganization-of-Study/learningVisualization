@@ -1581,7 +1581,9 @@ body.scene-dragging .scene-item h3 a {
 }
 
 #prompt-status {
-  margin-right: auto;
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-right: 0;
   text-align: left;
 }
 
@@ -1597,7 +1599,7 @@ body.scene-dragging .scene-item h3 a {
 
 .prompt-wish-label {
   display: block;
-  margin-bottom: 0.25rem;
+  margin: 0;
   color: var(--muted);
   font-size: 0.85rem;
 }
@@ -1605,6 +1607,8 @@ body.scene-dragging .scene-item h3 a {
 .prompt-wish {
   display: block;
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   padding: 0.75rem 1rem;
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -1617,42 +1621,69 @@ body.scene-dragging .scene-item h3 a {
 }
 
 .prompt-preview {
-  margin-top: 0.5rem;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
 }
 
 .prompt-preview summary {
   cursor: pointer;
   color: var(--muted);
   font-size: 0.85rem;
+  line-height: 1.4;
 }
 
 .prompt-preview pre {
+  margin: 0.5rem 0 0;
   max-height: 360px;
 }
 
-/* Панель промпта для нейросети. Немодальная: страница и код остаются
-   доступны и не блокируются. Размер задан явно и не зависит от содержимого:
-   textarea, статус и раскрытый предпросмотр прокручиваются внутри
-   .prompt-panel-body, а не растягивают панель. Верхняя граница привязана
-   к нижней кромке кнопки заголовка (--prompt-panel-top выставляет
-   openPromptPanel): фиксированный top: 1rem на 1200px перекрыл бы саму
-   кнопку и кнопки шапки. Справа панель всегда в 1rem от края вьюпорта. */
-.prompt-panel {
-  --prompt-panel-top: 1rem;
+/* Панель промпта для нейросети — модальный диалог по центру экрана.
+   .prompt-backdrop занимает весь вьюпорт и центрирует .prompt-panel по обеим
+   осям; подложка — единственный слой с z-index (990: ниже подсказок 1000 и
+   панели коммита 1002, выше контента). Размер панели задан явно и не зависит
+   от содержимого: 34rem × 38rem, но не больше вьюпорта минус поля 1rem.
+   Скроллится только .prompt-panel-body; шапка остаётся на месте. */
+.prompt-backdrop {
   position: fixed;
-  top: var(--prompt-panel-top);
-  right: 1rem;
+  inset: 0;
   z-index: 990;
   display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgba(15, 23, 42, 0.55);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+:root[data-theme="dark"] .prompt-backdrop {
+  background: rgba(0, 0, 0, 0.68);
+}
+
+/* hidden обязан побеждать display: flex подложки и display: flex панели.
+   Предпросмотр при этом остаётся в DOM: attachPromptTools находит его и
+   обновляет textContent ещё до открытия. */
+.prompt-backdrop[hidden],
+.prompt-panel[hidden] {
+  display: none;
+}
+
+.prompt-panel {
+  --prompt-panel-pad: 1rem;
+  display: flex;
   flex-direction: column;
-  width: min(26rem, calc(100vw - 2rem));
-  height: min(38rem, calc(100vh - var(--prompt-panel-top) - 1rem));
+  width: min(34rem, calc(100vw - 2rem));
+  height: min(38rem, calc(100vh - 2rem));
+  max-width: calc(100vw - 2rem);
+  max-height: calc(100vh - 2rem);
   border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--bg);
   color: var(--fg);
   box-shadow: 0 20px 60px rgba(15, 23, 42, 0.32);
   overflow: hidden;
+  overflow-wrap: anywhere;
   overscroll-behavior: contain;
 }
 
@@ -1660,11 +1691,11 @@ body.scene-dragging .scene-item h3 a {
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7);
 }
 
-/* Атрибут hidden обязан побеждать display: flex панели. Предпросмотр
-   при этом остаётся в DOM: attachPromptTools находит его и обновляет
-   textContent ещё до открытия. */
-.prompt-panel[hidden] {
-  display: none;
+/* Блокировка прокрутки страницы, пока открыт диалог. Ширина исчезающего
+   скроллбара компенсируется, чтобы центрированная страница не сдвигалась. */
+body.prompt-panel-open {
+  overflow: hidden;
+  padding-right: var(--prompt-scrollbar-w, 0px);
 }
 
 .prompt-panel-head {
@@ -1672,13 +1703,16 @@ body.scene-dragging .scene-item h3 a {
   align-items: center;
   gap: 0.5rem;
   flex: 0 0 auto;
-  padding: 0.75rem 1rem;
+  padding: 0.75rem var(--prompt-panel-pad);
   border-bottom: 1px solid var(--line);
 }
 
 .prompt-panel-head h2 {
+  flex: 1 1 auto;
+  min-width: 0;
   margin: 0;
   font-size: 1.1rem;
+  line-height: 1.35;
 }
 
 .icon-button.prompt-panel-close {
@@ -1689,13 +1723,53 @@ body.scene-dragging .scene-item h3 a {
 }
 
 .prompt-panel-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
   flex: 1 1 auto;
   min-height: 0;
-  padding: 1rem;
+  padding: 1rem var(--prompt-panel-pad);
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
+}
+
+.prompt-panel-body > * {
+  flex: 0 0 auto;
+  min-width: 0;
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+.prompt-wish-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.prompt-panel-body .narration-actions {
+  margin: 0;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 0.5rem 0.75rem;
+}
+
+.prompt-panel-body #prompt-status {
+  flex: 1 1 12rem;
+  min-width: 0;
+  margin-right: 0;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.prompt-panel-body #copy-prompt {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  margin-left: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 pre {

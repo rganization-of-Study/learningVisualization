@@ -21,24 +21,31 @@ function cssRule(css, selector) {
   return css.slice(start, end + 1);
 }
 
-test("промпт вынесен из потока в скрытую панель, а не в inline-секцию", () => {
+test("промпт вынесен из потока в скрытую модальную панель на подложке", () => {
   const app = readSite("app.js");
 
   // Старая section.prompt-tools из разметки удалена: её id и класса больше нет.
   assert.doesNotMatch(app, /<section class="prompt-tools"/);
   assert.doesNotMatch(app, /id="prompt-tools"/);
 
-  // Вместо неё — aside с role=dialog, доступным именем и hidden по умолчанию.
+  // Подложка на весь экран, внутри — модальный dialog с доступным именем.
+  const backdropIndex = app.indexOf('<div class="prompt-backdrop" id="prompt-backdrop" hidden>');
+  const panelIndex = app.indexOf(
+    '<aside class="prompt-panel" id="prompt-panel" role="dialog" aria-modal="true" '
+  );
+  assert.ok(backdropIndex !== -1, "нет скрытой .prompt-backdrop");
+  assert.ok(panelIndex > backdropIndex, "aside.prompt-panel должен лежать внутри подложки");
   assert.match(
     app,
-    /<aside class="prompt-panel" id="prompt-panel" role="dialog" aria-modal="false" ' \+\s*'aria-labelledby="prompt-panel-title" hidden>'/
+    /'aria-labelledby="prompt-panel-title" hidden>' \+/
   );
+  assert.doesNotMatch(app, /aria-modal="false"/);
   assert.match(app, /<div class="prompt-panel-body">/);
+  assert.match(app, /<div class="prompt-wish-field">/);
   assert.match(app, /<h2 id="prompt-panel-title">Промпт для нейросети<\/h2>/);
 
-  // В renderScene панель больше не стоит между бейджами и озвучкой: она
-  // вызывается один раз в конце, уже после nav соседних фрагментов. В поток
-  // её не пускает position: fixed, поэтому порядок в DOM не важен для вёрстки.
+  // В renderScene панель не стоит между бейджами и озвучкой: она вызывается
+  // один раз в конце. В поток её не пускает подложка с position: fixed.
   assert.equal((app.match(/html \+= renderPromptTools\(subject, conspect, scene\);/g) || []).length, 1);
   assert.doesNotMatch(
     app,
@@ -52,7 +59,7 @@ test("промпт вынесен из потока в скрытую панел
   assert.ok(promptIndex > narrationIndex, "панель должна рендериться после потока страницы");
   assert.match(app, /html \+= renderPromptTools\(subject, conspect, scene\);\s*\n\s*return html;/);
 
-  // Панель по-прежнему монтируется на каждого рендер фрагмента.
+  // Панель по-прежнему монтируется на каждый рендер фрагмента.
   assert.match(app, /attachPromptTools\(subject, conspect, scene\);/);
 });
 
@@ -93,40 +100,93 @@ test("кнопка AI — inline SVG в строке #scene-title справа",
   );
 });
 
-test("панель фиксированного размера, скроллится только её тело", () => {
+test("подложка центрирует панель, размер фиксирован, скроллится только тело", () => {
   const css = readSite("style.css");
+  const app = readSite("app.js");
+  const backdrop = cssRule(css, ".prompt-backdrop");
   const panel = cssRule(css, ".prompt-panel");
   const body = cssRule(css, ".prompt-panel-body");
   const head = cssRule(css, ".prompt-panel-head");
 
-  assert.match(panel, /position:\s*fixed;/);
+  // Подложка занимает весь вьюпорт и центрирует панель по обеим осям.
+  assert.match(backdrop, /position:\s*fixed;/);
+  assert.match(backdrop, /inset:\s*0;/);
+  assert.match(backdrop, /display:\s*flex;/);
+  assert.match(backdrop, /align-items:\s*center;/);
+  assert.match(backdrop, /justify-content:\s*center;/);
+  assert.match(backdrop, /padding:\s*1rem;/);
+  assert.match(backdrop, /background:\s*rgba\(15, 23, 42, 0\.55\);/);
+  assert.match(backdrop, /overflow:\s*hidden;/);
+
+  // Явные width/height самой панели: ни auto, ни привязки к содержимому,
+  // ни собственного fixed-позиционирования — место задаёт только подложка.
   assert.match(panel, /display:\s*flex;/);
   assert.match(panel, /flex-direction:\s*column;/);
-  // Явные width/height: ни auto, ни привязки к содержимому.
-  assert.match(panel, /width:\s*min\(26rem, calc\(100vw - 2rem\)\);/);
-  assert.match(panel, /height:\s*min\(38rem, calc\(100vh - var\(--prompt-panel-top\) - 1rem\)\);/);
-  assert.doesNotMatch(panel, /(?:^|[;\s])(?:min-|max-)?height:\s*auto\s*;/);
+  assert.match(panel, /width:\s*min\(34rem, calc\(100vw - 2rem\)\);/);
+  assert.match(panel, /height:\s*min\(38rem, calc\(100vh - 2rem\)\);/);
+  assert.match(panel, /max-width:\s*calc\(100vw - 2rem\);/);
+  assert.match(panel, /max-height:\s*calc\(100vh - 2rem\);/);
+  assert.doesNotMatch(panel, /(?:^|[;\s])(?:min-|max-)?(?:height|width):\s*auto\s*;/);
+  assert.doesNotMatch(panel, /position:\s*(?:fixed|absolute)\s*;/);
   assert.match(panel, /overflow:\s*hidden;/);
 
-  // Шапка не участвует в прокрутке (flex: 0 0 auto), тело — единственный
-  // вертикальный скроллер с обязательным min-height: 0 во flex-колонке.
+  // Динамического позиционирования по кнопке и resize-слушателя больше нет.
+  assert.doesNotMatch(css, /--prompt-panel-top/);
+  assert.doesNotMatch(app, /--prompt-panel-top|positionPromptPanel|onPromptPanelResize/);
+  assert.doesNotMatch(app, /addEventListener\("resize", onPromptPanel/);
+
+  // Шапка не участвует в прокрутке, h2 и крестик выровнены по центру строки.
+  assert.match(head, /display:\s*flex;/);
+  assert.match(head, /align-items:\s*center;/);
   assert.match(head, /flex:\s*0 0 auto;/);
+  assert.match(head, /padding:\s*0\.75rem var\(--prompt-panel-pad\);/);
+  assert.match(css, /\.prompt-panel-head h2 \{[^}]*flex:\s*1 1 auto;[^}]*min-width:\s*0;/);
+  assert.match(css, /\.icon-button\.prompt-panel-close \{[^}]*flex:\s*0 0 auto;[^}]*margin-left:\s*auto;/);
+
+  // Шапка и тело используют одну горизонтальную сетку; тело — единственный
+  // вертикальный скроллер с обязательным min-height: 0 во flex-колонке.
+  assert.match(body, /display:\s*flex;/);
+  assert.match(body, /flex-direction:\s*column;/);
+  assert.match(body, /gap:\s*0\.75rem;/);
   assert.match(body, /flex:\s*1 1 auto;/);
   assert.match(body, /min-height:\s*0;/);
+  assert.match(body, /padding:\s*1rem var\(--prompt-panel-pad\);/);
   assert.match(body, /overflow-y:\s*auto;/);
   assert.match(body, /overflow-x:\s*hidden;/);
+  assert.match(body, /scrollbar-gutter:\s*stable;/);
 
-  // hidden обязан побеждать display: flex, иначе панель будет видна сразу.
-  assert.match(css, /\.prompt-panel\[hidden\] \{\s*display: none;\s*\}/);
+  // Поле пожелания — на всю ширину, группа label+textarea отделена от
+  // остальных блоков общим gap; статус слева, кнопка копирования справа.
+  const field = cssRule(css, ".prompt-wish-field");
+  assert.match(field, /display:\s*flex;/);
+  assert.match(field, /flex-direction:\s*column;/);
+  assert.match(field, /gap:\s*0\.25rem;/);
+  assert.match(cssRule(css, ".prompt-wish"), /width:\s*100%;/);
+  assert.match(cssRule(css, ".prompt-preview"), /width:\s*100%;/);
+  assert.match(cssRule(css, ".prompt-panel-body .narration-actions"), /justify-content:\s*flex-end;/);
+  assert.match(cssRule(css, ".prompt-panel-body #prompt-status"), /flex:\s*1 1 12rem;[^}]*min-width:\s*0;/);
+  assert.match(cssRule(css, ".prompt-panel-body #copy-prompt"), /flex:\s*0 1 auto;[^}]*margin-left:\s*auto;/);
 
-  // Панель ниже коммита/подсказки (чтобы не перекрывать их), но выше контента.
-  const zIndex = Number(/z-index:\s*(\d+);/.exec(panel)[1]);
+  // hidden обязан побеждать display: flex у подложки и панели.
+  assert.match(
+    css,
+    /\.prompt-backdrop\[hidden\],\s*\.prompt-panel\[hidden\] \{\s*display: none;\s*\}/
+  );
+
+  // Подложка ниже коммита/подсказки, но выше контента.
+  const zIndex = Number(/z-index:\s*(\d+);/.exec(backdrop)[1]);
   const commitZIndex = Number(/z-index:\s*(\d+);/.exec(cssRule(css, ".commit-backdrop"))[1]);
   const hintZIndex = Number(/z-index:\s*(\d+);/.exec(cssRule(css, ".long-hint"))[1]);
   assert.ok(Number.isFinite(zIndex));
-  assert.ok(zIndex < commitZIndex, "панель промпта должна быть ниже панели коммита");
-  assert.ok(zIndex < hintZIndex, "панель промпта должна быть ниже подсказки");
-  assert.ok(zIndex > 100, "панель должна быть поверх обычного контента");
+  assert.ok(zIndex < commitZIndex, "подложка промпта должна быть ниже панели коммита");
+  assert.ok(zIndex < hintZIndex, "подложка промпта должна быть ниже подсказки");
+  assert.ok(zIndex > 100, "подложка должна быть поверх обычного контента");
+
+  // Пока диалог открыт, страница не прокручивается; ширина исчезающего
+  // скроллбара компенсируется, чтобы центрированная страница не сдвигалась.
+  const bodyLock = cssRule(css, "body.prompt-panel-open");
+  assert.match(bodyLock, /overflow:\s*hidden;/);
+  assert.match(bodyLock, /padding-right:\s*var\(--prompt-scrollbar-w, 0px\);/);
 
   // Firefox-список общих скроллбаров — тело панели добавлено туда же;
   // Chromium подхватывает его общим ::-webkit-scrollbar.
@@ -156,7 +216,8 @@ test("поля, предпросмотр, статус и копирование
   assert.match(markup, /class="prompt-preview"><summary>Показать текст промпта<\/summary><pre><code id="prompt-preview"><\/code><\/pre><\/details>/);
   assert.match(markup, /<span id="prompt-status" class="hint" role="status"><\/span>/);
   assert.match(markup, /<label class="prompt-wish-label" for="prompt-wish">/);
-  assert.ok(markup.indexOf('class="prompt-panel-body"') < markup.indexOf('id="prompt-wish"'));
+  assert.ok(markup.indexOf('class="prompt-panel-body"') < markup.indexOf('class="prompt-wish-field"'));
+  assert.ok(markup.indexOf('class="prompt-wish-field"') < markup.indexOf('id="prompt-wish"'));
   assert.ok(markup.indexOf('id="prompt-wish"') < markup.indexOf('id="prompt-preview"'));
   assert.match(markup, /class="icon-button prompt-panel-close" id="prompt-panel-close" ' \+\s*'aria-label="' \+ esc\(PROMPT_PANEL_CLOSE_LABEL\) \+ '"/);
 
@@ -170,7 +231,7 @@ test("поля, предпросмотр, статус и копирование
   assert.match(app, /status\.textContent = "Браузер не дал доступ к буферу — текст открыт ниже, скопируйте вручную\.";/);
 });
 
-test("панель закрывается, возвращает фокус и снимает глобальные слушатели", () => {
+test("модальная панель закрывается, держит focus trap и снимает слушатели", () => {
   const app = readSite("app.js");
 
   assert.match(
@@ -181,35 +242,75 @@ test("панель закрывается, возвращает фокус и с
     app,
     /closeButton\.addEventListener\("click", function \(\) \{\s*closePromptPanel\(\{ focus: true \}\);\s*\}\);/
   );
+
+  // Escape закрывает и возвращает фокус; Tab/Shift+Tab зацикливают фокус
+  // внутри панели (первый/последний фокусируемый элемент).
   assert.match(
     app,
-    /function onPromptPanelKeydown\(event\) \{[\s\S]*?event\.key !== "Escape"[\s\S]*?event\.preventDefault\(\);\s*closePromptPanel\(\{ focus: true \}\);/
+    /function onPromptPanelKeydown\(event\) \{[\s\S]*?event\.key === "Escape"[\s\S]*?event\.preventDefault\(\);\s*closePromptPanel\(\{ focus: true \}\);\s*return;[\s\S]*?event\.key !== "Tab"/
+  );
+  assert.match(app, /function promptPanelFocusable\(\) \{[\s\S]*?querySelectorAll\([\s\S]*?summary,[\s\S]*?getClientRects/);
+  assert.match(
+    app,
+    /if \(event\.shiftKey\) \{\s*if \(!inside \|\| active === first\) \{\s*event\.preventDefault\(\);\s*last\.focus\(\);/
   );
   assert.match(
     app,
-    /function onPromptPanelPointerDown\(event\) \{[\s\S]*?closePromptPanel\(\{ focus: false \}\);\s*\}/
-  );
-  assert.match(
-    app,
-    /function onPromptPanelClick\(event\) \{[\s\S]*?event\.detail !== 0 \|\|[\s\S]*?closePromptPanel\(\{ focus: false \}\);\s*\}/
+    /if \(!inside \|\| active === last\) \{\s*event\.preventDefault\(\);\s*first\.focus\(\);/
   );
 
-  // Открытие показывает панель, опускает её под кнопку заголовка и уводит
-  // фокус в textarea; закрытие прячет и возвращает фокус на переключатель.
-  assert.match(app, /state\.open = true;\s*positionPromptPanel\(\);\s*state\.panel\.hidden = false;/);
-  assert.match(app, /state\.panel\.hidden = true;\s*syncPromptPanelToggle\(state\.toggle, false\);\s*removePromptPanelDocumentListeners\(\);\s*if \(options && options\.focus[\s\S]*?state\.toggle\.focus\(\{ preventScroll: true \}\);/);
+  // Клик по подложке закрывает только после pointerdown именно на ней:
+  // конец выделения текста из панели (detail > 0) её не закрывает.
+  assert.match(
+    app,
+    /function onPromptPanelPointerDown\(event\) \{[\s\S]*?promptPanelState\.backdropPressed = event\.target === promptPanelState\.backdrop;/
+  );
+  assert.match(
+    app,
+    /function onPromptPanelClick\(event\) \{[\s\S]*?var pressedOnBackdrop = state\.backdropPressed;[\s\S]*?if \(event\.target !== state\.backdrop\) \{\s*return;\s*\}[\s\S]*?if \(event\.detail !== 0 && !pressedOnBackdrop\) \{\s*return;\s*\}[\s\S]*?closePromptPanel\(\{ focus: true \}\);/
+  );
+
+  // Открытие показывает подложку и панель, блокирует прокрутку фона и
+  // уводит фокус в textarea; закрытие прячет всё и возвращает фокус.
+  assert.match(
+    app,
+    /state\.open = true;\s*state\.backdropPressed = false;\s*promptPanelLockPageScroll\(\);\s*state\.backdrop\.hidden = false;\s*state\.panel\.hidden = false;\s*syncPromptPanelToggle\(state\.toggle, true\);\s*addPromptPanelDocumentListeners\(\);/
+  );
   assert.match(app, /var wishInput = document\.getElementById\("prompt-wish"\);\s*if \(wishInput\) \{\s*wishInput\.focus\(\{ preventScroll: true \}\);/);
-  assert.match(app, /var top = Math\.max\(16, Math\.round\(rect\.bottom \+ 8\)\);/);
-  assert.match(app, /state\.panel\.style\.setProperty\("--prompt-panel-top", top \+ "px"\);/);
-
-  // Все глобальные слушатели снимаются и при закрытии, и при смене маршрута.
   assert.match(
     app,
-    /function removePromptPanelDocumentListeners\(\) \{[\s\S]*?document\.removeEventListener\("keydown", onPromptPanelKeydown, false\);[\s\S]*?document\.removeEventListener\("pointerdown", onPromptPanelPointerDown, false\);[\s\S]*?document\.removeEventListener\("click", onPromptPanelClick, false\);[\s\S]*?window\.removeEventListener\("resize", onPromptPanelResize, false\);/
+    /state\.backdrop\.hidden = true;\s*state\.panel\.hidden = true;\s*syncPromptPanelToggle\(state\.toggle, false\);\s*removePromptPanelDocumentListeners\(\);\s*promptPanelUnlockPageScroll\(\);\s*if \(options && options\.focus[\s\S]*?state\.toggle\.focus\(\{ preventScroll: true \}\)/
+  );
+
+  assert.match(
+    app,
+    /function promptPanelLockPageScroll\(\) \{[\s\S]*?setProperty\(\s*"--prompt-scrollbar-w",[\s\S]*?document\.body\.classList\.add\("prompt-panel-open"\);/
   );
   assert.match(
     app,
-    /function resetPromptPanel\(\) \{[\s\S]*?removePromptPanelDocumentListeners\(\);[\s\S]*?promptPanelState = null;/
+    /function promptPanelUnlockPageScroll\(\) \{[\s\S]*?document\.body\.classList\.remove\("prompt-panel-open"\);[\s\S]*?removeProperty\("--prompt-scrollbar-w"\);/
+  );
+
+  // Все глобальные слушатели (keydown/pointerdown/click) снимаются и при
+  // закрытии, и при смене маршрута; resize-слушателя больше нет.
+  const addStart = app.indexOf("function addPromptPanelDocumentListeners() {");
+  const removeStart = app.indexOf("function removePromptPanelDocumentListeners() {");
+  const openStart = app.indexOf("function openPromptPanel() {");
+  assert.ok(addStart !== -1 && removeStart > addStart && openStart > removeStart);
+  const addBlock = app.slice(addStart, removeStart);
+  const removeBlock = app.slice(removeStart, openStart);
+  assert.match(addBlock, /document\.addEventListener\("keydown", onPromptPanelKeydown, false\);/);
+  assert.match(addBlock, /document\.addEventListener\("pointerdown", onPromptPanelPointerDown, false\);/);
+  assert.match(addBlock, /document\.addEventListener\("click", onPromptPanelClick, false\);/);
+  assert.match(removeBlock, /document\.removeEventListener\("keydown", onPromptPanelKeydown, false\);/);
+  assert.match(removeBlock, /document\.removeEventListener\("pointerdown", onPromptPanelPointerDown, false\);/);
+  assert.match(removeBlock, /document\.removeEventListener\("click", onPromptPanelClick, false\);/);
+  assert.doesNotMatch(addBlock, /resize/);
+  assert.doesNotMatch(removeBlock, /resize/);
+
+  assert.match(
+    app,
+    /function resetPromptPanel\(\) \{[\s\S]*?removePromptPanelDocumentListeners\(\);[\s\S]*?promptPanelUnlockPageScroll\(\);[\s\S]*?promptPanelState = null;/
   );
   assert.match(
     app,

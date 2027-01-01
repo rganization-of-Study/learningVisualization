@@ -1335,8 +1335,9 @@
     return lines.join("\n");
   }
 
-  // Панель промпта — немодальный диалог поверх страницы: .prompt-panel лежит
-  // в DOM вне потока (position: fixed) и по умолчанию скрыт атрибутом hidden.
+  // Панель промпта — модальный диалог по центру экрана. Подложка
+  // .prompt-backdrop занимает весь вьюпорт и центрирует .prompt-panel по
+  // обеим осям; по умолчанию подложка и панель скрыты атрибутом hidden.
   // Кнопка в строке заголовка — единственный видимый вход в неё, поэтому
   // весь прежний блок .prompt-tools (пожелание, статус, копирование и
   // предпросмотр) переехал сюда целиком, без изменения id и логики.
@@ -1371,7 +1372,8 @@
       ? "Копирует контекст черновика: проект, путь, метаданные, озвучку и правила. Без пожелания в блоке «Задача» будет просьба составить фрагмент с нуля."
       : "Копирует контекст фрагмента: проект, путь, метаданные, озвучку и текущий код; внизу промпта — блок «Задача» с вашим пожеланием.";
     return (
-      '<aside class="prompt-panel" id="prompt-panel" role="dialog" aria-modal="false" ' +
+      '<div class="prompt-backdrop" id="prompt-backdrop" hidden>' +
+      '<aside class="prompt-panel" id="prompt-panel" role="dialog" aria-modal="true" ' +
       'aria-labelledby="prompt-panel-title" hidden>' +
       '<div class="prompt-panel-head">' +
       '<h2 id="prompt-panel-title">Промпт для нейросети</h2>' +
@@ -1381,8 +1383,10 @@
       "</button>" +
       "</div>" +
       '<div class="prompt-panel-body">' +
+      '<div class="prompt-wish-field">' +
       '<label class="prompt-wish-label" for="prompt-wish">Пожелание к правке (необязательно)</label>' +
       '<textarea id="prompt-wish" class="prompt-wish" rows="2" placeholder="Например: сделай подписи крупнее и добавь пример с расходящейся последовательностью"></textarea>' +
+      "</div>" +
       '<p class="narration-actions">' +
       '<span id="prompt-status" class="hint" role="status"></span>' +
       '<button type="button" class="button" id="copy-prompt" data-longhint="' + esc(hint) +
@@ -1390,7 +1394,8 @@
       "</p>" +
       '<details class="prompt-preview"><summary>Показать текст промпта</summary><pre><code id="prompt-preview"></code></pre></details>' +
       "</div>" +
-      "</aside>"
+      "</aside>" +
+      "</div>"
     );
   }
 
@@ -1461,83 +1466,119 @@
     );
   }
 
-  function onPromptPanelKeydown(event) {
-    if (
-      !promptPanelState ||
-      !promptPanelState.open ||
-      event.key !== "Escape" ||
-      event.defaultPrevented
-    ) {
-      return;
+  function promptPanelFocusable() {
+    var panel = promptPanelState && promptPanelState.panel;
+    if (!panel) {
+      return [];
     }
-    event.preventDefault();
-    closePromptPanel({ focus: true });
-  }
-
-  function isPromptPanelOutside(target) {
-    return (
-      !!promptPanelState &&
-      !promptPanelState.panel.contains(target) &&
-      !promptPanelState.toggle.contains(target)
+    var nodes = panel.querySelectorAll(
+      'button, [href], input, select, textarea, summary, [tabindex]:not([tabindex="-1"])'
     );
+    var list = [];
+    Array.prototype.forEach.call(nodes, function (node) {
+      if (node.disabled || node.hidden) {
+        return;
+      }
+      var rects = node.getClientRects ? node.getClientRects() : [];
+      if (!rects.length) {
+        return;
+      }
+      list.push(node);
+    });
+    return list;
   }
 
-  function onPromptPanelPointerDown(event) {
-    if (!promptPanelState || !promptPanelState.open || !isPromptPanelOutside(event.target)) {
+  function onPromptPanelKeydown(event) {
+    if (!promptPanelState || !promptPanelState.open || event.defaultPrevented) {
       return;
     }
-    // Фокус не перехватываем: браузер сам переведёт его на элемент, по
-    // которому кликнули (или на body, если он не фокусируется).
-    closePromptPanel({ focus: false });
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closePromptPanel({ focus: true });
+      return;
+    }
+    if (event.key !== "Tab") {
+      return;
+    }
+    // Модальный диалог: Tab и Shift+Tab не выходят за пределы панели.
+    var list = promptPanelFocusable();
+    if (!list.length) {
+      event.preventDefault();
+      return;
+    }
+    var first = list[0];
+    var last = list[list.length - 1];
+    var active = document.activeElement;
+    var inside = list.indexOf(active) !== -1;
+    if (event.shiftKey) {
+      if (!inside || active === first) {
+        event.preventDefault();
+        last.focus();
+      }
+      return;
+    }
+    if (!inside || active === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
+  // Закрытие по подложке: учитываем именно pointerdown, начавшийся на ней.
+  // Клик, порождённый выделением текста из панели с отпусканием на подложке,
+  // имеет target === backdrop, но закрывать панель не должен.
+  function onPromptPanelPointerDown(event) {
+    if (!promptPanelState || !promptPanelState.open) {
+      return;
+    }
+    promptPanelState.backdropPressed = event.target === promptPanelState.backdrop;
   }
 
   function onPromptPanelClick(event) {
-    // Страховка для программных/клавиатурных кликов (detail === 0): обычный
-    // клик снаружи уже закрыл панель на pointerdown. Клик с detail > 0 вне
-    // панели сюда не относится: он может быть концом выделения текста,
-    // начатого внутри панели, и закрывать её тогда нельзя.
-    if (
-      event.detail !== 0 ||
-      !promptPanelState ||
-      !promptPanelState.open ||
-      !isPromptPanelOutside(event.target)
-    ) {
-      return;
-    }
-    closePromptPanel({ focus: false });
-  }
-
-  // Верх панели — сразу под кнопкой-переключателем: она fixed, поэтому
-  // перекрытие заголовка и собственной кнопки исключено и на 1200px, и на
-  // узком экране. Высота при этом задана CSS и от содержимого не зависит.
-  function positionPromptPanel() {
     var state = promptPanelState;
-    if (!state) {
+    if (!state || !state.open) {
       return;
     }
-    var rect = state.toggle.getBoundingClientRect();
-    var top = Math.max(16, Math.round(rect.bottom + 8));
-    state.panel.style.setProperty("--prompt-panel-top", top + "px");
+    var pressedOnBackdrop = state.backdropPressed;
+    state.backdropPressed = false;
+    if (event.target !== state.backdrop) {
+      return;
+    }
+    // detail === 0 — программный/клавиатурный click без pointerdown.
+    if (event.detail !== 0 && !pressedOnBackdrop) {
+      return;
+    }
+    closePromptPanel({ focus: true });
   }
 
-  function onPromptPanelResize() {
-    if (promptPanelState && promptPanelState.open) {
-      positionPromptPanel();
-    }
+  // Ширина классического скроллбара: после overflow: hidden у body полоса
+  // исчезает, поэтому её ширину измеряют заранее и компенсируют отступом.
+  function promptPanelScrollbarWidth() {
+    return Math.max(0, window.innerWidth - document.documentElement.clientWidth);
+  }
+
+  function promptPanelLockPageScroll() {
+    document.documentElement.style.setProperty(
+      "--prompt-scrollbar-w",
+      promptPanelScrollbarWidth() + "px"
+    );
+    document.body.classList.add("prompt-panel-open");
+  }
+
+  function promptPanelUnlockPageScroll() {
+    document.body.classList.remove("prompt-panel-open");
+    document.documentElement.style.removeProperty("--prompt-scrollbar-w");
   }
 
   function addPromptPanelDocumentListeners() {
     document.addEventListener("keydown", onPromptPanelKeydown, false);
     document.addEventListener("pointerdown", onPromptPanelPointerDown, false);
     document.addEventListener("click", onPromptPanelClick, false);
-    window.addEventListener("resize", onPromptPanelResize, false);
   }
 
   function removePromptPanelDocumentListeners() {
     document.removeEventListener("keydown", onPromptPanelKeydown, false);
     document.removeEventListener("pointerdown", onPromptPanelPointerDown, false);
     document.removeEventListener("click", onPromptPanelClick, false);
-    window.removeEventListener("resize", onPromptPanelResize, false);
   }
 
   function openPromptPanel() {
@@ -1546,12 +1587,13 @@
       return;
     }
     state.open = true;
-    positionPromptPanel();
+    state.backdropPressed = false;
+    promptPanelLockPageScroll();
+    state.backdrop.hidden = false;
     state.panel.hidden = false;
     syncPromptPanelToggle(state.toggle, true);
     addPromptPanelDocumentListeners();
-    // Панель не модальная, но фокус уводим внутрь: продолжать ввод
-    // пожелания можно сразу, а Tab, как и раньше, уходит дальше по странице.
+    // Фокус сразу в textarea: продолжать ввод пожелания можно без лишнего Tab.
     var wishInput = document.getElementById("prompt-wish");
     if (wishInput) {
       wishInput.focus({ preventScroll: true });
@@ -1564,9 +1606,12 @@
       return;
     }
     state.open = false;
+    state.backdropPressed = false;
+    state.backdrop.hidden = true;
     state.panel.hidden = true;
     syncPromptPanelToggle(state.toggle, false);
     removePromptPanelDocumentListeners();
+    promptPanelUnlockPageScroll();
     if (options && options.focus && state.toggle && state.toggle.isConnected) {
       state.toggle.focus({ preventScroll: true });
     }
@@ -1580,18 +1625,28 @@
     }
     removePromptPanelDocumentListeners();
     promptPanelState.open = false;
+    promptPanelState.backdropPressed = false;
+    promptPanelState.backdrop.hidden = true;
     promptPanelState.panel.hidden = true;
     syncPromptPanelToggle(promptPanelState.toggle, false);
+    promptPanelUnlockPageScroll();
     promptPanelState = null;
   }
 
   function attachPromptPanel() {
+    var backdrop = document.getElementById("prompt-backdrop");
     var panel = document.getElementById("prompt-panel");
     var toggle = document.getElementById("scene-ai-toggle");
-    if (!panel || !toggle) {
+    if (!backdrop || !panel || !toggle) {
       return;
     }
-    promptPanelState = { panel: panel, toggle: toggle, open: false };
+    promptPanelState = {
+      backdrop: backdrop,
+      panel: panel,
+      toggle: toggle,
+      open: false,
+      backdropPressed: false,
+    };
     syncPromptPanelToggle(toggle, false);
     toggle.addEventListener("click", function () {
       if (promptPanelState && promptPanelState.open) {
