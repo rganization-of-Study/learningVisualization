@@ -1845,14 +1845,15 @@ pre code {
   display: none;
 }
 
-/* Кнопка полного экрана показывается только у изменяемого кода: во время
-   правки или когда в браузере уже есть сохранённая правка. */
+/* Кнопка полного экрана есть у любого блока с кодом (has-copy) и у пустого
+   блока в момент правки. Это единое правило для реальных фрагментов и
+   локальных черновиков: после сохранения кнопка не исчезает. */
 .code-block .code-fullscreen {
   display: none;
 }
 
-.code-block.is-editing .code-fullscreen,
-.code-block.has-code-edit .code-fullscreen {
+.code-block.has-copy .code-fullscreen,
+.code-block.is-editing .code-fullscreen {
   display: inline-flex;
 }
 

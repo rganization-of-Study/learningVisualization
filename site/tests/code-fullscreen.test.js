@@ -63,7 +63,60 @@ test("полный экран: CSS-режим, блокировка прокру
   assert.match(css, /\.code-block\.is-fullscreen \.code-scroll \{[^}]*flex: 1 1 auto;/);
   assert.match(css, /body\.code-fullscreen-open \{[^}]*overflow: hidden;[^}]*padding-right: var\(--code-scrollbar-w, 0px\);/);
   assert.match(css, /\.code-block \.code-fullscreen \{\s*display: none;/);
-  assert.match(css, /\.code-block\.is-editing \.code-fullscreen,\s*\.code-block\.has-code-edit \.code-fullscreen/);
+  assert.match(css, /\.code-block\.has-copy \.code-fullscreen,\s*\.code-block\.is-editing \.code-fullscreen/);
+});
+
+test("полный экран виден по единому правилу для real и local, без has-code-edit", () => {
+  const app = readSite("app.js");
+  const css = readSite("style.css");
+
+  // Старое правило зависело от наличия сохранённой правки: у черновика и у
+  // реального фрагмента после сохранения кнопка вела себя по-разному.
+  assert.doesNotMatch(app, /has-code-edit/);
+  assert.doesNotMatch(css, /has-code-edit/);
+  assert.doesNotMatch(app, /hasCodeEdit/);
+  assert.match(css, /\.code-block\.has-copy \.code-fullscreen,\s*\.code-block\.is-editing \.code-fullscreen/);
+  // has-copy — это непустой код (он же показывает кнопку копирования),
+  // is-editing добавляется при входе в правку, в том числе пустого блока.
+  assert.match(app, /hasCode \? " has-copy" : " code-block-empty"/);
+  assert.match(app, /block\.classList\.add\("is-editing"\)/);
+});
+
+test("выход из полного экрана сохраняет текущую каретку и прокрутку", () => {
+  const app = readSite("app.js");
+  const start = app.indexOf("function exitCodeFullscreen(options) {");
+  const end = app.indexOf("function resetCodeFullscreen()");
+  assert.ok(start !== -1 && end > start, "exitCodeFullscreen должен быть в app.js");
+  const body = app.slice(start, end);
+
+  assert.match(body, /textarea === state\.textarea/);
+  assert.match(body, /start = textarea\.selectionStart;/);
+  assert.match(body, /end = textarea\.selectionEnd;/);
+  // Текущая позиция читается до focus(), сохранённая — только запасной путь.
+  assert.ok(
+    body.indexOf("start = textarea.selectionStart;") <
+      body.indexOf("textarea.focus({ preventScroll: true });"),
+    "каретка должна читаться до focus()"
+  );
+  assert.match(body, /var start = state\.caretStart;/);
+  assert.match(body, /var end = state\.caretEnd;/);
+  // Прокрутка, сделанная в fullscreen, не откатывается к позиции входа.
+  assert.match(body, /state\.scrollEl \? state\.scrollEl\.scrollLeft : 0/);
+  assert.match(body, /state\.scrollEl \? state\.scrollEl\.scrollTop : 0/);
+});
+
+test("клик по пустой области fullscreen фокусирует textarea, но не кнопки и скроллбар", () => {
+  const app = readSite("app.js");
+
+  assert.match(app, /function isCodeScrollbarHit\(event, scrollEl\) \{/);
+  assert.match(app, /x >= scrollEl\.clientWidth \|\| y >= scrollEl\.clientHeight/);
+  assert.match(app, /block\.addEventListener\("mousedown", function \(event\) \{/);
+  assert.match(app, /event\.target === textarea/);
+  assert.match(app, /event\.target\.closest\("button"\)/);
+  assert.match(app, /isCodeScrollbarHit\(event, scrollEl\)/);
+  assert.match(app, /textarea\.setSelectionRange\(end, end\)/);
+  assert.match(app, /var end = textarea\.value\.length;/);
+  assert.match(app, /textarea\.focus\(\{ preventScroll: true \}\);/);
 });
 
 test("иконочные кнопки используют общий класс, пригодный для других блоков", () => {

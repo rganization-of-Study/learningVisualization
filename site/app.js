@@ -5244,14 +5244,12 @@
     var code = effectiveSceneCode(scene);
     var baseCode = normalizeCode(scene.code || "");
     var hasCode = !!code.trim();
-    var hasCodeEdit = !isLocalScene(scene) && getCodeEdit(scene) !== null;
     var editHint = hasCode
       ? "Двойной клик или Enter — редактировать код; клик вне или Ctrl+Enter — сохранить, Escape — отменить. Изменения сохранятся только в этом браузере."
       : "Двойной клик или Enter — добавить код; клик вне или Ctrl+Enter — сохранить, Escape — отменить. Изменения сохранятся только в этом браузере.";
     var lines = code.split("\n");
     var digits = String(lines.length).length;
     var html = '<div class="code-block' + (hasCode ? " has-copy" : " code-block-empty") +
-      (hasCodeEdit ? " has-code-edit" : "") +
       '" id="scene-code" data-scene-file="' + esc(scene.file) +
       '" tabindex="0" role="button"' +
       ' data-longhint="' + esc(editHint) + '"' +
@@ -5392,6 +5390,9 @@
       block: block,
       button: button,
       scrollEl: scrollEl,
+      // Ссылка на исходный textarea: при выходе по ней понимаем, что
+      // selectionStart/End всё ещё принадлежат тому же полю.
+      textarea: textarea,
       scrollLeft: scrollEl ? scrollEl.scrollLeft : 0,
       scrollTop: scrollEl ? scrollEl.scrollTop : 0,
       caretStart: textarea ? textarea.selectionStart : 0,
@@ -5435,14 +5436,19 @@
     var focus = !!(options && options.focus);
     codeFullscreenState = null;
     document.removeEventListener("keydown", onCodeFullscreenKeydown, false);
+
+    // Пока редактор был развёрнут, пользователь мог прокрутить код.
+    // Возвращаем актуальную прокрутку, а не ту, что была при входе.
+    var currentLeft = state.scrollEl ? state.scrollEl.scrollLeft : 0;
+    var currentTop = state.scrollEl ? state.scrollEl.scrollTop : 0;
     state.block.classList.remove("is-fullscreen");
     document.body.classList.remove("code-fullscreen-open");
     document.documentElement.style.removeProperty("--code-scrollbar-w");
     syncCodeFullscreenButton(state.button, false);
 
     if (state.scrollEl) {
-      state.scrollEl.scrollLeft = state.scrollLeft;
-      state.scrollEl.scrollTop = state.scrollTop;
+      state.scrollEl.scrollLeft = currentLeft;
+      state.scrollEl.scrollTop = currentTop;
     }
     if (!focus) {
       return;
@@ -5450,8 +5456,21 @@
     window.requestAnimationFrame(function () {
       var textarea = state.block.querySelector(".code-input");
       if (textarea) {
+        // Каретка могла сдвинуться, пока редактор был развёрнут. Берём её
+        // текущую позицию до focus(); сохранённую при входе используем
+        // только если поле успели пересоздать.
+        var start = state.caretStart;
+        var end = state.caretEnd;
+        if (
+          textarea === state.textarea &&
+          typeof textarea.selectionStart === "number" &&
+          typeof textarea.selectionEnd === "number"
+        ) {
+          start = textarea.selectionStart;
+          end = textarea.selectionEnd;
+        }
         textarea.focus({ preventScroll: true });
-        textarea.setSelectionRange(state.caretStart, state.caretEnd);
+        textarea.setSelectionRange(start, end);
       } else if (state.button && state.button.isConnected) {
         state.button.focus({ preventScroll: true });
       }
@@ -5470,6 +5489,28 @@
     }
     event.preventDefault();
     exitCodeFullscreen({ focus: true });
+  }
+
+  // Попадание в полосу прокрутки .code-scroll: цель события — сам скроллер,
+  // а координаты лежат правее clientWidth или ниже clientHeight (включая
+  // место под классический скроллбар). Такие клики не перехватываем, иначе
+  // перетаскивание ползунка перестанет работать.
+  function isCodeScrollbarHit(event, scrollEl) {
+    if (!scrollEl || typeof event.clientX !== "number") {
+      return false;
+    }
+    var rect = scrollEl.getBoundingClientRect();
+    if (
+      event.clientX < rect.left ||
+      event.clientX >= rect.right ||
+      event.clientY < rect.top ||
+      event.clientY >= rect.bottom
+    ) {
+      return false;
+    }
+    var x = event.clientX - rect.left - scrollEl.clientLeft;
+    var y = event.clientY - rect.top - scrollEl.clientTop;
+    return x >= scrollEl.clientWidth || y >= scrollEl.clientHeight;
   }
 
   function attachCodeEditing(subject, conspect, scene, block) {
@@ -5619,6 +5660,34 @@
         enterCodeFullscreen(block, fullscreenButton);
       });
     }
+
+    // В полноэкранном режиме клик по пустой области блока (padding
+    // .code-scroll, gutter, пространство под последней строкой) не должен
+    // через blur сохранять и закрывать редактор. Оставляем фокус в textarea
+    // и ставим каретку в конец; кнопки действий и скроллбар не трогаем.
+    // Вне fullscreen mousedown обрабатывается как прежде.
+    block.addEventListener("mousedown", function (event) {
+      if (!isCodeFullscreen() || !textarea) {
+        return;
+      }
+      if (event.button !== undefined && event.button !== 0) {
+        return;
+      }
+      if (event.target === textarea) {
+        return;
+      }
+      if (event.target && event.target.closest && event.target.closest("button")) {
+        return;
+      }
+      var scrollEl = block.querySelector(".code-scroll");
+      if (isCodeScrollbarHit(event, scrollEl)) {
+        return;
+      }
+      event.preventDefault();
+      textarea.focus({ preventScroll: true });
+      var end = textarea.value.length;
+      textarea.setSelectionRange(end, end);
+    });
 
     block.addEventListener("dblclick", function (event) {
       if (event.target && event.target.closest && event.target.closest("button")) {
