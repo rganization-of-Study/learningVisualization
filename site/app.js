@@ -4958,6 +4958,28 @@
     "Развернуть редактор кода на весь экран. Escape в полноэкранном режиме сворачивает редактор, а не отменяет правку.";
   var CODE_FULLSCREEN_EXIT_HINT =
     "Свернуть редактор кода. Escape в полноэкранном режиме сворачивает редактор, а не отменяет правку.";
+  var COPY_ICON_SVG =
+    '<svg class="icon-button-icon icon-button-icon-main" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+  var COPY_DONE_SVG =
+    '<svg class="icon-button-icon icon-button-icon-alt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg>';
+
+  // Общая иконочная кнопка копирования: без видимой подписи, доступное имя
+  // в aria-label/title, успех — галочка вместо иконки. Классы .icon-button и
+  // .copy-button переиспользуемы, в том числе для будущих блоков кода.
+  function renderCopyIconButton(id, label) {
+    return (
+      '<button type="button" class="icon-button copy-button code-copy" id="' +
+      esc(id) +
+      '" aria-label="' +
+      esc(label) +
+      '" title="' +
+      esc(label) +
+      '">' +
+      COPY_ICON_SVG +
+      COPY_DONE_SVG +
+      "</button>"
+    );
+  }
 
   function renderCodeFullscreenButton() {
     return (
@@ -4990,8 +5012,8 @@
       (hasCode ? "редактировать." : "добавить код.") + '">';
     if (hasCode) {
       html += '<div class="code-actions">' +
-        '<button type="button" class="button-link code-copy" id="code-copy" ' +
-        'title="Скопировать код фрагмента">Копировать</button>' +
+        renderCopyIconButton("code-copy", "Скопировать код фрагмента") +
+        '<span class="visually-hidden" id="code-copy-status" role="status"></span>' +
         renderCodeFullscreenButton() +
         "</div>";
     } else {
@@ -5370,15 +5392,30 @@
     }
     var copyButton = document.getElementById("code-copy");
     if (copyButton) {
-      var copyLabel = copyButton.textContent;
+      var copyStatus = document.getElementById("code-copy-status");
+      var copyLabel = "Скопировать код фрагмента";
+      var copiedLabel = "Код скопирован";
+
+      function setCopied(copied) {
+        copyButton.classList.toggle("is-copied", copied);
+        copyButton.setAttribute(
+          "aria-label",
+          copied ? copiedLabel : copyLabel
+        );
+        copyButton.title = copied ? copiedLabel : copyLabel;
+        if (copyStatus) {
+          copyStatus.textContent = copied ? copiedLabel : "";
+        }
+      }
+
       copyButton.addEventListener("click", function () {
         var text = effectiveSceneCode(scene);
         copyTextToClipboard(
           text,
           function () {
-            copyButton.textContent = "Скопировано";
+            setCopied(true);
             window.setTimeout(function () {
-              copyButton.textContent = copyLabel;
+              setCopied(false);
             }, 1500);
           },
           function () {

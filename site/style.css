@@ -1707,17 +1707,24 @@ pre code {
   height: 15px;
 }
 
-/* Вторая иконка — состояние «свёрнуто»: показывается вместо первой. */
+/* Вторая иконка — состояние «успех/свёрнуто»: показывается вместо первой. */
 .icon-button-icon-alt {
   display: none;
 }
 
+.icon-button.is-copied .icon-button-icon-main,
 .icon-button.is-active .icon-button-icon-main {
   display: none;
 }
 
+.icon-button.is-copied .icon-button-icon-alt,
 .icon-button.is-active .icon-button-icon-alt {
   display: block;
+}
+
+.icon-button.is-copied {
+  border-color: #16a34a;
+  color: #16a34a;
 }
 
 .code-actions {
@@ -1728,11 +1735,6 @@ pre code {
   display: flex;
   align-items: center;
   gap: 0.25rem;
-}
-
-.code-copy {
-  font-size: 0.8rem;
-  line-height: 1.4;
 }
 
 .code-block.is-editing .code-copy {
