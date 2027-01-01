@@ -701,6 +701,32 @@
     return false;
   }
 
+  // Число верхних комментариев в сохранённом результате. Один верхний
+  // комментарий — одна Issue, а `issue.comments` — ответы, поэтому считаем
+  // только `issues.length`. null означает «результата нет» и не равен нулю:
+  // пустой ответ — валидный 0, отсутствие ответа — нет.
+  function issueCount(result) {
+    return result && Array.isArray(result.issues) ? result.issues.length : null;
+  }
+
+  // Сумма сохранённых счётчиков. null в списке — результата для одного из
+  // фрагментов нет, сумма неполная и показывать её нельзя. Пустой список —
+  // тоже null: считать нечего.
+  function sumCounts(values) {
+    if (!Array.isArray(values) || !values.length) {
+      return null;
+    }
+    var total = 0;
+    for (var index = 0; index < values.length; index += 1) {
+      var value = values[index];
+      if (typeof value !== "number" || !isFinite(value) || value < 0) {
+        return null;
+      }
+      total += value;
+    }
+    return total;
+  }
+
   /* ------------------------------------------------------------------ */
   /* Реакции и нормализация данных GitHub                                 */
   /* ------------------------------------------------------------------ */
@@ -1112,11 +1138,17 @@
       );
     }
 
-    function isFresh(entry, current) {
+    function isStored(entry) {
       return Boolean(
         entry && typeof entry === "object" && isFinite(entry.storedAt) &&
-        current - entry.storedAt >= 0 && current - entry.storedAt < cacheTtlMs &&
         entry.result && Array.isArray(entry.result.issues)
+      );
+    }
+
+    function isFresh(entry, current) {
+      return Boolean(
+        isStored(entry) &&
+        current - entry.storedAt >= 0 && current - entry.storedAt < cacheTtlMs
       );
     }
 
@@ -1144,6 +1176,45 @@
         } catch (error) {}
       }
       return null;
+    }
+
+    // Сохранённый результат прошлого успешного обновления — без сети и без
+    // учёта TTL. Счётчикам комментариев нечем обновить устаревшую запись
+    // (сеть им запрещена), а пропавшее через TTL число выглядело бы ошибкой.
+    // Отдельного кеша нет: читаются те же записи, а заменяет или удаляет их
+    // обычный `readCache` при следующей загрузке страницы фрагмента.
+    function readStored(context) {
+      if (!context || !context.pageId || !context.sceneFile) {
+        return null;
+      }
+      var key = cacheKey(context);
+      var entry = memory[key];
+      if (isStored(entry)) {
+        return entry.result;
+      }
+      if (!storage) {
+        return null;
+      }
+      try {
+        var raw = storage.getItem(key);
+        if (!raw) {
+          return null;
+        }
+        var parsed = JSON.parse(raw);
+        if (!isStored(parsed)) {
+          return null;
+        }
+        memory[key] = parsed;
+        return parsed.result;
+      } catch (error) {
+        return null;
+      }
+    }
+
+    // Счётчик верхних комментариев из кеша: целое число (0 — валидный пустой
+    // результат) или null, если сохранённого результата нет.
+    function cachedIssueCount(context) {
+      return issueCount(readStored(context));
     }
 
     function writeCache(context, result) {
@@ -1413,6 +1484,7 @@
       getSceneComments: getSceneComments,
       loadSceneComments: loadSceneComments,
       peekCache: peekCache,
+      cachedIssueCount: cachedIssueCount,
       clearCache: clearCache,
       cacheKey: cacheKey,
       options: {
@@ -1746,6 +1818,72 @@
     return sharedClients[key];
   }
 
+  // Комментарии есть только у реальных фрагментов: у локального черновика
+  // предмета, конспекта или фрагмента их нет.
+  function commentable(subject, conspect, scene) {
+    return !!scene && !scene.local && !(conspect && conspect.local) && !(subject && subject.local);
+  }
+
+  // Чтение счётчиков комментариев из кеша прошлого обновления: без сети,
+  // без записи в кеш и без обхода Issues. Возвращает объект:
+  //   count(subject, conspect, scene) — число или null (нет результата);
+  //   total(subject, conspects)      — сумма по реальным фрагментам;
+  //   totalAll(subjects)             — сумма по всем реальным фрагментам.
+  // Агрегат равен null, если сохранённого результата нет хотя бы у одного
+  // реального фрагмента скоупа: неполная сумма врёт сильнее, чем её
+  // отсутствие. Локальные черновики комментариев не имеют и в сумму
+  // не входят, поэтому и не блокируют её.
+  function createCachedCountReader(config, extra) {
+    var client = null;
+    try {
+      client = sharedClientForConfig(config || {}, extra || null);
+    } catch (error) {
+      client = null;
+    }
+
+    function count(subject, conspect, scene) {
+      if (!client || !commentable(subject, conspect, scene)) {
+        return null;
+      }
+      return client.cachedIssueCount(createSceneContext({
+        config: config || {},
+        subject: subject || {},
+        conspect: conspect || {},
+        scene: scene,
+      }));
+    }
+
+    function collect(scopes) {
+      var values = [];
+      (scopes || []).forEach(function (scope) {
+        var subject = scope && scope.subject;
+        var conspects = scope && Array.isArray(scope.conspects) ? scope.conspects : [];
+        conspects.forEach(function (conspect) {
+          var scenes = conspect && Array.isArray(conspect.scenes) ? conspect.scenes : [];
+          scenes.forEach(function (scene) {
+            if (!commentable(subject, conspect, scene)) {
+              return;
+            }
+            values.push(count(subject, conspect, scene));
+          });
+        });
+      });
+      return sumCounts(values);
+    }
+
+    return {
+      count: count,
+      total: function (subject, conspects) {
+        return collect([{ subject: subject, conspects: conspects }]);
+      },
+      totalAll: function (subjects) {
+        return collect((subjects || []).map(function (subject) {
+          return { subject: subject, conspects: subject && subject.conspectuses };
+        }));
+      },
+    };
+  }
+
   function mount(container, options) {
     var settings = options || {};
     var context = settings.context || null;
@@ -1769,6 +1907,18 @@
       });
     }
 
+    // Результат загрузки или обновления — наружу, чтобы страница могла
+    // обновить свой счётчик комментариев. Ошибка приходит как null: прошлое
+    // значение трогать нельзя, ложный 0 хуже устаревшего числа.
+    function notify(result, error) {
+      if (typeof settings.onUpdate !== "function") {
+        return;
+      }
+      try {
+        settings.onUpdate(result || null, error || null);
+      } catch (callbackError) {}
+    }
+
     function load(fresh) {
       sequence += 1;
       var currentSequence = sequence;
@@ -1789,6 +1939,7 @@
         }
         state = { status: "ready", data: result };
         render();
+        notify(result, null);
       }, function (error) {
         if (destroyed || currentSequence !== sequence) {
           return;
@@ -1798,6 +1949,7 @@
         }
         state = { status: "error", error: error };
         render();
+        notify(null, error);
       });
     }
 
@@ -1851,7 +2003,7 @@
   }
 
   return {
-    version: "0.11.2",
+    version: "0.11.3",
     COMMENT_LABEL_DEFAULT: COMMENT_LABEL_DEFAULT,
     DEFAULT_CACHE_TTL_MS: DEFAULT_CACHE_TTL_MS,
     COMMENT_PLACEHOLDER: COMMENT_PLACEHOLDER,
@@ -1868,6 +2020,8 @@
     hasCommentLabel: hasCommentLabel,
     issueTags: issueTags,
     issueMatchesScene: issueMatchesScene,
+    issueCount: issueCount,
+    sumCounts: sumCounts,
     normalizeReactions: normalizeReactions,
     normalizeIssue: normalizeIssue,
     normalizeComment: normalizeComment,
@@ -1878,6 +2032,7 @@
     allIssuesUrl: allIssuesUrl,
     createSceneContext: createSceneContext,
     createCommentsClient: createCommentsClient,
+    createCachedCountReader: createCachedCountReader,
     viewHtml: viewHtml,
     mount: mount,
   };

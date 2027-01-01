@@ -3393,6 +3393,7 @@
       plural(counts.conspects, "конспект", "конспекта", "конспектов") + "</span></div>" +
       '<div class="stat"><b>' + counts.scenes + "</b><span>" +
       plural(counts.scenes, "фрагмент", "фрагмента", "фрагментов") + "</span></div>" +
+      renderCommentsStat() +
       "</div>";
 
     if (!data.subjects.length) {
@@ -3419,10 +3420,11 @@
         }
         html += '<h3><a href="' + esc(subjectHref(subject)) + '">' + esc(effectiveSubjectTitle(subject)) + "</a></h3>";
         html += "<p>" + esc(effectiveSubjectDescription(subject)) + "</p>";
-        html += '<p class="card-meta">' + subject.conspectuses.length + " " +
+        html += '<p class="card-meta"><span class="card-meta-text">' +
+          subject.conspectuses.length + " " +
           plural(subject.conspectuses.length, "конспект", "конспекта", "конспектов") +
           " · " + scenes + " " + plural(scenes, "фрагмент", "фрагмента", "фрагментов") +
-          "</p></article>";
+          "</span>" + renderMetaComments(cachedSubjectComments(subject)) + "</p></article>";
       });
       html += "</div>";
     }
@@ -3475,10 +3477,11 @@
         }
         html += '<h3><a href="' + esc(conspectHref(subject, conspect)) + '">' + esc(effectiveConspectTitle(conspect)) + "</a></h3>";
         html += "<p>" + esc(effectiveConspectDescription(conspect)) + "</p>";
-        html += '<p class="card-meta">' + conspect.scenes.length + " " +
+        html += '<p class="card-meta"><span class="card-meta-text">' +
+          conspect.scenes.length + " " +
           plural(conspect.scenes.length, "фрагмент", "фрагмента", "фрагментов") +
           " · " + esc(STATUS_LABELS[effectiveStatus(conspect)] || effectiveStatus(conspect)) +
-          "</p></article>";
+          "</span>" + renderMetaComments(cachedConspectComments(subject, conspect)) + "</p></article>";
       });
       html += "</div>";
     }
@@ -3651,7 +3654,9 @@
       }
       html += "</div>";
       html += "<p>" + esc(sceneSummary(scene)) + "</p>";
-      html += '<p class="scene-meta"><span class="scene-meta-path">' + esc(scenePath(conspect, scene)) + "</span></p></li>";
+      html += '<p class="scene-meta"><span class="scene-meta-path">' +
+        esc(scenePath(conspect, scene)) + "</span>" +
+        renderMetaComments(cachedSceneComments(subject, conspect, scene)) + "</p></li>";
     });
     html += "</ul>";
     html += renderRemovedScenes(conspect);
@@ -3704,6 +3709,9 @@
     commentsWidget = window.LEARNING_COMMENTS.mount(mountEl, {
       context: context,
       config: config,
+      onUpdate: function (result) {
+        updateSceneCommentsBadge(result);
+      },
     });
   }
 
@@ -3715,6 +3723,113 @@
       commentsWidget.destroy();
     } catch (error) {}
     commentsWidget = null;
+  }
+
+  /* ---------- Счётчики комментариев из кеша прошлого обновления ---------- */
+
+  // Число берётся только из сохранённого результата виджета (память и
+  // sessionStorage в comments.js): главная, страница предмета и страница
+  // конспекта не делают из-за счётчиков ни одного сетевого запроса.
+  // Агрегат показывается, только если результат есть у всех реальных
+  // фрагментов скоупа: неполная сумма врёт сильнее, чем отсутствие числа.
+
+  var commentsCountReader = null;
+
+  // Один reader на страницу: он держит общий клиент comments.js, поэтому
+  // кеш в памяти работает как обычно. Без comments.js счётчиков нет.
+  function commentsCounts() {
+    if (commentsCountReader) {
+      return commentsCountReader;
+    }
+    if (!window.LEARNING_COMMENTS || typeof window.LEARNING_COMMENTS.createCachedCountReader !== "function") {
+      return null;
+    }
+    commentsCountReader = window.LEARNING_COMMENTS.createCachedCountReader(config);
+    return commentsCountReader;
+  }
+
+  function cachedSceneComments(subject, conspect, scene) {
+    var reader = commentsCounts();
+    return reader ? reader.count(subject, conspect, scene) : null;
+  }
+
+  function cachedConspectComments(subject, conspect) {
+    var reader = commentsCounts();
+    return reader ? reader.total(subject, [conspect]) : null;
+  }
+
+  function cachedSubjectComments(subject) {
+    var reader = commentsCounts();
+    return reader ? reader.total(subject, subject.conspectuses) : null;
+  }
+
+  function cachedAllComments() {
+    var reader = commentsCounts();
+    return reader ? reader.totalAll(data.subjects) : null;
+  }
+
+  // Подпись счётчика: «5 комментариев» с правильным склонением.
+  function commentsCountText(count) {
+    return count + " " + plural(count, "комментарий", "комментария", "комментариев");
+  }
+
+  // Счётчик в строке метаданных карточки — у правого края той же строки.
+  function renderMetaComments(count) {
+    if (count == null) {
+      return "";
+    }
+    return '<span class="meta-comments">' + esc(commentsCountText(count)) + "</span>";
+  }
+
+  // Счётчик в полосе статистики главной — тем же `.stat`, что у предметов,
+  // конспектов и фрагментов, правее счётчика фрагментов.
+  function renderCommentsStat() {
+    var total = cachedAllComments();
+    if (total == null) {
+      return "";
+    }
+    return '<div class="stat stat-comments"><b>' + total + "</b><span>" +
+      plural(total, "комментарий", "комментария", "комментариев") + "</span></div>";
+  }
+
+  // Маленькая плашка-счётчик сразу правее «фрагмент X из Y».
+  function renderSceneCommentsBadge(count) {
+    if (count == null) {
+      return "";
+    }
+    return '<span class="badge badge-comments" id="scene-comments-badge">' +
+      esc(commentsCountText(count)) + "</span>";
+  }
+
+  // Виджет сообщает результат загрузки или «Обновить». null (ошибка или
+  // отсутствие данных) не трогает прошлое значение: ложный 0 хуже
+  // устаревшего числа.
+  function updateSceneCommentsBadge(result) {
+    if (!window.LEARNING_COMMENTS || typeof window.LEARNING_COMMENTS.issueCount !== "function") {
+      return;
+    }
+    var count = window.LEARNING_COMMENTS.issueCount(result);
+    if (count == null) {
+      return;
+    }
+    var badges = document.getElementById("scene-badges");
+    if (!badges) {
+      return;
+    }
+    var badge = document.getElementById("scene-comments-badge");
+    if (badge) {
+      badge.textContent = commentsCountText(count);
+      return;
+    }
+    var position = badges.querySelector(".badge-position");
+    if (!position) {
+      return;
+    }
+    var created = document.createElement("span");
+    created.className = "badge badge-comments";
+    created.id = "scene-comments-badge";
+    created.textContent = commentsCountText(count);
+    badges.insertBefore(created, position.nextSibling);
   }
 
   function renderSceneMetaHint(scene) {
@@ -4974,7 +5089,8 @@
       "</p>";
     html += renderSceneMetaHint(scene);
     html += '<div class="badges" id="scene-badges">';
-    html += '<span class="badge">фрагмент ' + (index + 1) + " из " + conspect.scenes.length + "</span>";
+    html += '<span class="badge badge-position">фрагмент ' + (index + 1) + " из " + conspect.scenes.length + "</span>";
+    html += renderSceneCommentsBadge(cachedSceneComments(subject, conspect, scene));
     if (isLocalScene(scene)) {
       html += '<span class="badge badge-local">черновик в браузере</span>';
     }

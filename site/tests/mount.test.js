@@ -140,3 +140,46 @@ test("mount: локальный черновик и не-фрагмент не �
   assert.equal(calls, 0);
   assert.equal(container.innerHTML, "");
 });
+
+test("mount: onUpdate сообщает результат загрузки и обновления, ошибка — null", async () => {
+  const updates = [];
+  const container = makeContainer();
+  let fail = false;
+  const client = {
+    getSceneComments: function () {
+      return fail
+        ? Promise.reject(Object.assign(new Error("offline"), { kind: "network" }))
+        : Promise.resolve(emptyResult(false));
+    },
+  };
+  const widget = comments.mount(container, {
+    context: CONTEXT,
+    client: client,
+    onUpdate: function (result, error) {
+      updates.push({ count: result ? result.issues.length : null, error: error || null });
+    },
+  });
+
+  await tick();
+  assert.deepEqual(updates, [{ count: 0, error: null }]);
+  assert.match(container.innerHTML, /Комментариев пока нет/);
+
+  // «Обновить» с ошибкой: наружу уходит null, а в разметке — состояние ошибки,
+  // поэтому страница сохраняет прошлое значение, а не ставит ложный 0.
+  fail = true;
+  container.listeners.click({
+    target: {
+      getAttribute: function (name) {
+        return name === "data-comments-action" ? "refresh" : null;
+      },
+      parentNode: container,
+    },
+    preventDefault: function () {},
+  });
+  await tick();
+  assert.equal(updates.length, 2);
+  assert.equal(updates[1].count, null);
+  assert.equal(updates[1].error.kind, "network");
+
+  widget.destroy();
+});
