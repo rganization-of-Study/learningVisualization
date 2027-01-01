@@ -1618,6 +1618,29 @@ window.LEARNING_PATCH = (function () {
     return { entries: sorted, hasOrder: hasOrder };
   }
 
+  // Состояние кнопки коммита в шапке. В `files` — то, что войдёт в патч;
+  // в `localOnly` — локальные правки вне патча, кроме оформления; в
+  // `skipped` — черновики и правки, которые не прошли проверку. Пропущенные
+  // тоже должны открывать панель: иначе пользователь видит черновик, но не
+  // видит, почему его ещё нельзя закоммитить.
+  function commitPlanState(planData) {
+    var value = isObject(planData) ? planData : {};
+    var files = Array.isArray(value.files) ? value.files.length : 0;
+    var skipped = Array.isArray(value.skipped) ? value.skipped.length : 0;
+    var localOnly = 0;
+    (Array.isArray(value.excluded) ? value.excluded : []).forEach(function (item) {
+      if (item && item.kind !== "presentation") {
+        localOnly += 1;
+      }
+    });
+    return {
+      files: files,
+      localOnly: localOnly,
+      skipped: skipped,
+      visible: files + localOnly + skipped > 0,
+    };
+  }
+
   function plan(input, options) {
     var source = isObject(input) ? input : {};
     var settings = isObject(options) ? options : {};
@@ -1702,14 +1725,25 @@ window.LEARNING_PATCH = (function () {
         return;
       }
       var edit = isObject(edits.subjectMeta[dir]) ? edits.subjectMeta[dir] : {};
+      // check_data.py требует непустое описание. Пустой черновик «Новый
+      // предмет» создаётся именно с description: "", поэтому без этой
+      // проверки кнопка коммита собирала бы заведомо невалидный патч.
+      var description = editedText(
+        edit.description,
+        text(record.description, "").trim()
+      );
+      if (!description) {
+        skip(
+          "Локальный предмет «" + title + "» пропущен: не заполнено описание " +
+            "(check_data.py его не примет)."
+        );
+        return;
+      }
       var target = {
         id: id,
         dir: dir,
         title: editedText(edit.title, title),
-        description: editedText(
-          edit.description,
-          text(record.description, "").trim()
-        ),
+        description: description,
         local: true,
         baseTitle: "",
         baseDescription: "",
@@ -1782,7 +1816,7 @@ window.LEARNING_PATCH = (function () {
       var subjectId = typeof record.subjectId === "string" ? record.subjectId.trim() : "";
       var id = typeof record.id === "string" ? record.id.trim() : "";
       var title = typeof record.title === "string" ? record.title.trim() : "";
-      if (!LOCAL_SUBJECT_RE.test(subjectId)) {
+      if (!KEBAB_RE.test(subjectId)) {
         skip("Черновик конспекта «" + (title || dir) + "» пропущен: неверный предмет.");
         return;
       }
@@ -1808,15 +1842,25 @@ window.LEARNING_PATCH = (function () {
         return;
       }
       var meta = isObject(edits.conspectMeta[dir]) ? edits.conspectMeta[dir] : {};
+      // Как и у предмета: description обязателен по check_data.py, а
+      // createLocalConspect создаёт конспект с description: "".
+      var description = editedText(
+        meta.description,
+        text(record.description, "").trim()
+      );
+      if (!description) {
+        skip(
+          "Черновик конспекта «" + title + "» пропущен: не заполнено описание " +
+            "(check_data.py его не примет)."
+        );
+        return;
+      }
       var tags = targetTags(dir, []);
       var entry = {
         id: id,
         dir: dir,
         title: editedText(meta.title, title),
-        description: editedText(
-          meta.description,
-          text(record.description, "").trim()
-        ),
+        description: description,
         status: targetStatus(dir, "draft"),
         tags: tags.tags,
         base: null,
@@ -2813,6 +2857,9 @@ window.LEARNING_PATCH = (function () {
     fileName: fileName,
     statusLabel: statusLabel,
     countLabel: countLabel,
+    // Кнопка коммита: есть ли файлы патча, правки вне патча или
+    // незавершённые черновики, о которых нужно рассказать в панели.
+    commitPlanState: commitPlanState,
     // Панель коммита берёт типы, лимит темы и сборку темы отсюда.
     commitTypes: COMMIT_TYPES,
     subjectLimit: SUBJECT_LIMIT,

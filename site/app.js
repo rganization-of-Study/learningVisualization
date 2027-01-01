@@ -6696,19 +6696,13 @@
     }
   }
 
-  // Локальные правки, которые не становятся файлами патча. Оформление
-  // (тема, ширины) сюда не входит: это настройка просмотра, а не правка.
-  function commitLocalOnlyCount(plan) {
-    if (!plan || !Array.isArray(plan.excluded)) {
-      return 0;
+  // Если patch.js не загружен или базовых данных ещё нет, кнопка ведёт себя
+  // как при пустом плане — без исключения на каждом render().
+  function commitPlanInfo(plan) {
+    if (!plan || !window.LEARNING_PATCH || !window.LEARNING_PATCH.commitPlanState) {
+      return { files: 0, localOnly: 0, skipped: 0, visible: false };
     }
-    var count = 0;
-    plan.excluded.forEach(function (item) {
-      if (item && item.kind !== "presentation") {
-        count += 1;
-      }
-    });
-    return count;
+    return window.LEARNING_PATCH.commitPlanState(plan);
   }
 
   // Вызывается после render(), записи в localStorage и из другой вкладки:
@@ -6719,20 +6713,30 @@
       return;
     }
     var plan = buildCommitPlan();
-    var count = plan && plan.files ? plan.files.length : 0;
+    var state = commitPlanInfo(plan);
+    var count = state.files;
     // Локальные правки, которые не становятся файлами патча (порядок
     // фрагментов, скрытие, переименования), тоже должны открывать панель:
     // иначе кнопка пропадает, хотя конспект помечен «изменён», и пользователь
-    // не видит объяснения из блока «Не войдут в патч». Настройки оформления
-    // сюда не входят — они не являются правкой данных.
-    var localOnly = commitLocalOnlyCount(plan);
-    button.hidden = !count && !localOnly;
+    // не видит объяснения из блока «Не войдут в патч». Туда же входят
+    // пропущенные правки: минимальный фрагмент без SCENE_META и конспект
+    // без валидных сцен пока не коммитятся, но панель должна объяснить почему.
+    // Настройки оформления сюда не входят — они не являются правкой данных.
+    var localOnly = state.localOnly;
+    var skipped = state.skipped;
+    button.hidden = !state.visible;
     if (!count) {
       if (localOnly) {
         button.title = "Только локальные изменения — в патч они не войдут";
         button.setAttribute(
           "aria-label",
           "Коммит изменений: только локальные правки, в патч они не войдут"
+        );
+      } else if (skipped) {
+        button.title = "Есть правки, которые пока не войдут в патч — причины в панели";
+        button.setAttribute(
+          "aria-label",
+          "Коммит изменений: есть правки, которые пока не войдут в патч"
         );
       } else {
         button.title = "Нет изменений для коммита";
@@ -7554,8 +7558,12 @@
       }
     }
     if (!html) {
-      html = commitFullPlan && commitFullPlan.excluded && commitFullPlan.excluded.length
-        ? '<p class="hint">В патч нечего включить: изменения перечислены ниже.</p>'
+      var hasReasons =
+        commitFullPlan &&
+        ((commitFullPlan.excluded && commitFullPlan.excluded.length) ||
+          (commitFullPlan.skipped && commitFullPlan.skipped.length));
+      html = hasReasons
+        ? '<p class="hint">В патч нечего включить: причины перечислены ниже.</p>'
         : '<p class="hint">Изменений нет.</p>';
     }
     files.innerHTML = html;
@@ -7934,8 +7942,11 @@
       commitRenderFiles();
       renderCommitExcluded(fullPlan ? fullPlan.excluded : []);
       renderCommitWarnings(fullPlan || { warnings: [], skipped: [] });
-      if (fullPlan && fullPlan.excluded && fullPlan.excluded.length) {
+      var fullState = commitPlanInfo(fullPlan);
+      if (fullState.localOnly) {
         commitSetLocalOnlySummary();
+      } else if (fullState.skipped) {
+        commitSetSkippedSummary();
       } else {
         commitSetEmptySummary();
       }
@@ -8040,6 +8051,14 @@
     }
   }
 
+  function commitSetSkippedSummary() {
+    var summary = commitEl("commit-summary");
+    if (summary) {
+      summary.textContent =
+        "В патч пока нечего включить: есть пропущенные правки — причины ниже.";
+    }
+  }
+
   function commitScheduleRefresh(immediate) {
     if (commitRefreshTimer) {
       window.clearTimeout(commitRefreshTimer);
@@ -8084,7 +8103,8 @@
       return;
     }
     var plan = buildCommitPlan();
-    if (!plan || (!plan.files.length && !commitLocalOnlyCount(plan))) {
+    var state = commitPlanInfo(plan);
+    if (!state.visible) {
       showToast("Нет изменений, которые войдут в патч");
       return;
     }

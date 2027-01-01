@@ -178,15 +178,17 @@ test("оформление не считается правкой данных �
   assert.equal(withPresentation.excluded[0].kind, "presentation");
 });
 
-test("app.js: кнопка коммита и переименования считаются групповой правкой", () => {
+test("app.js: кнопку коммита показывают и файлы патча, и пропущенные черновики", () => {
   const app = fs.readFileSync(path.join(SITE, "app.js"), "utf8");
 
-  assert.match(app, /function commitLocalOnlyCount\(plan\)/);
-  assert.match(app, /var localOnly = commitLocalOnlyCount\(plan\);/);
-  assert.match(
-    app,
-    /if \(!plan \|\| \(!plan\.files\.length && !commitLocalOnlyCount\(plan\)\)\)/
-  );
+  assert.match(app, /function commitPlanInfo\(plan\)/);
+  assert.match(app, /return window\.LEARNING_PATCH\.commitPlanState\(plan\);/);
+  assert.match(app, /var state = commitPlanInfo\(plan\);/);
+  assert.match(app, /button\.hidden = !state\.visible;/);
+  assert.match(app, /if \(!state\.visible\) \{/);
+  assert.match(app, /commitSetSkippedSummary\(\);/);
+  assert.match(app, /commitFullPlan\.skipped && commitFullPlan\.skipped\.length/);
+  assert.match(app, /"Пропущено: " \+ item/);
   assert.match(app, /В патч нечего включить: изменения хранятся только в браузере\./);
   assert.match(app, /function commitRenamePaths\(plan\)/);
   assert.match(app, /file\.status === "renamed"/);
