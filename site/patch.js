@@ -1789,6 +1789,7 @@ window.LEARNING_PATCH = (function () {
         if (typeof draftMeta.id === "string" && draftMeta.id.trim()) {
           if (draftMeta.id.trim() !== match[2]) {
             result.excluded.push({
+              kind: "renames",
               title: "Переименования фрагментов",
               detail:
                 path + " → " + draftMeta.id.trim() +
@@ -1857,6 +1858,7 @@ window.LEARNING_PATCH = (function () {
         var slug = baseScene.id.replace(/^\d+_/, "");
         if (meta.id.trim() !== slug) {
           result.excluded.push({
+            kind: "renames",
             title: "Переименования фрагментов",
             detail:
               baseScene.file + " → " + meta.id.trim() +
@@ -2133,6 +2135,7 @@ window.LEARNING_PATCH = (function () {
         return conspect ? "«" + conspect.title + "»" : dir;
       });
       result.excluded.push({
+        kind: "order",
         title: "Порядок фрагментов",
         detail:
           "Изменён в " + orderDirs.length + " конспект(ах): " +
@@ -2150,6 +2153,7 @@ window.LEARNING_PATCH = (function () {
     });
     if (removedSceneCount) {
       result.excluded.push({
+        kind: "removed-scenes",
         title: "Скрытые фрагменты",
         detail:
           "Скрыто " + removedSceneCount + " фрагмент(ов). Скрытие живёт только " +
@@ -2165,6 +2169,7 @@ window.LEARNING_PATCH = (function () {
     }).length;
     if (removedSubjectCount) {
       result.excluded.push({
+        kind: "removed-subjects",
         title: "Скрытые предметы",
         detail:
           "Скрыто " + removedSubjectCount + " предмет(ов). Это локальное " +
@@ -2174,6 +2179,7 @@ window.LEARNING_PATCH = (function () {
 
     if (excluded.presentation) {
       result.excluded.push({
+        kind: "presentation",
         title: "Оформление",
         detail:
           "Тема, ширина панелей, ширина страницы и стиль подсветки кода " +

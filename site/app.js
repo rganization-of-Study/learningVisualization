@@ -6380,8 +6380,10 @@
   // -------------------------------------------------------------------
   // Коммит: кнопка в шапке и панель с git-патчем.
   //
-  // Кнопка видна, только когда есть правки, которые попадут в файлы
-  // репозитория (это решает LEARNING_PATCH.plan, синхронно и без сети).
+  // Кнопка видна, когда есть правки в файлы репозитория (это решает
+  // LEARNING_PATCH.plan, синхронно и без сети) или локальные правки, которые
+  // в патч не войдут (порядок, скрытие, переименования): панель объясняет,
+  // почему их нельзя закоммитить.
   // Панель показывает список файлов с diff'ами, блок «Не войдут в патч» и
   // предупреждения; «Коммит» скачивает mailbox-файл для `git am`.
   // -------------------------------------------------------------------
@@ -6681,6 +6683,21 @@
     }
   }
 
+  // Локальные правки, которые не становятся файлами патча. Оформление
+  // (тема, ширины) сюда не входит: это настройка просмотра, а не правка.
+  function commitLocalOnlyCount(plan) {
+    if (!plan || !Array.isArray(plan.excluded)) {
+      return 0;
+    }
+    var count = 0;
+    plan.excluded.forEach(function (item) {
+      if (item && item.kind !== "presentation") {
+        count += 1;
+      }
+    });
+    return count;
+  }
+
   // Вызывается после render(), записи в localStorage и из другой вкладки:
   // кнопка не должна «залипать» ни в одном состоянии.
   function syncCommitButton() {
@@ -6690,10 +6707,24 @@
     }
     var plan = buildCommitPlan();
     var count = plan && plan.files ? plan.files.length : 0;
-    button.hidden = !count;
+    // Локальные правки, которые не становятся файлами патча (порядок
+    // фрагментов, скрытие, переименования), тоже должны открывать панель:
+    // иначе кнопка пропадает, хотя конспект помечен «изменён», и пользователь
+    // не видит объяснения из блока «Не войдут в патч». Настройки оформления
+    // сюда не входят — они не являются правкой данных.
+    var localOnly = commitLocalOnlyCount(plan);
+    button.hidden = !count && !localOnly;
     if (!count) {
-      button.title = "Нет изменений для коммита";
-      button.setAttribute("aria-label", "Коммит изменений: нет правок");
+      if (localOnly) {
+        button.title = "Только локальные изменения — в патч они не войдут";
+        button.setAttribute(
+          "aria-label",
+          "Коммит изменений: только локальные правки, в патч они не войдут"
+        );
+      } else {
+        button.title = "Нет изменений для коммита";
+        button.setAttribute("aria-label", "Коммит изменений: нет правок");
+      }
       return;
     }
     button.title = "Коммит изменений";
@@ -7461,7 +7492,9 @@
       }
     }
     if (!html) {
-      html = '<p class="hint">Изменений нет.</p>';
+      html = commitFullPlan && commitFullPlan.excluded && commitFullPlan.excluded.length
+        ? '<p class="hint">В патч нечего включить: изменения перечислены ниже.</p>'
+        : '<p class="hint">Изменений нет.</p>';
     }
     files.innerHTML = html;
     commitBindFileCheckboxes(files);
@@ -7839,6 +7872,11 @@
       commitRenderFiles();
       renderCommitExcluded(fullPlan ? fullPlan.excluded : []);
       renderCommitWarnings(fullPlan || { warnings: [], skipped: [] });
+      if (fullPlan && fullPlan.excluded && fullPlan.excluded.length) {
+        commitSetLocalOnlySummary();
+      } else {
+        commitSetEmptySummary();
+      }
       commitUpdateSelectionUi();
       return;
     }
@@ -7932,6 +7970,14 @@
     }
   }
 
+  function commitSetLocalOnlySummary() {
+    var summary = commitEl("commit-summary");
+    if (summary) {
+      summary.textContent =
+        "В патч нечего включить: изменения хранятся только в браузере.";
+    }
+  }
+
   function commitScheduleRefresh(immediate) {
     if (commitRefreshTimer) {
       window.clearTimeout(commitRefreshTimer);
@@ -7976,7 +8022,7 @@
       return;
     }
     var plan = buildCommitPlan();
-    if (!plan || !plan.files.length) {
+    if (!plan || (!plan.files.length && !commitLocalOnlyCount(plan))) {
       showToast("Нет изменений, которые войдут в патч");
       return;
     }
