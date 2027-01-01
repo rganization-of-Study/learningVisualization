@@ -35,11 +35,11 @@ test("JS сайта синтаксически валиден и подключ�
   assert.ok(diffIndex < appIndex, "code-diff.js должен идти до app.js");
 });
 
-test("config.js: версия 0.12.0, метка comment и только публичные настройки", () => {
+test("config.js: версия 0.12.1, метка comment и только публичные настройки", () => {
   const sandbox = { window: {} };
   vm.runInNewContext(readSite("config.js"), sandbox, { filename: "site/config.js" });
   const config = sandbox.window.SITE_CONFIG;
-  assert.equal(config.version, "0.12.0");
+  assert.equal(config.version, "0.12.1");
   assert.equal(config.commentsLabel, "comment");
   assert.equal(config.owner, "rganization-of-Study");
   assert.equal(config.repo, "learningVisualization");

@@ -485,7 +485,17 @@ GitHub Search по пути из `scene.file` и проверяет метку �
     (вне `<pre>`). У кнопки `data-comments-action="copy-code"` без `id`,
     статические SVG main/alt и скрытый `[data-comments-code-status]
     role="status"`; `<pre>` получает `padding-top: 2rem`, inline code без
-    кнопки. В `mount` делегированный click обрабатывает `copy-code`, берёт
+    кнопки. Внутреннего скролла у `.comment-code-block > pre` нет:
+    `max-height: none; overflow: visible` перекрывают глобальные
+    `pre { max-height: 560px; overflow: auto }` и
+    `.comment-md pre { overflow-x: auto }`, а `code` внутри получает
+    `white-space: pre-wrap; overflow-wrap: anywhere`. Блок растёт по
+    содержимому: длинные строки и 40+ строк не дают scrollHeight/scrollWidth
+    больше client и горизонтального overflow страницы; текст и отступы
+    в DOM те же (копирование — `code.textContent`). Обычные `pre`
+    (предпросмотр промпта и т.п.) сохраняют свои ограничения высоты и
+    `overflow: auto`.
+    В `mount` делегированный click обрабатывает `copy-code`, берёт
     `code.textContent` из DOM (не из HTML-атрибутов) и копирует цепочкой
     `navigator.clipboard.writeText` → legacy textarea/execCommand → prompt.
     Состояние успеха — `.is-copied`, aria-label/title и текст status меняются
@@ -493,7 +503,8 @@ GitHub Search по пути из `scene.file` и проверяет метку �
     `copyText`/`clipboard`/`copyFeedbackMs`, `copyTextToClipboard` (и
     `legacyCopy`/`promptCopy` в его options) экспортированы; виджет при
     копировании не перерисовывается. Постоянные тесты —
-    `comment-code-copy.test.js` (markdown/VIEW/mount и запасные пути).
+    `comment-code-copy.test.js` (markdown/VIEW/mount, запасные пути и
+    CSS-контракт comment-блока).
 11. Полосы изменённых строк редактора считает `site/code-diff.js` — UMD-модуль
     `window.LEARNING_CODE_DIFF` (в Node — `require`), подключён в `index.html`
     до `app.js` (это проверяет integration-тест). `diffLines(baseText,
@@ -622,6 +633,9 @@ python tools/render_conspect.py <subject>/<conspect> --scene <id>
   не дубль, его нельзя удалять как «лишний».
 - Ширина блока с текстом промпта (`#prompt-preview`) держится только на
   `pre { overflow: auto }`; убери его — вернётся горизонтальный скролл.
+  Это про обычные `pre`: `.comment-code-block > pre` в комментариях
+  перекрывает общее правило (`max-height: none; overflow: visible`) и
+  переносит строки — не расширяй это перекрытие на `#prompt-preview`.
 - Нет постоянной проверки вёрстки на переполнение (`scrollWidth`) и на
   смещение текста при входе в правку: сейчас это проверяется временными
   харнессами и удаляется.

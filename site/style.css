@@ -2470,8 +2470,10 @@ body.code-fullscreen-open {
 /* Кодовый блок комментария или ответа: кнопка копирования в правом верхнем
    углу. Обёртка держит прежний внешний отступ (у <pre> он снят), а верхний
    padding у <pre> освобождает место под кнопку 1.5rem + 0.25rem, поэтому
-   она не наезжает на первую строку кода. max-width/overflow-x у <pre>
-   остаются прежними. */
+   она не наезжает на первую строку кода. Внутреннего скролла у блока нет:
+   глобальные pre { max-height: 560px; overflow: auto } и
+   .comment-md pre { overflow-x: auto } здесь перекрыты, блок растёт по
+   содержимому, а длинные строки переносятся. */
 .comment-code-block {
   position: relative;
   max-width: 100%;
@@ -2481,6 +2483,16 @@ body.code-fullscreen-open {
 .comment-code-block > pre {
   margin: 0;
   padding-top: 2rem;
+  max-height: none;
+  overflow: visible;
+}
+
+/* После переноса текст и отступы те же: копирование берёт code.textContent
+   из DOM, меняется только визуальная раскладка. Обычные pre (например,
+   предпросмотр промпта) не затронуты — селектор ограничен обёрткой. */
+.comment-code-block > pre code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .comment-code-block .comment-code-copy {
