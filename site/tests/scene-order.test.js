@@ -95,3 +95,27 @@ test("app.js: метка конспекта и подсказка о поряд�
     /function renderSceneOrderHint\(conspect\) \{\s*if \(!sceneOrderChanged\(conspect\)\)/
   );
 });
+
+test("app.js: рядом с «изменён» есть кнопка «Сбросить», сброс работает из обоих мест", () => {
+  const app = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
+
+  assert.match(
+    app,
+    /if \(sceneOrderChanged\(conspect\)\) \{\s*html \+= '<button type="button" class="button-link badge-reset" id="scene-order-reset-badge"/
+  );
+  assert.match(app, />Сбросить<\/button>/);
+  assert.match(
+    app,
+    /\["scene-order-reset", "scene-order-reset-badge"\]\.forEach/
+  );
+});
+
+test("style.css: кнопка «Сбросить» оформлена как ссылка размером с плашку", () => {
+  const css = fs
+    .readFileSync(path.join(__dirname, "..", "style.css"), "utf8")
+    .replace(/\/\*[\s\S]*?\*\//g, "");
+  const rule = /\.badge-reset\s*\{([^}]*)\}/.exec(css);
+
+  assert.ok(rule, "нет правила .badge-reset");
+  assert.match(rule[1], /font-size:\s*0\.76rem/);
+});

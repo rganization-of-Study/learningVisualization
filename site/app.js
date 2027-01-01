@@ -3225,30 +3225,34 @@
   }
 
   function attachSceneOrderReset(subject, conspect) {
-    var button = document.getElementById("scene-order-reset");
-    if (!button) {
-      return;
-    }
-    button.addEventListener("click", function () {
-      var scrollY = window.pageYOffset || window.scrollY || 0;
-      var parts = parseHash();
-      var openScene = parts.length > 3 ? findScene(conspect, parts[3]) : null;
-      performAction(
-        {
-          type: "order",
-          action: "Возвращён исходный порядок фрагментов",
-          ref: makeActionRef(subject, conspect, openScene),
-        },
-        function () {
-          storeSceneOrder(conspect, []);
-          applySceneOrder(conspect);
-          if (openScene) {
-            setSceneHash(sceneHref(subject, conspect, openScene));
+    // Два входа к одному действию: компактная кнопка рядом с меткой
+    // «изменён» и прежняя ссылка в подсказке под списком.
+    ["scene-order-reset", "scene-order-reset-badge"].forEach(function (id) {
+      var button = document.getElementById(id);
+      if (!button) {
+        return;
+      }
+      button.addEventListener("click", function () {
+        var scrollY = window.pageYOffset || window.scrollY || 0;
+        var parts = parseHash();
+        var openScene = parts.length > 3 ? findScene(conspect, parts[3]) : null;
+        performAction(
+          {
+            type: "order",
+            action: "Возвращён исходный порядок фрагментов",
+            ref: makeActionRef(subject, conspect, openScene),
+          },
+          function () {
+            storeSceneOrder(conspect, []);
+            applySceneOrder(conspect);
+            if (openScene) {
+              setSceneHash(sceneHref(subject, conspect, openScene));
+            }
+            render();
+            window.scrollTo(0, scrollY);
           }
-          render();
-          window.scrollTo(0, scrollY);
-        }
-      );
+        );
+      });
     });
   }
 
@@ -3516,6 +3520,13 @@
       html += '<span class="badge badge-local">черновик в браузере</span>';
     } else if (hasConspectLocalEdits(conspect)) {
       html += '<span class="badge badge-local">изменён</span>';
+      // Быстрый сброс перестановки рядом с меткой: сбрасывается только
+      // порядок, остальные локальные правки конспекта остаются.
+      if (sceneOrderChanged(conspect)) {
+        html += '<button type="button" class="button-link badge-reset" id="scene-order-reset-badge" ' +
+          'aria-label="Сбросить порядок фрагментов" ' +
+          'title="Вернуть исходный порядок фрагментов">Сбросить</button>';
+      }
     }
     effectiveConspectTags(conspect).forEach(function (tag, index) {
       html += '<span class="badge badge-tag" data-tag="' + esc(tag) + '" data-tag-index="' + index + '">' +
