@@ -33,8 +33,8 @@ test("page_id фрагмента строится из исходных id и с
 
 test("createSceneContext: page_id, путь фрагмента и признаки черновика", () => {
   const config = {
-    owner: "rganization-of-Study",
-    repo: "learningVisualization",
+    owner: "study-commons",
+    repo: "Scenebook",
     branch: "main",
     commentsLabel: "comment",
   };
@@ -51,7 +51,7 @@ test("createSceneContext: page_id, путь фрагмента и признак
   assert.equal(context.pageId, "scene:mathematics/limits-introduction/02_definition");
   assert.equal(context.sceneFile, "data/mathematics/limits-introduction/scenes/02_definition.py");
   assert.equal(context.commentsLabel, "comment");
-  assert.equal(context.owner, "rganization-of-Study");
+  assert.equal(context.owner, "study-commons");
 
   const draft = comments.createSceneContext({
     config,

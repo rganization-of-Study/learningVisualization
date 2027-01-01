@@ -2,11 +2,26 @@
 window.SITE_CONFIG = {
   // Версия сайта (семантическая, касается только папки site/).
   // Правила обновления и история — в CHANGELOG.md рядом с этим файлом.
-  version: "0.12.3",
+  version: "1.0.0",
+
+  // Видимое имя проекта. Из него берутся заголовок вкладки, шапка, подвал,
+  // промпт для нейросети, подпись автора и имя скачиваемого патча.
+  brand: "Scenebook",
+
+  // Namespace ключей localStorage/sessionStorage: `<storagePrefix>.<ключ>`.
+  // Его используют тема (inline-скрипт в <head>), правки и история действий,
+  // настройки оформления и кеш комментариев. Меняя namespace, добавьте
+  // прежний в legacyStoragePrefixes — он нужен только для миграции данных.
+  storagePrefix: "scenebook",
+
+  // Namespace'ы прошлых версий сайта. site/identity.js при загрузке переносит
+  // их ключи в storagePrefix, не перезаписывая уже существующие новые ключи.
+  // Это исторические имена данных, а не название проекта.
+  legacyStoragePrefixes: ["learningVisualization"],
 
   // Организация и репозиторий на GitHub — для ссылок на исходники и issues.
-  owner: "rganization-of-Study",
-  repo: "learningVisualization",
+  owner: "study-commons",
+  repo: "Scenebook",
   branch: "main",
 
   // Общая метка Issues-комментариев. По ней и по пути фрагмента в теле

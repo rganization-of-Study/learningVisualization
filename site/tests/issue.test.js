@@ -11,7 +11,7 @@ const PAGE_ID = "scene:radio-materials/module-1-conductors-semiconductors/00_sta
 const OLD_BODY = [
   "**Фрагмент:** `" + SCENE_FILE + "`",
   "**Конспект:** Проводники и полупроводники (Радиоматериалы)",
-  "**Страница:** https://rganization-of-study.github.io/learningVisualization/#/subject/radio-materials/module-1-conductors-semiconductors/00_stages_and_classes",
+  "**Страница:** https://study-commons.github.io/Scenebook/#/subject/radio-materials/module-1-conductors-semiconductors/00_stages_and_classes",
   "",
   "Стоит добавить пример с **температурным коэффициентом** сопротивления.",
   "",
@@ -19,15 +19,15 @@ const OLD_BODY = [
 ].join("\n");
 
 const CONTEXT = {
-  owner: "rganization-of-Study",
-  repo: "learningVisualization",
+  owner: "study-commons",
+  repo: "Scenebook",
   commentsLabel: "comment",
   sceneFile: SCENE_FILE,
   pageId: PAGE_ID,
   subjectTitle: "Радиоматериалы",
   conspectTitle: "Проводники и полупроводники",
   sceneTitle: "Стадии и классы",
-  pageUrl: "https://rganization-of-study.github.io/learningVisualization/#/subject/radio-materials/module-1-conductors-semiconductors/00_stages_and_classes",
+  pageUrl: "https://study-commons.github.io/Scenebook/#/subject/radio-materials/module-1-conductors-semiconductors/00_stages_and_classes",
   isScene: true,
 };
 
@@ -129,7 +129,7 @@ test("теги верхнего комментария — все метки, к
 test("buildSearchQuery — точечный поиск по репозиторию, метке и пути", () => {
   assert.equal(
     comments.buildSearchQuery(CONTEXT),
-    'repo:rganization-of-Study/learningVisualization is:issue label:comment "' + SCENE_FILE + '" in:body'
+    'repo:study-commons/Scenebook is:issue label:comment "' + SCENE_FILE + '" in:body'
   );
 });
 
@@ -137,7 +137,7 @@ test("buildNewIssueUrl: заголовок без [comment], старый фор
   const url = comments.buildNewIssueUrl(CONTEXT);
   const parsedUrl = new URL(url);
   assert.equal(parsedUrl.origin, "https://github.com");
-  assert.equal(parsedUrl.pathname, "/rganization-of-Study/learningVisualization/issues/new");
+  assert.equal(parsedUrl.pathname, "/study-commons/Scenebook/issues/new");
   assert.equal(parsedUrl.searchParams.get("labels"), "comment");
   const title = parsedUrl.searchParams.get("title");
   assert.equal(title, "Проводники и полупроводники / Стадии и классы");

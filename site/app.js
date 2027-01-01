@@ -2,10 +2,27 @@
   "use strict";
 
   var config = window.SITE_CONFIG || {};
+  var identity = window.LEARNING_IDENTITY || null;
   var data = window.LEARNING_DATA || { subjects: [] };
   var contentEl = document.getElementById("content");
   var sidebarEl = document.getElementById("sidebar");
   var commentsWidget = null;
+  var STORAGE_PREFIX = identity ? identity.storagePrefix(config) : "";
+  var PATCH_IDENTITY = identity ? identity.patchIdentity(config) : null;
+
+  function storageKey(suffix) {
+    return identity ? identity.storageKey(config, suffix) : suffix;
+  }
+
+  function siteBrand() {
+    return identity ? identity.brand(config) : String(config.brand || "");
+  }
+
+  // Снимки истории хранят ключи localStorage; после смены namespace их
+  // нужно перевести на новые имена, иначе отмена писала бы в старые ключи.
+  function currentStorageKey(key) {
+    return identity ? identity.remapStorageKey(config, key) : key;
+  }
 
   var STATUS_LABELS = {
     draft: "черновик",
@@ -14,21 +31,21 @@
     archived: "в архиве",
   };
 
-  var THEME_KEY = "learningVisualization.theme";
+  var THEME_KEY = storageKey("theme");
   var themeTransitionActive = false;
-  var SIDEBAR_KEY = "learningVisualization.sidebarWidth";
+  var SIDEBAR_KEY = storageKey("sidebarWidth");
   var SIDEBAR_MIN = 180;
   var SIDEBAR_MAX = 480;
   var SIDEBAR_DEFAULT = 280;
   var sidebarWidth = SIDEBAR_DEFAULT;
-  var LAYOUT_KEY = "learningVisualization.layoutWidth";
+  var LAYOUT_KEY = storageKey("layoutWidth");
   var LAYOUT_MIN = 720;
   var LAYOUT_MAX = 1800;
   var LAYOUT_DEFAULT = 1200;
   // Совпадает с media query в style.css: там же скрыты маркеры.
   var LAYOUT_NARROW = 860;
   var layoutWidth = LAYOUT_DEFAULT;
-  var COMMIT_PANEL_SIZE_KEY = "learningVisualization.commitPanelSize";
+  var COMMIT_PANEL_SIZE_KEY = storageKey("commitPanelSize");
   var COMMIT_PANEL_WIDTH = 780;
   var COMMIT_PANEL_HEIGHT = 720;
   var COMMIT_PANEL_MIN_WIDTH = 420;
@@ -37,18 +54,18 @@
   var COMMIT_PANEL_INSET = 32;
   // Совпадает с media query в style.css: на ≤560px панель занимает весь экран.
   var COMMIT_PANEL_MOBILE = 560;
-  var STATUS_KEY = "learningVisualization.statusOverrides";
-  var NARRATION_KEY = "learningVisualization.narrationEdits";
-  var SCENE_META_KEY = "learningVisualization.sceneMetaEdits";
-  var CONSPECT_META_KEY = "learningVisualization.conspectMetaEdits";
-  var SUBJECT_META_KEY = "learningVisualization.subjectMetaEdits";
-  var CONSPECT_TAGS_KEY = "learningVisualization.conspectTagEdits";
-  var LOCAL_SCENES_KEY = "learningVisualization.localScenes";
-  var SCENE_ORDER_KEY = "learningVisualization.sceneOrder";
-  var REMOVED_SCENES_KEY = "learningVisualization.removedScenes";
-  var LOCAL_SUBJECTS_KEY = "learningVisualization.localSubjects";
-  var LOCAL_CONSPECTS_KEY = "learningVisualization.localConspects";
-  var REMOVED_SUBJECTS_KEY = "learningVisualization.removedSubjects";
+  var STATUS_KEY = storageKey("statusOverrides");
+  var NARRATION_KEY = storageKey("narrationEdits");
+  var SCENE_META_KEY = storageKey("sceneMetaEdits");
+  var CONSPECT_META_KEY = storageKey("conspectMetaEdits");
+  var SUBJECT_META_KEY = storageKey("subjectMetaEdits");
+  var CONSPECT_TAGS_KEY = storageKey("conspectTagEdits");
+  var LOCAL_SCENES_KEY = storageKey("localScenes");
+  var SCENE_ORDER_KEY = storageKey("sceneOrder");
+  var REMOVED_SCENES_KEY = storageKey("removedScenes");
+  var LOCAL_SUBJECTS_KEY = storageKey("localSubjects");
+  var LOCAL_CONSPECTS_KEY = storageKey("localConspects");
+  var REMOVED_SUBJECTS_KEY = storageKey("removedSubjects");
   // Скрытые фрагменты живут в localStorage как список файлов, а сами объекты
   // сцен остаются в рантайм-кэше: так их можно вернуть без перезагрузки и
   // сохранить `_orderPrefix`, `_baseOrder` и локальные правки.
@@ -56,8 +73,8 @@
   // Скрытые предметы устроены так же: в localStorage — `dir: true`, а сами
   // объекты предметов с конспектами и фрагментами живут в рантайм-кэше.
   var removedSubjectCache = {};
-  var CODE_KEY = "learningVisualization.codeEdits";
-  var CODE_STYLE_KEY = "learningVisualization.codeStyle";
+  var CODE_KEY = storageKey("codeEdits");
+  var CODE_STYLE_KEY = storageKey("codeStyle");
   var CODE_STYLES = ["classic", "soft", "contrast"];
   var CODE_STYLE_LABELS = {
     classic: "классический",
@@ -67,9 +84,9 @@
   // История локальных действий. Одна запись = одно действие пользователя;
   // снимки «до/после» хранятся сырыми строками localStorage, чтобы отмена
   // возвращала и удалённые ключи, и пустые объекты без искажений.
-  var HISTORY_KEY = "learningVisualization.actionHistory";
-  var REDO_KEY = "learningVisualization.actionRedo";
-  var HISTORY_PREFIX = "learningVisualization.";
+  var HISTORY_KEY = storageKey("actionHistory");
+  var REDO_KEY = storageKey("actionRedo");
+  var HISTORY_PREFIX = STORAGE_PREFIX ? STORAGE_PREFIX + "." : "";
   var HISTORY_LIMIT = 100;
   var REDO_LIMIT = 50;
   var HISTORY_MAX_BYTES = 400 * 1024;
@@ -269,6 +286,14 @@
         "</a>";
     } else {
       el.textContent = label;
+    }
+  }
+
+  // Видимое имя проекта в шапке и подвале. HTML содержит запасной текст на
+  // случай, если JS не загрузился; при загрузке значение берётся из config.
+  function applySiteBrand() {
+    if (identity && typeof identity.applyBrand === "function") {
+      identity.applyBrand(document, config);
     }
   }
 
@@ -1288,7 +1313,7 @@
     var lines = [
       "# Контекст для работы с фрагментом видео-конспекта",
       "",
-      "Ты — ИИ-ассистент проекта **learningVisualization**: открытая база учебных",
+      "Ты — ИИ-ассистент проекта **" + siteBrand() + "**: открытая база учебных",
       "видео-конспектов на Manim. Один конспект разбит на независимые фрагменты,",
       "каждый фрагмент — отдельный Python-файл с одной сценой Manim.",
       "",
@@ -2236,7 +2261,12 @@
   }
 
   function setTitle(text) {
-    document.title = text ? text + " — learningVisualization" : "learningVisualization";
+    if (identity) {
+      document.title = identity.pageTitle(config, text);
+      return;
+    }
+    var name = siteBrand();
+    document.title = text ? (name ? text + " — " + name : text) : name;
   }
 
   function findSubject(id) {
@@ -6250,13 +6280,14 @@
   }
 
   // Ключи правок собираются динамически: новое действие другого модуля
-  // с префиксом learningVisualization. попадёт в снимок без правки списка.
+  // с префиксом storagePrefix попадёт в снимок без правки списка.
   function currentActionKeys() {
     var keys = HISTORY_DATA_KEYS.slice();
     try {
       for (var index = 0; index < window.localStorage.length; index += 1) {
         var key = window.localStorage.key(index);
         if (
+          HISTORY_PREFIX &&
           key &&
           key.indexOf(HISTORY_PREFIX) === 0 &&
           HISTORY_IGNORED_KEYS.indexOf(key) === -1 &&
@@ -6455,7 +6486,7 @@
         return;
       }
       changes.push({
-        key: change.key,
+        key: currentStorageKey(change.key),
         before: typeof change.before === "string" ? change.before : null,
         after: typeof change.after === "string" ? change.after : null,
       });
@@ -8765,7 +8796,10 @@
     commitSelection = null;
     commitOpenFiles = {};
     commitLastFocus = document.activeElement;
-    commitFileName = window.LEARNING_PATCH.fileName(new Date());
+    commitFileName = window.LEARNING_PATCH.fileName(
+      new Date(),
+      PATCH_IDENTITY ? PATCH_IDENTITY.fileNamePrefix : ""
+    );
     commitBuildToken += 1;
 
     var backdrop = commitEl("commit-backdrop");
@@ -8976,12 +9010,19 @@
         title: state.title,
         scope: state.scope,
         description: description ? description.value : "",
+        author: PATCH_IDENTITY ? PATCH_IDENTITY.name : "",
+        email: PATCH_IDENTITY ? PATCH_IDENTITY.email : "",
       });
     } catch (error) {
       showToast("Не удалось собрать патч");
       return;
     }
-    var name = commitFileName || window.LEARNING_PATCH.fileName(new Date());
+    var name =
+      commitFileName ||
+      window.LEARNING_PATCH.fileName(
+        new Date(),
+        PATCH_IDENTITY ? PATCH_IDENTITY.fileNamePrefix : ""
+      );
     commitFileName = name;
     downloadCommitFile(text, name);
     var result = commitEl("commit-result");
@@ -9345,6 +9386,7 @@
     syncCommitButton();
   }
 
+  applySiteBrand();
   updateVersionFooter();
 
   if (!window.LEARNING_DATA) {

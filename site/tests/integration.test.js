@@ -15,17 +15,21 @@ function readSite(name) {
 }
 
 test("JS сайта синтаксически валиден и подключается в правильном порядке", () => {
-  for (const name of ["comments.js", "scene-order.js", "code-diff.js", "app.js", "patch.js", "config.js", "data.js"]) {
+  for (const name of ["comments.js", "scene-order.js", "code-diff.js", "app.js", "patch.js", "config.js", "identity.js", "data.js"]) {
     assert.doesNotThrow(function () {
       new vm.Script(readSite(name), { filename: "site/" + name });
     }, "синтаксис " + name);
   }
 
   const html = readSite("index.html");
+  const configIndex = html.indexOf('<script src="config.js"></script>');
+  const identityIndex = html.indexOf('<script src="identity.js"></script>');
   const commentsIndex = html.indexOf('<script src="comments.js"></script>');
   const orderIndex = html.indexOf('<script src="scene-order.js"></script>');
   const diffIndex = html.indexOf('<script src="code-diff.js"></script>');
   const appIndex = html.indexOf('<script src="app.js"></script>');
+  assert.ok(configIndex !== -1, "index.html должен подключать config.js");
+  assert.ok(identityIndex !== -1, "index.html должен подключать identity.js");
   assert.ok(commentsIndex !== -1, "index.html должен подключать comments.js");
   assert.ok(orderIndex !== -1, "index.html должен подключать scene-order.js");
   assert.ok(diffIndex !== -1, "index.html должен подключать code-diff.js");
@@ -33,16 +37,25 @@ test("JS сайта синтаксически валиден и подключ�
   assert.ok(commentsIndex < appIndex, "comments.js должен идти до app.js");
   assert.ok(orderIndex < appIndex, "scene-order.js должен идти до app.js");
   assert.ok(diffIndex < appIndex, "code-diff.js должен идти до app.js");
+  assert.ok(configIndex < identityIndex, "config.js должен идти до identity.js");
+  assert.ok(identityIndex < html.indexOf("</head>"), "identity.js должен подключаться в <head>");
+  assert.ok(identityIndex < html.indexOf('localStorage.getItem(key("theme"))'),
+    "миграция и ключи должны быть доступны inline-скрипту темы");
+  assert.equal(html.split('<script src="config.js"></script>').length - 1, 1,
+    "config.js подключается один раз");
 });
 
-test("config.js: версия 0.12.3, метка comment и только публичные настройки", () => {
+test("config.js: версия 1.0.0, brand/storagePrefix, метка comment и только публичные настройки", () => {
   const sandbox = { window: {} };
   vm.runInNewContext(readSite("config.js"), sandbox, { filename: "site/config.js" });
   const config = sandbox.window.SITE_CONFIG;
-  assert.equal(config.version, "0.12.3");
+  assert.equal(config.version, "1.0.0");
+  assert.equal(config.brand, "Scenebook");
+  assert.equal(config.storagePrefix, "scenebook");
+  assert.deepEqual(Array.from(config.legacyStoragePrefixes), ["learningVisualization"]);
   assert.equal(config.commentsLabel, "comment");
-  assert.equal(config.owner, "rganization-of-Study");
-  assert.equal(config.repo, "learningVisualization");
+  assert.equal(config.owner, "study-commons");
+  assert.equal(config.repo, "Scenebook");
   assert.equal(config.apiBase, undefined);
   assert.equal(config.oauth, undefined);
   assert.equal(config.worker, undefined);

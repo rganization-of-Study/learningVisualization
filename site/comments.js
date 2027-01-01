@@ -31,8 +31,8 @@
   var DEFAULT_ISSUES_LIMIT = 10;
   var DEFAULT_PER_PAGE = 100;
   // Общий индекс комментариев репозитория: один поисковый запрос на
-  // страницу по 100 Issues. Отдельный ключ кеша с общим TTL.
-  var INDEX_CACHE_PREFIX = "learningVisualization.comments.index.v1:";
+  // страницу по 100 Issues. Отдельный ключ кеша с общим TTL. Namespace
+  // ключей кеша берётся из config.storagePrefix (см. createCommentsClient).
   var EDIT_THRESHOLD_MS = 60 * 1000;
   var COMMENT_PLACEHOLDER = "<!-- Опишите комментарий ниже этой строки -->";
   var PAGE_ID_MARKER_RE = /<!--\s*learning-comments:page_id=([^\s>]+)\s*-->/;
@@ -1128,6 +1128,7 @@
       owner: source.owner,
       repo: source.repo,
       commentsLabel: source.commentsLabel,
+      storagePrefix: source.storagePrefix,
       cacheTtlMs: comments.cacheTtlMs,
       searchPageLimit: comments.searchPageLimit,
       commentsPageLimit: comments.commentsPageLimit,
@@ -1153,6 +1154,11 @@
       throw new Error("comments: не заданы owner/repo");
     }
     var commentsLabel = source.commentsLabel == null ? COMMENT_LABEL_DEFAULT : String(source.commentsLabel);
+    var storagePrefix =
+      source.storagePrefix == null ? "" : String(source.storagePrefix).trim().replace(/\.+$/, "");
+    function storageKey(suffix) {
+      return storagePrefix ? storagePrefix + "." + suffix : suffix;
+    }
     var fetchImpl = source.fetchImpl || (root && typeof root.fetch === "function" ? root.fetch.bind(root) : null);
     if (!fetchImpl) {
       throw new Error("comments: fetch недоступен");
@@ -1173,7 +1179,7 @@
 
     function cacheKey(context) {
       return (
-        "learningVisualization.comments.v1:" + owner + "/" + repo + ":" + commentsLabel +
+        storageKey("comments.v1:" + owner + "/" + repo + ":" + commentsLabel) +
         ":" + String(context.pageId || "") + ":" + String(context.sceneFile || "")
       );
     }
@@ -1240,7 +1246,7 @@
     // не запрашиваются. Кеш — отдельный ключ с тем же TTL; он один на весь
     // репозиторий и переживает переходы между страницами.
     function indexCacheKey() {
-      return INDEX_CACHE_PREFIX + owner + "/" + repo + ":" + commentsLabel;
+      return storageKey("comments.index.v1:" + owner + "/" + repo + ":" + commentsLabel);
     }
 
     function isIndexEntry(entry) {
@@ -1988,7 +1994,7 @@
       return createCommentsClient(options);
     }
     var key = [
-      options.owner, options.repo, options.commentsLabel, options.cacheTtlMs,
+      options.storagePrefix, options.owner, options.repo, options.commentsLabel, options.cacheTtlMs,
       options.searchPageLimit, options.commentsPageLimit, options.indexPageLimit,
       options.maxIssues, options.perPage,
     ].join("|");
@@ -2407,7 +2413,7 @@
   }
 
   return {
-    version: "0.12.3",
+    version: "1.0.0",
     COMMENT_LABEL_DEFAULT: COMMENT_LABEL_DEFAULT,
     DEFAULT_CACHE_TTL_MS: DEFAULT_CACHE_TTL_MS,
     COMMENT_PLACEHOLDER: COMMENT_PLACEHOLDER,

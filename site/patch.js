@@ -5,9 +5,10 @@
 // настройки репозитория, а на выход отдаёт:
 //   plan(input)  — что войдёт в патч (синхронно, без сети);
 //   build(plan)  — Promise с готовыми unified diff'ами и целевым data.js;
-//   formatPatch(report, {type, title, scope, description}) — mailbox-файл
-//   для `git am`; тип и раздел необязательны (без типа тема — только
-//   название; без раздела скобок в теме нет).
+//   formatPatch(report, {type, title, scope, description, author, email}) —
+//   mailbox-файл для `git am`; тип и раздел необязательны (без типа тема —
+//   только название; без раздела скобок в теме нет). Имя и e-mail автора, а
+//   также префикс имени файла задаёт вызывающий код из site/config.js.
 //
 // Патч — это изменения файлов репозитория, а не дамп localStorage: порядок
 // фрагментов переименовывает файлы сцен (`rename`), а скрытие, переименования
@@ -20,7 +21,6 @@ window.LEARNING_PATCH = (function () {
     "// Сгенерировано tools/build_site.py. Не редактируйте этот файл вручную:\n" +
     "// измените данные в data/ и выполните `python tools/build_site.py`.\n";
   var PATCH_FROM = "0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001";
-  var PATCH_AUTHOR = "learningVisualization <noreply@learningvisualization.local>";
   var STATUSES = ["draft", "review", "published", "archived"];
   // Типы коммитов по Conventional Commits — единственный список для сайта:
   // app.js строит <option> из него, formatPatch проверяет тип по нему же.
@@ -2705,10 +2705,14 @@ window.LEARNING_PATCH = (function () {
     );
   }
 
-  function fileName(date) {
+  // prefix — безопасный slug из identity.patchIdentity(config) (обычно brand
+  // или storagePrefix). Без него берётся нейтральное имя, без бренда.
+  function fileName(date, prefix) {
     var when = date instanceof Date ? date : new Date();
+    var slug = text(prefix, "").trim() || "site";
     return (
-      "learningVisualization-" +
+      slug +
+      "-" +
       when.getFullYear() +
       pad2(when.getMonth() + 1) +
       pad2(when.getDate()) +
@@ -2811,6 +2815,7 @@ window.LEARNING_PATCH = (function () {
   }
 
   // report — результат build(); meta: {type, title, scope, description, date}.
+  // author и email приходят из identity.patchIdentity(config) в app.js.
   function formatPatch(report, meta) {
     if (!report || !Array.isArray(report.files) || !report.files.length) {
       throw new Error("нечего включать в патч");
@@ -2828,9 +2833,12 @@ window.LEARNING_PATCH = (function () {
       );
     }
     var when = info.date instanceof Date ? info.date : new Date();
+    var author = text(info.author, "").replace(/[\r\n]+/g, " ").trim() || "site";
+    var email =
+      text(info.email, "").replace(/[\r\n]+/g, " ").trim() || "noreply@site.local";
     var lines = [];
     lines.push("From " + PATCH_FROM);
-    lines.push("From: " + PATCH_AUTHOR);
+    lines.push("From: " + author + " <" + email + ">");
     lines.push("Date: " + rfc2822(when));
     lines.push("Subject: [PATCH] " + title);
     lines.push("");

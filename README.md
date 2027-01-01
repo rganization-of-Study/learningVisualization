@@ -1,4 +1,4 @@
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-Online-brightgreen)](https://rganization-of-study.github.io/learningVisualization/)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-Online-brightgreen)](https://study-commons.github.io/Scenebook/)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Content: CC BY-SA 4.0](https://img.shields.io/badge/Content-CC%20BY--SA%204.0-lightgrey.svg)](data/LICENSE)
@@ -6,14 +6,14 @@
 [![Manim Community 0.18+](https://img.shields.io/badge/Manim-0.18%2B-1f6feb.svg)](https://www.manim.community/)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
-# learningVisualization
+# Scenebook
 
 Открытая база учебных видео-конспектов, собранных из отдельных Manim-сцен.
 Каждый фрагмент конспекта — самостоятельный файл, который можно поправить
 вручную или поручить нейросети, не пересобирая весь ролик.
 
 Проект ведёт организация
-[rganization-of-Study](https://github.com/rganization-of-Study).
+[study-commons](https://github.com/study-commons).
 
 ## Что уже есть
 
@@ -36,7 +36,7 @@
 ## Структура репозитория
 
 ```text
-learningVisualization/
+Scenebook/
 ├── data/                          # все исходники видео-конспектов
 │   ├── README.md                  # формат данных (важно перед правками)
 │   ├── mathematics/
@@ -61,6 +61,7 @@ learningVisualization/
 │   ├── app.js
 │   ├── comments.js                # публичное чтение GitHub Issues
 │   ├── config.js
+│   ├── identity.js                # имя, namespace ключей и миграция данных
 │   ├── data.js                    # генерируется tools/build_site.py
 │   └── tests/                     # Node-тесты (node:test, без зависимостей)
 ├── .github/workflows/             # проверка данных, тесты и публикация сайта
@@ -221,7 +222,7 @@ node --test
 Публикация сайта настроена через GitHub Actions
 (`.github/workflows/pages.yml`). После первого запуска включите Pages:
 **Settings → Pages → Source: GitHub Actions**. Адрес сайта —
-<https://rganization-of-study.github.io/learningVisualization/>.
+<https://study-commons.github.io/Scenebook/>.
 
 ### Коммит правок из браузера
 

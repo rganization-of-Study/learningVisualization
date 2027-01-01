@@ -7,7 +7,7 @@
 
 ## Роль
 
-Ты помогаешь развивать **learningVisualization** — открытую базу учебных
+Ты помогаешь развивать **Scenebook** — открытую базу учебных
 видео-конспектов на Manim. Конспект разбит на небольшие фрагменты, каждый
 фрагмент — отдельный Python-файл со сценой. Твоя задача — вносить точные,
 локальные изменения, сохраняя структуру проекта и возможность независимо
@@ -204,14 +204,14 @@ GitHub Search по пути из `scene.file` и проверяет метку �
    `#/subject/local-N` (локальный предмет) и `#/subject/<s>/local-N`
    (черновик конспекта).
 6. Тема: атрибут `data-theme` на `<html>`, кнопка `#theme-toggle` в шапке,
-   выбор — в `localStorage` (ключ `learningVisualization.theme`). Радиальная
+   выбор — в `localStorage` (ключ `scenebook.theme`). Радиальная
    анимация — View Transitions API (`document.startViewTransition`), точка
    и радиус круга передаются в `--theme-x/--theme-y/--theme-r`. Inline-скрипт
    в `<head>` `index.html` ставит тему до отрисовки и убирает мигание —
    не удаляй его.
 7. Локальные правки, скрытые фрагменты и предметы живут только в браузере:
    сайт статический, в репозиторий они не попадают. В `localStorage`
-   хранятся ключи с префиксом `learningVisualization.`: `statusOverrides`
+   хранятся ключи с префиксом `scenebook.`: `statusOverrides`
    (статус), `narrationEdits` (озвучка), `sceneMetaEdits` (заголовок,
    описание и id фрагмента), `codeEdits` (код фрагмента), `codeStyle` (стиль
    подсветки кода), `removedScenes` (локально скрытые фрагменты),
@@ -229,7 +229,7 @@ GitHub Search по пути из `scene.file` и проверяет метку �
    `theme`, `sidebarWidth`, `layoutWidth` и `commitPanelSize` (оформление;
    `commitPanelSize` — выбранный размер панели коммита `{width, height}`
    в px). Кеш комментариев — отдельный ключ в `sessionStorage`
-   (`learningVisualization.comments.v1:...`), в историю действий не входит.
+   (`scenebook.comments.v1:...`), в историю действий не входит.
    «Добавить предмет» на главной и «Добавить конспект» на странице предмета
    сразу создают черновики «Новый предмет» и «Новый конспект» — без формы
    ввода: название и описание правятся на месте, как у объектов из `data/`.
@@ -244,7 +244,7 @@ GitHub Search по пути из `scene.file` и проверяет метку �
    Новый источник локальных данных подключай в `rehydrate()` до `render()`
    в порядке зависимостей: `mergeLocalSubjects` → `mergeLocalConspects` →
    `mergeLocalScenes` → `applyAllSceneOrders` → `applyRemovedScenes` →
-   `applyRemovedSubjects`. Ключ с префиксом `learningVisualization.` попадает
+   `applyRemovedSubjects`. Ключ с префиксом `scenebook.` попадает
    в снимок истории автоматически (`currentActionKeys`), но подпись
    в `HISTORY_KEY_LABELS`, явное перечисление в `HISTORY_DATA_KEYS`
    и очистку при удалении (`cleanConspectLocalData`/`cleanLocalSubjectData`)
@@ -387,7 +387,7 @@ GitHub Search по пути из `scene.file` и проверяет метку �
    `margin-inline: 0` и не переноси горизонтальный padding диалога в
    магические числа: одна переменная задаёт и отступ содержимого, и
    ширину подвала. Выбранный размер хранится в
-   `learningVisualization.commitPanelSize` (`{width, height}` в px),
+   `scenebook.commitPanelSize` (`{width, height}` в px),
    зажимается под вьюпорт при применении и восстанавливается при открытии;
    битое значение сбрасывается. Клик по подложке закрывает панель, только
    если pointerdown начался на ней: после перетаскивания ручки mouseup
@@ -468,7 +468,7 @@ GitHub Search по пути из `scene.file` и проверяет метку �
     страницу, лимит — `comments.indexPageLimit`) и не запрашивает детали
     и ответы; один верхний комментарий — одна Issue, поэтому ответы в счётчик
     не входят (`issueCount`). Кеш индекса — отдельный ключ
-    `learningVisualization.comments.index.v1:...` в `sessionStorage` с общим
+    `scenebook.comments.index.v1:...` в `sessionStorage` с общим
     TTL. Страницы со счётчиками один раз за загрузку запрашивают индекс
     (`ensureCommentsIndex`), дальше числа берутся из кеша и обновляются
     на месте (`refreshCommentCounters`) без перерисовки маршрута; «Обновить»
@@ -909,7 +909,7 @@ python tools/render_conspect.py <subject>/<conspect> --scene <id>
   в `localStorage`, но до `recordAction`, оставит данные без записи истории
   и без возможности отмены.
 - `performAction` на каждое действие читает все ключи
-  `learningVisualization.*` сырыми строками (`snapshotActionStores`), хотя
+  `scenebook.*` сырыми строками (`snapshotActionStores`), хотя
   «грязных» ключей нет; при больших `localScenes` и `codeEdits` это заметное
   копирование на каждую правку.
 - `trimActionList` оставляет минимум одну запись даже при превышении
@@ -1042,7 +1042,7 @@ python tools/render_conspect.py <subject>/<conspect> --scene <id>
   продублированы в `site/style.css` и `site/app.js`. `commitPanelDefaultSize()`
   обязан совпадать с CSS: иначе закрытие панели запишет CSS-размер как «выбор
   пользователя». При правке CSS синхронизируй константы в app.js.
-- `commitPanelSize` хранится в `learningVisualization.commitPanelSize`; в
+- `commitPanelSize` хранится в `scenebook.commitPanelSize`; в
   приватном режиме или при ошибке `setItem` размер применяется, но после
   закрытия теряется. Значения из хранилища не проверяются на минимум и
   максимум — они клампятся только при применении.

@@ -1,4 +1,4 @@
-rganization-of-Study / learningVisualization
+study-commons / Scenebook
 
 This repository uses a split licensing scheme:
 
@@ -12,7 +12,7 @@ This repository uses a split licensing scheme:
 
 Contributors retain copyright over their individual contributions and
 license them to the project under the terms above. The collective
-copyright holder is rganization-of-Study and contributors.
+copyright holder is study-commons and contributors.
 
 Third-party dependencies (Manim Community, FFmpeg, LaTeX distributions,
 etc.) are not part of this repository and are governed by their own
