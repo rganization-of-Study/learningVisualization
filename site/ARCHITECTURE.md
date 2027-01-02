@@ -164,7 +164,7 @@ code-diff.js
 
 | Поле | Значение и смысл |
 | --- | --- |
-| `version` | `1.0.6`; версия только сайта |
+| `version` | `1.0.7`; версия только сайта |
 | `brand` | `Scenebook`; заголовок вкладки, шапка, подвал, промпт, подпись патча |
 | `storagePrefix` | `scenebook`; префикс ключей `localStorage`/`sessionStorage` |
 | `legacyStoragePrefixes` | `["learningVisualization"]` — только исторические имена для миграции |
@@ -940,6 +940,16 @@ textarea поверх. `app/code-editor.js` вешает `attachSceneCode`; `A.c
   это осознанный компромисс вместо бокового резерва. `.code-scroll`
   сохраняет верхний padding `0.75rem`; fullscreen больше не добавляет
   `padding-top: 2.25rem`. Постоянные проверки — `tests/code-top.test.js`.
+- Между gutter и первой колонкой кода зарезервирован зазор 2rem под будущие
+  элементы сворачивания функций. Его задают локальная переменная
+  `--code-content-gap: 2rem` и `padding-left` у `.code-main`; идущий в потоке
+  `.code-view` сдвигается вместе с content-box предка, а абсолютный
+  `.code-input` не наследует padding и обязан повторить тот же
+  `padding-left: var(--code-content-gap)`, иначе каретка и выделение уедут
+  относительно `<pre>`. Padding `.code-lines`, координаты номеров и полос
+  diff не меняются. Зазор отнимает 32px у видимой ширины кода на всех
+  ширинах (включая 560px) и учитывается в горизонтальной прокрутке
+  `.code-scroll`. Статическая проверка — `tests/code-gutter.test.js`.
 - «На весь экран» — CSS-разворачивание `.code-block.is-fullscreen`, а не
   Fullscreen API. Кнопка `.code-fullscreen` (иконка + `aria-pressed`)
   показывается и у любого `.code-block.has-copy` (есть код), и при
@@ -1024,6 +1034,9 @@ integration-тест). `diffLines(baseText, currentText)` возвращает
   `--code-line-height` (`site/styles/tokens.css` ↔ `codeMarksHtml` в
   `site/app/code-highlight.js`) меняйте только вместе с `line-height`/`font-size`
   кода, иначе полосы разъедутся с номерами.
+- Padding `.code-lines` не увеличивался: зазор 2rem до кода создан слева у
+  `.code-main` (`--code-content-gap`, §8.1), поэтому номера, gutter и полоса
+  остались на прежних местах, а текст кода начинается правее.
 - Полосы только визуальные: gutter лежит в `aria-hidden="true"` и ничего не
   озвучивает. Геометрию полос (сторона, толщина, padding gutter, отсутствие
   сдвигов у `.code-numbers`) статически закрепляет `tests/code-gutter.test.js`.
@@ -1221,7 +1234,10 @@ CSS, и JS.
   оверлей поверх правого верхнего угла. У блока сцены тот же принцип:
   `.code-scroll` имеет `padding: 0.75rem 0` и полную внутреннюю ширину,
   `.code-actions` — непрозрачный оверлей с фоном `var(--code-bg)`. Не
-  возвращайте верхнюю или боковую полосу под кнопки ни там, ни там.
+  возвращайте верхнюю или боковую полосу под кнопки ни там, ни там. Слева у
+  блока сцены зарезервирован
+  `--code-content-gap: 2rem` (`padding-left` `.code-main`, повторённый в
+  `.code-input`); к комментариям он не относится.
 - Токены подсветки `.tok-*` — глобальные правила `code.css` (не под
   `.code-block`), а цвета — переменные `--tok-*` из `tokens.css` (тема и
   `data-code-style`). Поэтому fenced-блоки комментариев получают ту же палитру
@@ -1254,7 +1270,7 @@ CSS, и JS.
 это `node --test`). CI (`.github/workflows/ci.yml`) выполняет
 `python tools/check_data.py`, `python tools/build_site.py --check` и
 `npm test` на Node 20; `.github/workflows/pages.yml` собирает и публикует
-сайт. Сейчас 173 теста.
+сайт. Сейчас 174 теста.
 
 Структурные тесты:
 
@@ -1840,6 +1856,13 @@ Helpers:
   браузерного замера нет. `resetCodeFullscreen()` закрывает fullscreen при
   любом `renderRoute()`, а `codeFullscreenScrollbarWidth()` дублирует
   `commitScrollbarWidth()`.
+- Зазор 2rem перед кодом (`--code-content-gap` в `.code-main`) — резерв под
+  будущие элементы сворачивания функций; самих элементов пока нет. Это
+  литерал: на узком вьюпорте он отнимает у видимой области кода 32px, а
+  длинные строки увеличивают `scrollWidth` `.code-scroll` на 32px.
+  `.code-input` повторяет `padding-left` через ту же переменную, потому что
+  абсолютный элемент не наследует padding `.code-main`; постоянный тест
+  `code-gutter.test.js` проверяет это статически, без браузерного замера.
 - База полос у локального черновика — изменяемый `scene.code`: после
   сохранения черновика полосы пропадают. Полосы лежат в `aria-hidden`
   gutter и скринридеру недоступны; Myers `MAX_EDIT_DISTANCE = 800` при

@@ -69,10 +69,16 @@
 }
 
 .code-main {
+  /* Зазор между gutter/полосой diff и первой колонкой кода: место под
+     будущие элементы сворачивания. Textarea ниже повторяет этот padding:
+     абсолютный .code-input не наследует padding предка, иначе каретка
+     съедет относительно <pre>. */
+  --code-content-gap: 2rem;
   position: relative;
   flex: 1 0 auto;
   min-width: 12rem;
   padding-right: 1rem;
+  padding-left: var(--code-content-gap);
 }
 
 .code-view {
@@ -102,7 +108,7 @@
   width: 100%;
   height: 100%;
   margin: 0;
-  padding: 0;
+  padding: 0 0 0 var(--code-content-gap);
   border: 0;
   background: transparent;
   color: transparent;

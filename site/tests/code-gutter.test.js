@@ -115,3 +115,37 @@ test("deleted-маркер остаётся на всю ширину gutter", ()
   assert.match(deleted, /border-radius:\s*0;/);
   assert.match(deleted, /background:\s*var\(--diff-del-mark\);/);
 });
+
+test("перед кодом зарезервирован зазор; textarea и <pre> начинают текст с одного отступа", () => {
+  const css = readLinkedStyles();
+
+  // Зазор задаёт .code-main: он сдвигает идущий в потоке <pre>, но не
+  // трогает gutter, его правый край, полосу diff и номера.
+  const main = ruleBody(css, ".code-main");
+  const gap = /--code-content-gap:\s*([\d.]+)rem;/.exec(main);
+  assert.ok(gap, "в .code-main не задан --code-content-gap");
+  assert.ok(
+    Number(gap[1]) >= 1.5 && Number(gap[1]) <= 2,
+    "запас перед кодом должен быть заметным: 1.5–2rem"
+  );
+  assert.match(main, /padding-left:\s*var\(--code-content-gap\);/);
+
+  // .code-view лежит в content-box .code-main и получает тот же сдвиг
+  // через padding-left предка; собственного padding-left у него нет.
+  const view = ruleBody(css, ".code-view");
+  assert.match(view, /padding:\s*0;/);
+  assert.doesNotMatch(view, /(?:^|[;\s])padding-left\s*:/);
+
+  // Абсолютный .code-input не наследует padding предка, поэтому обязан
+  // повторить зазор сам — иначе каретка и выделение уедут от <pre>.
+  const input = ruleBody(css, ".code-input");
+  assert.match(input, /position:\s*absolute;/);
+  assert.match(input, /left:\s*0;/);
+  assert.match(input, /width:\s*100%;/);
+  assert.match(input, /padding:\s*0 0 0 var\(--code-content-gap\);/);
+
+  // Старый padding gutter и его номера не менялись.
+  const lines = ruleBody(css, ".code-lines");
+  assert.match(lines, /padding:\s*0 0\.5rem 0 calc\(1rem \+ 1px\);/);
+  assert.doesNotMatch(lines, /--code-content-gap/);
+});
