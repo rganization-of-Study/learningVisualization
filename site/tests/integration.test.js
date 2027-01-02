@@ -50,11 +50,11 @@ test("JS сайта синтаксически валиден и подключ�
     "config.js подключается один раз");
 });
 
-test("config.js: версия 1.0.1, brand/storagePrefix, метка comment и только публичные настройки", () => {
+test("config.js: версия 1.0.2, brand/storagePrefix, метка comment и только публичные настройки", () => {
   const sandbox = { window: {} };
   vm.runInNewContext(readSite("config.js"), sandbox, { filename: "site/config.js" });
   const config = sandbox.window.SITE_CONFIG;
-  assert.equal(config.version, "1.0.1");
+  assert.equal(config.version, "1.0.2");
   assert.equal(config.brand, "Scenebook");
   assert.equal(config.storagePrefix, "scenebook");
   assert.deepEqual(Array.from(config.legacyStoragePrefixes), ["learningVisualization"]);

@@ -157,7 +157,7 @@ code-diff.js
 
 | Поле | Значение и смысл |
 | --- | --- |
-| `version` | `1.0.1`; версия только сайта |
+| `version` | `1.0.2`; версия только сайта |
 | `brand` | `Scenebook`; заголовок вкладки, шапка, подвал, промпт, подпись патча |
 | `storagePrefix` | `scenebook`; префикс ключей `localStorage`/`sessionStorage` |
 | `legacyStoragePrefixes` | `["learningVisualization"]` — только исторические имена для миграции |
@@ -953,14 +953,21 @@ integration-тест). `diffLines(baseText, currentText)` возвращает
 него не показываются.
 
 - Полоса added/modified рисуется в gutter абсолютным слоем `.code-marks`
-  (`.code-mark.is-added/is-modified`), deleted — 2px на границе
-  (`.code-mark.is-deleted`). Высота и смещение считаются как
+  (`.code-mark.is-added/is-modified`): 4px у правого края gutter (`right: 0`)
+  в правом padding 0.5rem, правее номеров строк. Сам gutter, его padding и
+  `.code-numbers` при этом не меняются, поэтому нумерация не сдвигается; при
+  корневом шрифте 16px между текстом номера и полосой остаётся 4px.
+  Базовый `.code-mark` задаёт `right: 0` и не задаёт `left`. Deleted — 2px
+  по всей ширине gutter: `.code-mark.is-deleted` явно задаёт `left: 0;
+  right: 0; width: auto`, иначе после смены базовой стороны маркер схлопнулся
+  бы. Высота и смещение считаются как
   `calc(var(--code-line-height) * 1em * N)`: межфайловый контракт
   `--code-line-height` (`site/styles/tokens.css` ↔ `codeMarksHtml` в
   `site/app/code-highlight.js`) меняйте только вместе с `line-height`/`font-size`
   кода, иначе полосы разъедутся с номерами.
 - Полосы только визуальные: gutter лежит в `aria-hidden="true"` и ничего не
-  озвучивает.
+  озвучивает. Геометрию полос (сторона, толщина, padding gutter, отсутствие
+  сдвигов у `.code-numbers`) статически закрепляет `tests/code-gutter.test.js`.
 - `codeMarksHtml` и `codeLineNumbers` находятся в `app/code-highlight.js`;
   `codeLineStart`/`insertCodeNewline` — в `app/code-render.js`.
   Пересчёт идёт на каждый ввод без debounce. При отсутствии или сбое
@@ -1166,7 +1173,7 @@ CSS, и JS.
 это `node --test`). CI (`.github/workflows/ci.yml`) выполняет
 `python tools/check_data.py`, `python tools/build_site.py --check` и
 `npm test` на Node 20; `.github/workflows/pages.yml` собирает и публикует
-сайт. Сейчас 160 тестов.
+сайт. Сейчас 162 теста.
 
 Структурные тесты:
 
@@ -1736,7 +1743,13 @@ Helpers:
   огромной замене помечает весь кусок, diff пересчитывается на каждый ввод
   без debounce. При отсутствии или сбое `code-diff.js` полосы молча не
   появляются, при удалении всего кода gutter скрывается и маркер удаления не
-  виден, deleted-маркер 2px рисуется по всей ширине gutter.
+  виден, deleted-маркер 2px рисуется по всей ширине gutter. Added/modified —
+  4px у правого края gutter, правее номеров; `.code-mark` не задаёт `left`,
+  поэтому `.code-mark.is-deleted` обязан явно задавать `left: 0; right: 0;
+  width: auto`. Нумерация не сдвигается: padding и ширина `.code-lines`/
+  `.code-numbers` остаются прежними. Правило проверяется статически в
+  `code-gutter.test.js`; фактические прямоугольники — временным
+  headless-Chrome харнессом.
 - Подсветка — regexp, не парсер; `UPPER_CASE` и имя перед `(` — эвристика;
   вся подсветка и полосы пересчитываются на каждый ввод. U+200B в конце
   подсвеченного кода попадает в `textContent` при ручном копировании; кнопка

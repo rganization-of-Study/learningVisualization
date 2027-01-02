@@ -13,6 +13,16 @@ function readSite(name) {
   return fs.readFileSync(path.join(SITE, name), "utf8");
 }
 
+function ruleBody(css, selector) {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const re = new RegExp("(?:^|\\n)" + escaped + "\\s*\\{([^}]*)\\}", "g");
+  const bodies = [...css.matchAll(re)].map((match) => match[1]);
+  assert.ok(bodies.length, "не найдено CSS-правило " + selector);
+  // Один селектор может встречаться в нескольких правилах (например,
+  // .code-lines есть и в общей типографике, и в геометрии gutter).
+  return bodies.join("\n");
+}
+
 test("полоса изменённых строк: разметка, база из scene.code и модуль diff", () => {
   const app = readAppSource();
   const css = readLinkedStyles();
@@ -47,4 +57,61 @@ test("полоса изменённых строк: разметка, база �
   const sources = scriptSources(html);
   assert.ok(sources.indexOf("code-diff.js") !== -1);
   assert.ok(sources.indexOf("code-diff.js") < sources.indexOf(appSources().parts[0]));
+});
+
+test("added/modified — у правого края gutter, правее номеров; нумерация не сдвинута", () => {
+  const css = readLinkedStyles();
+
+  // Слой полос занимает весь gutter (inset: 0), поэтому right: 0 у полосы —
+  // это правый край gutter, соседний с кодом (padding-right 0.5rem).
+  const marks = ruleBody(css, ".code-marks");
+  assert.match(marks, /position:\s*absolute;/);
+  assert.match(marks, /inset:\s*0;/);
+  assert.match(marks, /pointer-events:\s*none;/);
+
+  const mark = ruleBody(css, ".code-mark");
+  assert.match(mark, /position:\s*absolute;/);
+  assert.match(mark, /right:\s*0;/);
+  assert.doesNotMatch(mark, /(?:^|[;\s])left\s*:/);
+  const width = /width:\s*([\d.]+)px;/.exec(mark);
+  assert.ok(width, "ширина полосы должна задаваться в px");
+  assert.ok(Number(width[1]) >= 4, "полоса должна быть не тоньше 4px");
+  assert.match(mark, /border-radius:\s*2px;/);
+
+  // Цветовые правила added/modified не переопределяют сторону и ширину:
+  // обе полосы остаются у правого края gutter.
+  const added = ruleBody(css, ".code-mark.is-added");
+  const modified = ruleBody(css, ".code-mark.is-modified");
+  assert.match(added, /background:\s*var\(--diff-add-mark\);/);
+  assert.match(modified, /background:\s*var\(--diff-mod-mark\);/);
+  assert.doesNotMatch(added, /(?:^|[;\s])(?:left|right|width)\s*:/);
+  assert.doesNotMatch(modified, /(?:^|[;\s])(?:left|right|width)\s*:/);
+
+  // Нумерация остаётся прежней: gutter по-прежнему с теми же padding и
+  // выравниванием, а у .code-numbers нет собственных сдвигов.
+  const lines = ruleBody(css, ".code-lines");
+  assert.match(lines, /padding:\s*0 0\.5rem 0 calc\(1rem \+ 1px\);/);
+  assert.match(lines, /text-align:\s*right;/);
+  assert.match(lines, /white-space:\s*pre;/);
+  assert.match(lines, /user-select:\s*none;/);
+  const numbers = ruleBody(css, ".code-numbers");
+  assert.match(numbers, /white-space:\s*pre;/);
+  assert.doesNotMatch(numbers, /(?:^|[;\s])(?:margin|padding|left|right|width)\s*:/);
+
+  // При корневом шрифте 16px полоса 4px целиком помещается в правом padding
+  // 0.5rem (8px) и не наезжает на текст номеров: остаётся зазор 4px.
+  const padding = /padding:\s*0\s+([\d.]+)rem\s+0\s+calc\(/.exec(lines);
+  assert.ok(padding, "правый padding gutter не найден");
+  assert.equal(Number(padding[1]) * 16 - Number(width[1]), 4);
+});
+
+test("deleted-маркер остаётся на всю ширину gutter", () => {
+  const css = readLinkedStyles();
+  const deleted = ruleBody(css, ".code-mark.is-deleted");
+  assert.match(deleted, /left:\s*0;/);
+  assert.match(deleted, /right:\s*0;/);
+  assert.match(deleted, /width:\s*auto;/);
+  assert.match(deleted, /height:\s*2px;/);
+  assert.match(deleted, /border-radius:\s*0;/);
+  assert.match(deleted, /background:\s*var\(--diff-del-mark\);/);
 });

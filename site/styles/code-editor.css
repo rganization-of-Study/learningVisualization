@@ -30,8 +30,10 @@
 }
 
 /* Полосы изменённых строк лежат в слое поверх gutter: разметка не участвует
-   в потоке, поэтому ширина колонки и перенос кода не меняются. Высота строки
-   берётся из --code-line-height — того же множителя, что у текста и textarea. */
+   в потоке, поэтому ширина колонки и перенос кода не меняются. Added/modified
+   прижаты к правому краю gutter — правее номеров, в правом padding 0.5rem;
+   padding и ширину номеров не трогаем. Высота строки берётся из
+   --code-line-height — того же множителя, что у текста и textarea. */
 .code-marks {
   position: absolute;
   inset: 0;
@@ -40,8 +42,8 @@
 
 .code-mark {
   position: absolute;
-  left: 0;
-  width: 3px;
+  right: 0;
+  width: 4px;
   border-radius: 2px;
 }
 
@@ -54,6 +56,7 @@
 }
 
 .code-mark.is-deleted {
+  left: 0;
   right: 0;
   width: auto;
   height: 2px;
