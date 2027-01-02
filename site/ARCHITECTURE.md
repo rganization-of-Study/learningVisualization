@@ -47,17 +47,18 @@ site/
   patch.js             UMD-агрегатор: window.LEARNING_PATCH
   patch/              19 UMD-частей патч-генератора
   comments.js         UMD-агрегатор: window.LEARNING_COMMENTS
-  comments/           15 UMD-частей чтения GitHub Issues
-  app.js              финальный bootstrap (52 строки)
-  app/                56 classic-script частей; все пишут в window.LEARNING_APP
-  styles/             19 CSS-модулей; порядок задают <link> в index.html
+  comments/           17 UMD-частей чтения GitHub Issues
+  app.js              финальный bootstrap (54 строки)
+  app/                59 classic-script частей; все пишут в window.LEARNING_APP
+  styles/             20 CSS-модулей; порядок задают <link> в index.html
   tests/              Node-тесты node:test и helpers/
   CHANGELOG.md        история версий сайта
   ARCHITECTURE.md     этот документ
 ```
 
 `site/tests/helpers/` содержит `app-source.js`, `site-styles.js`,
-`patch-api.js`, `client-fixtures.js` и `comment-code-fixtures.js` (см. §11).
+`patch-api.js`, `client-fixtures.js`, `comment-code-fixtures.js`,
+`notification-fixtures.js` и `notifications-fixtures.js` (см. §11).
 `site/styles/` и `site/app/*.js` не являются самостоятельными точками входа:
 их всегда подключает `index.html`. Отдельные `style.css`, `client.js` или
 монолитный `app.js` вернуть нельзя — структурные тесты проверяют, что все
@@ -65,7 +66,7 @@ site/
 
 ### Порядок подключения
 
-`index.html` — единственный манифест. В `<head>` сначала идут 19
+`index.html` — единственный манифест. В `<head>` сначала идут 20
 `<link rel="stylesheet">`, затем `config.js`, `identity.js` и inline-скрипт
 темы. Этот скрипт читает `data-theme` и `data-code-style` до первой отрисовки
 и не должен удаляться: он предотвращает мигание. `identity.js` обязан идти
@@ -78,11 +79,11 @@ site/
 data.js
 19 частей patch/ → patch.js
 vendor/highlight.min.js
-15 частей comments/ → comments.js
+17 частей comments/ → comments.js
 scene-order.js
 code-diff.js
 python-highlight.js
-56 частей app/ → app.js
+59 частей app/ → app.js
 ```
 
 `vendor/highlight.min.js` — локальный highlight.js 11.13.0 (194 языка,
@@ -105,9 +106,11 @@ BSD-3-Clause) с UMD-экспортом `window.hljs` и CommonJS для Node. �
 2. без `window.LEARNING_DATA` рисует сообщение «Данные не собраны» и выходит;
 3. сохраняет исходные данные в `historyBaseData`;
 4. применяет тему и стиль кода, вешает переключение темы, ресайзеры,
-   перетаскивание, подсказки, горячие клавиши истории и панель коммита;
+   перетаскивание, подсказки, горячие клавиши истории, панель коммита и
+   уведомления (`attachNotifications()` — кнопка и панель в шапке);
 5. на `storage` из другой вкладки очищает `storeCache` и планирует пересчёт
-   панели коммита (данные при этом не перезагружаются);
+   панели коммита, а также перерисовывает бейдж и панель уведомлений
+   (`syncNotificationsView()`) — данные при этом не перезагружаются;
 6. на `hashchange` вызывает `render()` и прокручивает страницу наверх;
 7. вызывает `rehydrate()` — единый порядок «черновики → порядок → скрытые →
    `render()`», который затем повторяется после отмены и повтора.
@@ -147,8 +150,8 @@ BSD-3-Clause) с UMD-экспортом `window.hljs` и CommonJS для Node. �
   образовывать циклы (например, рендер ↔ действия). Это осознанный
   компромисс classic-скриптов, а не циклы загрузки. Загрузочные зависимости
   всё равно должны идти сверху вниз по `index.html`.
-- **`LEARNING_APP` — большой общий namespace (сейчас около 560 enumerable
-  ключей, из них 132 accessor'а).** Изменяемое состояние владельца
+- **`LEARNING_APP` — большой общий namespace (сейчас 638 enumerable
+  ключей, из них 148 accessor'ов).** Изменяемое состояние владельца
   публикуется через `Object.defineProperty` с `get`/`set`, а не копируется в
   API. Нельзя один раз прочитать `var x = A.someState` и дальше считать это
   актуальным значением или мутировать прочитанное, не вызвав владельца:
@@ -162,9 +165,10 @@ BSD-3-Clause) с UMD-экспортом `window.hljs` и CommonJS для Node. �
 - Все JS/CSS/HTML-файлы `site/`, кроме `data.js`, должны быть меньше 500
   строк; это проверяет `app-modules.test.js` (CSS — ещё и `styles.test.js`).
   Ограничение не распространяется на документацию и `CHANGELOG.md`.
-  Текущие «горячие» по размеру файлы — `patch/plan-scenes.js` (372 строки) и
-  `tests/counts.test.js` (489 строк): перед ростом их нужно разрезать
-  (подробнее в §12).
+  Текущие «горячие» по размеру файлы — `tests/counts.test.js` (489 строк),
+  `app/notifications.js` (478), `app/notifications-view.js` (441),
+  `tests/notifications-feed.test.js` (435) и `patch/plan-scenes.js` (372):
+  перед ростом их нужно разрезать (подробнее в §12).
 
 ---
 
@@ -175,7 +179,7 @@ BSD-3-Clause) с UMD-экспортом `window.hljs` и CommonJS для Node. �
 
 | Поле | Значение и смысл |
 | --- | --- |
-| `version` | `1.0.8`; версия только сайта |
+| `version` | `1.1.0`; версия только сайта |
 | `brand` | `Scenebook`; заголовок вкладки, шапка, подвал, промпт, подпись патча |
 | `storagePrefix` | `scenebook`; префикс ключей `localStorage`/`sessionStorage` |
 | `legacyStoragePrefixes` | `["learningVisualization"]` — только исторические имена для миграции |
@@ -185,8 +189,15 @@ BSD-3-Clause) с UMD-экспортом `window.hljs` и CommonJS для Node. �
 | `comments.searchPageLimit` | лимит страниц поиска (2) |
 | `comments.commentsPageLimit` | лимит страниц ответов/комментариев (2) |
 | `comments.indexPageLimit` | лимит страниц общего индекса счётчиков (5) |
+| `comments.notificationsPageLimit` | лимит страниц repository-wide списка комментариев для ленты уведомлений (3) |
 | `comments.issuesLimit` | лимит обрабатываемых Issues (10) |
 | `comments.perPage` | размер страницы GitHub API (100) |
+
+`comments.notificationsPageLimit` считается отдельно от `indexPageLimit`:
+индекс даёт верхние комментарии (по одной Issue на комментарий), а лента
+догружает ответы из `GET /repos/<owner>/<repo>/issues/comments` — это другой
+endpoint со своей пагинацией. При исчерпании лимита лента помечается
+неполной (см. §6).
 
 `site/identity.js` (UMD, доступен в Node) — единственный код, который знает
 про имя и namespace. Он экспортирует `brand`, `storagePrefix`, `storageKey`,
@@ -244,6 +255,14 @@ BSD-3-Clause) с UMD-экспортом `window.hljs` и CommonJS для Node. �
 | `layoutWidth` | число px (720–1800, по умолчанию 1200; 860 — узкий порог) |
 | `commitPanelSize` | `{width, height}` в px; применяется с клампом по вьюпорту |
 | `codeStyle` | `classic` \| `soft` \| `contrast` |
+| `notificationState` | `{read: {"<id>": true}, dismissed: {"<id>": true}}`; UI-состояние просмотра уведомлений |
+
+`notificationState` — не данные и не правка конспекта: это отметки «просмотрено
+на странице фрагмента» и «скрыто в панели». Ключ входит в
+`HISTORY_IGNORED_KEYS` (`app/state.js`), поэтому не попадает в снимок истории,
+не отменяется и не входит в патч. Значения нормализуются
+(`normalizeNotificationState`): остаются только пары `id: true`, всё
+остальное отбрасывается; сами множества не чистятся и растут (см. §12.12).
 
 Значения читаются через `A.readStore()` (`app/storage.js`): парсинг
 JSON-объекта, при ошибке/отсутствии — `{}`. `writeStore()` сериализует,
@@ -261,9 +280,19 @@ JSON-объекта, при ошибке/отсутствии — `{}`. `writeSt
 файлов/предметов отбрасываются.
 
 Кеш комментариев — **не** `localStorage`, а `sessionStorage`:
-`<prefix>.comments.v1:<owner>/<repo>:<commentsLabel>` для страницы и
+`<prefix>.comments.v1:<owner>/<repo>:<commentsLabel>` для страницы,
 `<prefix>.comments.index.v1:<owner>/<repo>:<commentsLabel>` для индекса
-счётчиков. Он не входит в историю действий и описан в §6.
+счётчиков и `<prefix>.notifications.v1:<owner>/<repo>:<commentsLabel>` для
+ленты уведомлений. Он не входит в историю действий и описан в §6.
+
+Индекс теперь несёт не только счётчики, но и компактные дескрипторы Issue
+(`items`: `id`, `issueNumber`, `pageId`, `sceneFile`, `title`, автор, даты,
+URL, текст) — из них лента берёт верхние комментарии без дополнительных
+запросов. Запись ленты — `{storedAt, complete, indexComplete,
+commentsComplete, items}`. Чтение индекса намеренно не требует `items`
+(`isIndexEntry` проверяет только `storedAt`/`pageIds`/`files`/`pairs`),
+поэтому старые записи кеша остаются валидными; лента в этом случае делает
+один `fresh`-запрос индекса, иначе верхние комментарии взять неоткуда.
 
 ---
 
@@ -387,13 +416,21 @@ truthy: `getCodeEdit()` возвращает строку, в том числе 
 
 В начале `renderRoute()` (`app/router.js`) делаются `hideLongHint()`,
 `destroyCommentsWidget()`, `resetCodeFullscreen()`, `resetPromptPanel()`,
-`resetCommentCounters()`, сброс `activeDragContext`, затем выбор ветки.
-`render()` — обёртка, которая после `renderRoute()` вызывает
-`syncCommitButton()`. `attachPromptTools()`, `attachNarrationTools()`,
-`attachSceneCode()`, `attachSceneMetaEditing()`, `attachSceneIdEditing()`,
-`attachCopyPath()` и монтирование комментариев выполняются только на
-странице реального/локального фрагмента. `hashchange` в `app.js` вызывает
-`render()` и `window.scrollTo(0, 0)`.
+`resetCommentCounters()`, `resetNotificationsForRoute()`, сброс
+`activeDragContext`, затем выбор ветки. `render()` — обёртка, которая после
+`renderRoute()` вызывает `syncCommitButton()`. `attachPromptTools()`,
+`attachNarrationTools()`, `attachSceneCode()`, `attachSceneMetaEditing()`,
+`attachSceneIdEditing()`, `attachCopyPath()` и монтирование комментариев
+выполняются только на странице реального/локального фрагмента.
+`hashchange` в `app.js` вызывает `render()` и `window.scrollTo(0, 0)`.
+
+`resetNotificationsForRoute()` (`app/notifications.js`) снимает наблюдатель
+видимости, отменяет подсветку, закрывает открытую панель без возврата
+фокуса и отбрасывает pending-цель, если её hash больше не совпадает с
+текущим маршрутом. Так переход по ссылке не оставляет за собой ни
+устаревшего `IntersectionObserver` на удалённых узлах, ни отложенной цели
+прокрутки. Сама лента и `notificationState` переживают смену маршрута:
+панель — глобальный элемент шапки, а не часть страницы.
 
 `routeIsValid()` (история) считает валидными главную, историю, предмет,
 конспект, сцену, локальные маршруты и некоторые страницы скрытых объектов.
@@ -403,13 +440,21 @@ truthy: `getCodeEdit()` возвращает строку, в том числе 
 `app/comments-integration.js`: `renderRoute()` сначала разрушает старый
 виджет, затем страница фрагмента вызывает `mountCommentsWidget()`. Виджет
 не монтируется на главной, страницах предмета/конспекта и у локальных
-черновиков.
+черновиков. Жизненный цикл уведомлений встроен в те же точки:
+`destroyCommentsWidget()` вызывает `resetNotificationsObserver()` (якоря
+исчезают вместе с виджетом), а `handleCommentsUpdate(result, error, fresh)`
+первым делом зовёт `handleNotificationsAfterCommentsUpdate(result, error,
+fresh)`: она прокручивает к pending-цели, заново создаёт
+`IntersectionObserver` по якорям свежей разметки (при ошибке — снимает
+наблюдатель) и при `fresh` перезагружает ленту. Поэтому «Обновить» на
+странице фрагмента обновляет и панель уведомлений, а новая отрисовка
+виджета заново определяет видимость и read-отметки.
 
 ---
 
 ## 5. Модули `site/app/`
 
-Все 56 частей лежат в `site/app/` в порядке из `index.html`. Таблица — карта
+Все 59 частей лежат в `site/app/` в порядке из `index.html`. Таблица — карта
 ответственности; конкретные export-имена ищите в исходнике и в `A`.
 Части не трогают DOM при загрузке.
 
@@ -455,6 +500,19 @@ truthy: `getCodeEdit()` возвращает строку, в том числе 
 | `tags.js` | inline-редактирование тегов, `activeTagText`, `beginTagEditing`, `attachConspectTagEditing`, `reindexTagWrappers` |
 | `scene-meta-edit-scene.js` | `attachSceneMetaEditing`, `attachSceneIdEditing`, `attachCopyPath` |
 | `comments-integration.js` | счётчики, индекс, `mountCommentsWidget`, `destroyCommentsWidget`, `ensureCommentsIndex`, `refreshCommentCounters`, регистрация счётчиков (см. §6) |
+
+### Уведомления о комментариях
+
+Три части подключены после `render-conspect.js` и до
+`comments-integration.js`: контроллер панели вызывает функции виджета
+комментариев и должен загрузиться раньше интеграции. Все три — classic IIFE,
+как остальные `app/`-части (см. §6 про контракты и поведение).
+
+| Файл | Ответственность |
+| --- | --- |
+| `notifications-state.js` | `notificationState`: нормализация, `readNotificationState`/`writeNotificationState`, `notificationIsRead`/`notificationIsDismissed`/`notificationIsUnread`, `visibleNotificationItems`, `notificationUnreadCount`, `markNotificationRead`, `dismissNotification`; разбор `page_id` и поиск фрагмента (`parseNotificationPageId`, `findNotificationSceneByPageId`, `findNotificationSceneByFile`, `resolveNotificationTarget`); `notificationsReaderClient`, `findNotificationItem`, `notificationErrorText` |
+| `notifications-view.js` | чистая разметка панели (`renderNotificationsBody`, `notificationItemHtml`, превью `NOTIFICATION_PREVIEW_LIMIT`, `notificationDateTimeText`), подписи кнопки, `findNotificationAnchor`, `scrollToPendingNotification`, подсветка `is-notification-target` (`NOTIFICATION_HIGHLIGHT_MS`), наблюдатель видимости `observeCommentNotifications` и `resetNotificationsObserver`, fallback `notificationsElementInViewport` |
+| `notifications.js` | состояние панели (`notificationsOpen`, `notificationsFeed`, `notificationsStatus`, `notificationsError`, `notificationsPending`), `attachNotifications`, `loadNotifications`, `renderNotificationsPanel`/`syncNotificationsView`, `openNotificationsPanel`/`closeNotificationsPanel`, Esc и клик вне, фокус после перерисовки, `resetNotificationsForRoute`, `handleNotificationsAfterCommentsUpdate` |
 
 ### Промпт, озвучка, раскладка и утилиты
 
@@ -518,15 +576,20 @@ Issue, ответы — её комментарии. Сайт только чи�
 
 `site/comments.js` — UMD-агрегатор, подключается после всех частей и до
 `app.js`; в браузере отдаёт `window.LEARNING_COMMENTS`, в Node
-`require("./comments.js")`. Он проверяет 15 частей в порядке:
+`require("./comments.js")`. Он проверяет 17 частей в порядке:
 `constants → text → markdown → markdown-blocks → issues → urls → github →
-client-cache → client-index → client-scene → client → html → clipboard →
-index-reader → mount`. В браузере части собираются в
+client-cache → client-index → client-scene → client-notifications → client →
+html → clipboard → index-reader → notifications-reader → mount`. В браузере
+части собираются в
 `window.LEARNING_COMMENTS_PARTS` (ключи `constants`, `text`, `markdown`,
 `markdownBlocks`, `issues`, `urls`, `github`, `clientCache`, `clientIndex`,
-`clientScene`, `client`, `html`, `clipboard`, `indexReader`, `mount`), в
-Node агрегатор `require`-ит их сам. Части не трогают DOM при загрузке;
-`fetch`, `storage`, часы и `root` передаются параметрами.
+`clientScene`, `clientNotifications`, `client`, `html`, `clipboard`,
+`indexReader`, `notificationsReader`, `mount`), в Node агрегатор
+`require`-ит их сам. Части не трогают DOM при загрузке; `fetch`, `storage`,
+часы и `root` передаются параметрами. `client-notifications.js` идёт до
+`client.js`, потому что клиент собирает ленту наравне с кешем и индексом;
+`notifications-reader.js` идёт после `client.js`, потому что использует его
+общий клиент.
 
 Fenced-подсветка в части не дублируется: `markdown-blocks.js` получает
 `window.hljs` (в Node — `require("../vendor/highlight.min.js")`). Локальный
@@ -539,15 +602,23 @@ highlight.js 11.13.0 (194 языка, BSD-3-Clause) подключается в 
 `DEFAULT_CACHE_TTL_MS`, `COMMENT_PLACEHOLDER`, `REACTION_TYPES`),
 `escapeHtml`, `sanitizeUrl`, `safeHttpUrl`, `renderMarkdown`,
 `renderInline`, `copyTextToClipboard`, `scenePageId`, `pageIdForScene`,
+`issueNotificationId`, `commentNotificationId`, `notificationAnchorId`,
 `parseIssueBody`, `labelNames`, `hasCommentLabel`, `issueTags`,
 `issueMatchesScene`, `issueCount`, `sumCounts`, `normalizeReactions`,
 `normalizeIssue`, `normalizeComment`, `formatDateTime`, `isEdited`,
 `buildSearchQuery`, `buildNewIssueUrl`, `allIssuesUrl`,
 `createSceneContext`, `createCommentsClient`, `createCommentIndexReader`,
-`viewHtml`, `mount`. `createCommentsClient` собирает транспорт
-(`github.js`), кеш страницы (`client-cache.js`), общий индекс
-(`client-index.js`), загрузчик одной страницы (`client-scene.js`) и
-html/clipboard в `client.js`.
+`createNotificationsReader`, `viewHtml`, `mount`. `createCommentsClient`
+собирает транспорт (`github.js`), кеш страницы (`client-cache.js`), общий
+индекс (`client-index.js`), загрузчик одной страницы (`client-scene.js`),
+ленту уведомлений (`client-notifications.js`) и html/clipboard в
+`client.js`; наружу он отдаёт `loadNotificationFeed`/`readNotificationFeed`
+рядом с прежними `loadCommentIndex`/`readCommentIndex`.
+`createNotificationsReader(config, extra)` (в `notifications-reader.js`) —
+тонкая обёртка над общим клиентом на конфиг: `{read, load({fresh, signal})}`,
+где `read()` берёт запись из кеша без сети, а `load()` идёт по правилам
+TTL/fresh. Если модуль комментариев недоступен, обёртка возвращает `null`
+из `read()` и `Promise.resolve(null)` из `load()`.
 
 ### Привязка Issue к фрагменту
 
@@ -687,6 +758,78 @@ highlight.js экранирует текст, поэтому XSS из кода �
 исходные `page_id`/`scene.file`. Индекс грузится один раз за загрузку
 страницы; упавший запрос оставляет прошлый кеш или не даёт чисел до
 перезагрузки/«Обновить» на странице фрагмента.
+
+### Уведомления о комментариях
+
+Уведомление — это комментарий или ответ, ещё не прочитанный и не скрытый в
+этом браузере. Данных в `data/` нет: лента собирается из тех же публичных
+Issues, что и виджет, без токена и без записи.
+
+**Источник.** Верхние комментарии берутся из `items` общего индекса
+(компактные дескрипторы Issue, см. §2), ответы — отдельным
+repository-wide запросом `GET /repos/<owner>/<repo>/issues/comments` с
+`per_page=100`, `page=1..N`, `sort=created&direction=desc`; лимит страниц —
+`config.comments.notificationsPageLimit` (сейчас 3). Из общего списка
+комментариев остаются только те, чей `issue_url` оканчивается на
+`/issues/<number>` и чей номер есть в индексе: PR, чужие Issue и служебные
+URL отбрасываются. Ответ наследует `pageId`/`sceneFile`/`title` родителя.
+Сортировка — новые первыми (`createdAt`, при равенстве — `id`), поэтому
+лента детерминирована. Запись кеша:
+`{storedAt, complete, indexComplete, commentsComplete, items}`;
+`complete = indexComplete && commentsComplete`. Кеш — память +
+`sessionStorage` под ключом
+`<prefix>.notifications.v1:<owner>/<repo>:<commentsLabel>`, TTL общий с
+комментариями; `fresh` обходит кеш, ошибка не затирает прошлую запись,
+параллельные не-fresh вызовы делят один запрос.
+
+**Идентификаторы и якоря.** `issue:<number>` — верхний комментарий,
+`comment:<id>` — ответ (`issueNotificationId`/`commentNotificationId`).
+DOM-якоря: `comment-issue-<number>` — на
+`<div class="comment-issue-body" data-notification-id="issue:<number>">`, и
+`comment-<id>` — на
+`<li class="comment-answer" id="comment-<id>" data-notification-id="comment:<id>">`.
+Обёртка Issue охватывает только сам верхний комментарий: блок ответов
+лежит вне её, поэтому показ ответа не отмечает Issue прочитанным.
+
+**Поведение UI.** Кнопка `#notifications-toggle` — иконка без видимой
+подписи между `#commit-toggle` и `#theme-toggle`, видна всегда (в разметке
+нет `hidden`); при ненулевом числе непрочитанных на ней точка
+`#notifications-toggle-dot`. Панель `#notifications-panel` — немодальный
+dropdown в `.header-tools` (`position: absolute`, `z-index: 60`), не
+диалог поверх страницы: `role="dialog"`, `tabindex="-1"`, `hidden`,
+`aria-expanded` на кнопке. В панели есть шапка с ручным «Обновить», а тело
+`#notifications-body` показывает загрузку, пустое состояние, ошибку с
+«Повторить», предупреждение о неполной ленте и список. Список — все
+не скрытые уведомления, включая прочитанные; у непрочитанных точка, у
+каждого справа отдельная кнопка скрытия. Esc и клик вне закрывают панель,
+но фокус возвращается на кнопку только по Esc (и по повторному клику);
+после перерисовки фокус восстанавливается по
+`data-notification-action`/`data-notification-id`.
+
+**Read и dismiss.** Состояние — `notificationState` в `localStorage`
+(`{read, dismissed}`), не данные и не история (§2). Read ставится **только**
+когда якорь реально виден во вьюпорте на странице фрагмента:
+`observeCommentNotifications` создаёт `IntersectionObserver` (`threshold 0`)
+по `[data-notification-id]` после готовой отрисовки виджета; без
+`IntersectionObserver` — разовая проверка `getBoundingClientRect`. Клик по
+уведомлению и открытие панели read не ставят. Скрытые не считаются
+непрочитанными; прочитанное остаётся в панели, пока его не скроют.
+
+**Переход к комментарию.** Клик открывает сцену по `pageId` (исходный
+`scene.id`; локальные перестановки и переименование id его не ломают) или
+по legacy `sceneFile`; тот же hash не перезагружает страницу. Цель
+запоминается в `notificationsPending` и прокручивается
+`scrollIntoView({block: "center", behavior: "auto"})` после загрузки
+виджета. После успешной прокрутки — короткая подсветка
+`is-notification-target` на 1400 мс (`NOTIFICATION_HIGHLIGHT_MS`; CSS
+`@keyframes notification-target-highlight` 1.4s, при
+`prefers-reduced-motion` — статичная). Класс и таймер снимаются, при смене
+маршрута подсветка очищается; read подсветка не ставит.
+
+**Модули.** `app/notifications-state.js` — состояние и разрешение цели,
+`notifications-view.js` — разметка, наблюдатель, прокрутка и подсветка,
+`notifications.js` — контроллер панели, загрузка, фокус и обработчики
+(карта — §5).
 
 ---
 
@@ -1149,13 +1292,13 @@ integration-тест). `diffLines(baseText, currentText)` возвращает
 
 ### 10.1 Порядок CSS-модулей
 
-`index.html` подключает 19 отдельных `<link rel="stylesheet">` **в этом
+`index.html` подключает 20 отдельных `<link rel="stylesheet">` **в этом
 порядке**; это порядок каскада, а не просто список файлов:
 
 ```text
 tokens, base, layout, page, badges, scenes, scene-details, narration, code,
-code-editor, comments, comment-content, history, responsive, overlays,
-commit-panel, commit-subject, commit-changes, commit-footer
+code-editor, comments, comment-content, notifications, history, responsive,
+overlays, commit-panel, commit-subject, commit-changes, commit-footer
 ```
 
 (полные пути — `styles/<имя>.css`). `site/tests/styles.test.js` жёстко
@@ -1172,11 +1315,12 @@ commit-panel, commit-subject, commit-changes, commit-footer
 `code.css`; футер, версия, тосты и радиальная смена темы — в `history.css`;
 мобильные `.commit-dialog`/`.commit-subject` и `z-index` `.site-toast` — в
 `commit-footer.css`; закреплённые метки и long-hint — в `overlays.css`;
-`overflow-wrap`-группа — в `history.css`. Не переставляйте модули «по
-смыслу» без проверки каскада и теста. Если добавляете scroll-контейнер,
-включите его в Firefox-список общих скроллбаров в `base.css` (иначе
-системный широкий скроллбар, как было у панели коммита до 0.10.4); список
-там хрупок (`@supports (-moz-appearance: none)`).
+`overflow-wrap`-группа — в `history.css`; кнопка, точка, панель и подсветка
+уведомлений — в `notifications.css`. Не переставляйте модули «по смыслу» без
+проверки каскада и теста. Если добавляете scroll-контейнер, включите его в
+Firefox-список общих скроллбаров в `base.css` (иначе системный широкий
+скроллбар, как было у панели коммита до 0.10.4); список там хрупок
+(`@supports (-moz-appearance: none)`) — `.notifications-body` уже в нём.
 
 Медиа-границы 860 и 560 продублированы между CSS и JS:
 `LAYOUT_NARROW = 860` (`app/state.js`) ↔ `responsive.css`; на 860 скрыты
@@ -1202,6 +1346,7 @@ CSS, и JS.
 | `code-editor.css` | типографика textarea/pre, gutter, `.code-marks`, fullscreen-правила, `.button*`, `.code-style` |
 | `comments.css` | виджет: шапка, состояния, карточки, скелетоны, ответы |
 | `comment-content.css` | `.comment-md`, fenced-блоки, `.hljs-*`, реакции, ссылки, CTA, мобильная подстройка |
+| `notifications.css` | кнопка-колокольчик и точка непрочитанных, панель-дропдаун, список и его состояния, подсветка `is-notification-target`, `≤560`, `prefers-reduced-motion` |
 | `history.css` | overflow-wrap-группа, футер/версия, история, тост, notice, view-transition темы |
 | `responsive.css` | `@media` 860/720/560: layout, header, history |
 | `overlays.css` | `.card-pinned*`, `.badge-pinned`, `.long-hint` |
@@ -1232,14 +1377,26 @@ CSS, и JS.
 - Панель коммита: default 780×720, min 420×320, inset 32px, mobile 560.
   `commitPanelDefaultSize()` в `app/commit-panel-size.js` обязан совпадать с
   CSS; иначе закрытие запишет CSS-размер как выбор пользователя.
+- Уведомления — не модальный слой: `.header-tools` получил
+  `position: relative`, а `.notifications-panel` позиционируется от него
+  (`position: absolute; top: calc(100% + 0.5rem); right: 0`) с `z-index: 60`
+  — ниже панели коммита (1002) и long-hint (1000). Поэтому панель не
+  перекрывает подсказки и диалоги и не блокирует прокрутку фона
+  (`body`-класса и scroll lock у неё нет). Ширина —
+  `min(26rem, calc(100vw - 2rem))`, высота ограничена
+  `min(34rem, calc(100vh - 6rem))`; единственный скроллер —
+  `.notifications-body` (`overflow-y: auto; overscroll-behavior: contain`),
+  он же в Firefox-списке `base.css`. На ≤560px отступы и предел высоты
+  меньше. Точка непрочитанных абсолютна и не меняет размер кнопки.
 - Общая группа переноса длинных слов (`overflow-wrap: anywhere`) — в
   `history.css`: `.scene-item`, `.breadcrumbs`, `.scene-nav`, `.comments`,
   `.comment-md`, `.comment-byline`, `.comment-title`, `.comment-tag`,
-  `.comment-head`, `.card`, `.removed-scenes`, `.history-item`. Новый
-  контейнер с пользовательскими заголовками/описаниями/путями добавьте в
-  неё, иначе длинное слово без пробелов даст горизонтальный скролл. Ссылки
-  дерева навигации (`.nav-* > a`) в группу не входят намеренно: они
-  обрезаются с многоточием. Chrome задаёт `[contenteditable]` собственный
+  `.comment-head`, `.card`, `.removed-scenes`, `.history-item`,
+  `.notifications-panel`. Новый контейнер с пользовательскими
+  заголовками/описаниями/путями добавьте в неё, иначе длинное слово без
+  пробелов даст горизонтальный скролл. Ссылки дерева навигации
+  (`.nav-* > a`) в группу не входят намеренно: они обрезаются с
+  многоточием. Chrome задаёт `[contenteditable]` собственный
   `overflow-wrap: break-word`; явный `anywhere` для редактируемых текстов —
   не дубль.
 - Обычные `pre` (предпросмотр промпта, код-оригинал) имеют `max-height:
@@ -1291,24 +1448,24 @@ CSS, и JS.
 это `node --test`). CI (`.github/workflows/ci.yml`) выполняет
 `python tools/check_data.py`, `python tools/build_site.py --check` и
 `npm test` на Node 20; `.github/workflows/pages.yml` собирает и публикует
-сайт. Сейчас 176 тестов.
+сайт. Сейчас 202 теста.
 
 Структурные тесты:
 
-- `app-modules.test.js` — точный порядок 56 частей перед `app.js`, все
+- `app-modules.test.js` — точный порядок 59 частей перед `app.js`, все
   `app/*.js` достижимы и наоборот, IIFE/`"use strict"`/namespace, синтаксис
   `vm.Script`, `/site` <500 строк, загрузка без DOM, каждый объявленный
   `function`/`var` есть в `LEARNING_APP`, getter-состояние, безопасность
   `require("../app.js")`, наличие `python-highlight.js` и
   `vendor/highlight.min.js` до app-частей;
-- `comments-modules.test.js` — порядок 15 частей, все файлы с диска, лимит
+- `comments-modules.test.js` — порядок 17 частей, все файлы с диска, лимит
   строк, точный публичный API, Node и браузерный режимы без DOM,
   `vendor/highlight.min.js` до частей `comments/` и подсветка через
   глобальный `hljs`;
 - `patch-modules.test.js` — порядок 19 частей, все файлы с диска, лимит
   строк, публичный API/константы/типы, ошибка о недостающей части,
   `formatSubject`/`normalizeScope`/`sceneInfo`/`fileName`;
-- `styles.test.js` — порядок 19 CSS-модулей, все CSS с диска, `<500` строк,
+- `styles.test.js` — порядок 20 CSS-модулей, все CSS с диска, `<500` строк,
   без `@import`, целые правила, CSS-контракт счётчика комментариев;
 - `integration.test.js` — синтаксис и порядок скриптов, `config.js`,
   согласованность версии с `package.json`/`comments.js`/`CHANGELOG`,
@@ -1321,9 +1478,26 @@ CSS, и JS.
 `code-top`, `comment-code-copy/css/highlight`, `issue`, `markdown`, `mount`,
 `view`, `cta`,
 `client-cache`, `client-requests`, `counts`, `page`, `prompt-panel`,
-`long-hints`, `scene-order`, `commit-drafts`, `commit-local`. Многие
-UI-проверки — статический regex по исходникам/DOM-строкам, а не запуск
-браузера.
+`long-hints`, `scene-order`, `commit-drafts`, `commit-local`,
+`notifications-feed`, `notifications-index`, `notifications`,
+`notification-highlight`. Многие UI-проверки — статический regex по
+исходникам/DOM-строкам, а не запуск браузера.
+
+Уведомления покрыты четырьмя файлами: `notifications-feed.test.js` (лента из
+`items` индекса и repository-wide комментариев, фильтр чужих Issue,
+сортировка и поля, TTL/fresh/ошибки/AbortError, дедупликация параллельных
+запросов, лимит страниц и `commentsComplete`, неполный индекс, точные id и
+якоря, `viewHtml` с `data-notification-id` и экранированием, обёртка Issue
+без ответов), `notifications-index.test.js` (дескрипторы `items` индекса,
+старая запись без `items` → fresh-перезапрос, `createNotificationsReader` и
+лимит из конфига), `notifications.test.js` (read/dismiss/unread, нормализация
+и ключ вне истории, разметка пункта и панели, разрешение цели по `page_id` и
+legacy `sceneFile`, IntersectionObserver и fallback, «клик не ставит read»,
+`scrollIntoView`, интеграция с шапкой/bootstrap/роутером) и
+`notification-highlight.test.js` (таймер и повторный запуск, снятие при
+смене маршрута, CSS `@keyframes`/reduced-motion). Реальные браузерные
+сценарии (настоящая сеть, пять уведомлений, панель и подсветка) проверялись
+временным CDP-харнессом, который в репозиторий не входит.
 
 Helpers:
 
@@ -1346,6 +1520,14 @@ Helpers:
   контекст страницы и результат комментариев для `client-*`, `mount`,
   `counts`; `tests/helpers/comment-code-fixtures.js` — минимальный фейковый
   DOM fenced-блока, контейнер с обработчиками, тики.
+- `tests/helpers/notification-fixtures.js` — фейковый GitHub и клиент для
+  слоя данных: Issue/ответы, страницы поиска и repository-wide комментариев,
+  `makeStorage`, опции ленты и готовый `createCommentsClient` (им пользуются
+  `notifications-feed`, `notifications-index`).
+- `tests/helpers/notifications-fixtures.js` — VM-песочница приложения
+  (`loadAppParts` + `localStorage`, часы/таймеры), фейковый виджет
+  комментариев с якорями и `IntersectionObserver` (им пользуются
+  `notifications`, `notification-highlight`).
 
 **Почему helpers, а не копипаста:** структурные тесты хрупки, если каждый
 заново парсит `index.html` или вручную перечисляет модули; helper — единый
@@ -1368,7 +1550,7 @@ Helpers:
   подключения не загрузится, а лишний файл на диске ломает структурный
   тест. Для `comments/`/`patch/` нужно ещё имя в namespace, `REQUIRED` и
   Node-`require` агрегатора. `app`-части не UMD; `comments`/`patch` — UMD.
-- **`LEARNING_APP` экспортирует ~560 ключей.** Изменяемое состояние
+- **`LEARNING_APP` экспортирует 638 ключей.** Изменяемое состояние
   доступно через enumerable getter/setter; копировать мутабельные значения
   (`var x = A.someState`) нельзя, иначе получите устаревший снимок. Ленивые
   DOM-getter'ы нельзя вызывать до появления DOM. Рантайм-граф вызовов
@@ -2030,3 +2212,39 @@ Helpers:
   обещайте «сайт обновлён», если видео не рендерилось, а коммит не
   отправлен. Все браузерные правки живут только в `localStorage`/
   `sessionStorage` конкретного браузера.
+
+### 12.12 Уведомления
+
+- **Лента ограничена пагинацией GitHub.** `indexPageLimit` режет верхние
+  комментарии, `notificationsPageLimit` — repository-wide список ответов.
+  При `complete === false` панель честно предупреждает, но старые
+  уведомления не догружаются: отдельной «показать ещё»/догрузки нет.
+  Realtime и поллинга тоже нет — лента обновляется по TTL, при открытии
+  панели, по кнопке «Обновить» и по `fresh`-обновлению комментариев.
+- **Fallback без `IntersectionObserver`** — разовая проверка
+  `getBoundingClientRect` в момент отрисовки. Последующий скролл она не
+  отслеживает, поэтому комментарий, до которого долистали, может остаться
+  непрочитанным до следующей перерисовки виджета.
+- **Неразрешённая цель** (скрытый, удалённый или несуществующий фрагмент)
+  показывается неактивной строкой «Фрагмент недоступен» и остаётся
+  непрочитанной до скрытия вручную — объяснения и ссылки на Issue в этом
+  состоянии нет. Pending-цель, чей hash совпадает с текущим, ждёт
+  следующего обновления виджета; при уходе с маршрута
+  `resetNotificationsForRoute` её очищает.
+- **Модифицированные клики** (Ctrl/Cmd/Shift/Alt) отданы браузеру: новая
+  вкладка открывает тот же hash, но `notificationsPending` живёт только в
+  исходной странице, поэтому автопрокрутки и подсветки там не будет.
+- **`read`/`dismissed` не чистятся** и растут вместе с числом
+  комментариев; ограничений на размер нет. Read привязан только к id
+  комментария, поэтому отредактированный после прочтения комментарий снова
+  unread не становится.
+- **Длительность подсветки продублирована**: `NOTIFICATION_HIGHLIGHT_MS =
+  1400` в `app/notifications-view.js` и `1.4s` в
+  `styles/notifications.css` (плюс комментарий в CSS) — менять вместе.
+- **Мелкая семантика.** У кнопки `aria-haspopup="true"`, а у панели
+  `role="dialog"` — сочетание спорное (ожидается `dialog`), QA отметил как
+  не блокер. `commentsLabel` в опциях `createNotificationFeed` фактически
+  не используется: метка уже применена при построении `index.items`.
+- **Ошибка не стирает прошлую ленту:** при неудачном обновлении старая
+  запись остаётся на экране, а сообщение об ошибке с «Повторить»
+  показывается над ней.
