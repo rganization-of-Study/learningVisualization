@@ -4,18 +4,14 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const vm = require("node:vm");
+const { loadPatchApi } = require("./helpers/patch-api.js");
 
 const SITE = path.resolve(__dirname, "..");
 const DIR = "data/s/c";
 const FILES = [DIR + "/scenes/00_title.py", DIR + "/scenes/01_next.py"];
 
 function patchApi() {
-  const sandbox = { window: {} };
-  vm.runInNewContext(fs.readFileSync(path.join(SITE, "patch.js"), "utf8"), sandbox, {
-    filename: "site/patch.js",
-  });
-  return sandbox.window.LEARNING_PATCH;
+  return loadPatchApi();
 }
 
 function scene(id, title, className) {

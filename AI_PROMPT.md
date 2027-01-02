@@ -28,7 +28,7 @@ data/                          исходники конспектов
       scenes/
         NN_slug.py             фрагмент = ровно одна сцена Manim
 tools/                         инструменты (Python 3.10+, stdlib)
-site/                          статический сайт; data.js генерируется, comments.js и comments/ читают GitHub Issues
+site/                          статический сайт; data.js генерируется, patch.js и patch/ собирают git-патч, comments.js и comments/ читают GitHub Issues
 site/tests/                    Node-тесты (node:test, без зависимостей)
 .github/workflows/             CI, тесты и публикация сайта
 README.md                      описание для людей
@@ -269,11 +269,14 @@ GitHub Search по пути из `scene.file` и проверяет метку �
    «родительский конспект пропущен (см. причину выше)», а не ложное
    «конспект не найден». В `aria-label` кнопки — «файлов в плане — N» по
    `plan.files` (без `site/data.js`, который добавляется при сборке). Патч собирается
-   в `site/patch.js` цепочкой `plan` → `build` → `formatPatch`; тема
+   в `site/patch.js` (агрегатор UMD-частей из `site/patch/`; `index.html`
+   подключает части обычными `<script>` до него, в Node — `require`)
+   цепочкой `plan` → `build` → `formatPatch`; тема
    коммита — одна неразрывная строка `<тип>(<раздел>): <сообщение>` по
    Conventional Commits, доступны `feat`, `fix`, `docs`, `style`,
    `refactor`, `perf` и `chore`; типы
-   (`commitTypes`) объявлены только в `site/patch.js`, а `app.js` строит
+   (`commitTypes`) объявлены в `site/patch/constants.js` (публично через
+   `site/patch.js`), а `app.js` строит
    `<option>` из этого списка — панель не предлагает типы, которые не может
    создать. Патч-генератор меняет `data/**/*.json`, `scenes/NN_*.py` (код,
    `SCENE_META` и переименования при перестановке), пересобранный
@@ -1059,7 +1062,7 @@ python tools/render_conspect.py <subject>/<conspect> --scene <id>
   максимум — они клампятся только при применении.
 - Блок «Не войдут в патч» не перерисовывается сразу после первой записи
   `commitPanelSize`: он обновляется только при следующем открытии или
-  пересчёте. Текст «Оформление» в `site/patch.js` перечисляет тему, ширины
+  пересчёте. Текст «Оформление» в `site/patch/plan-excluded.js` перечисляет тему, ширины
   и стиль кода, но не размер и высоту панели коммита.
 - `.commit-diff` сохраняет собственный вертикальный скролл
   (`max-height: 320px; overflow: auto`) — осознанное исключение из правила
@@ -1118,7 +1121,7 @@ python tools/render_conspect.py <subject>/<conspect> --scene <id>
   `overscroll-behavior: contain`.
 - Правила родительских путей новых черновиков (`/scenes/*.py` →
   `conspect.json` → `subject.json`) продублированы: `commitDependencies`
-  в `site/app.js` и построение путей `localScenes` в `site/patch.js`;
+  в `site/app.js` и построение путей `localScenes` в `site/patch/plan-scenes.js`;
   при смене схемы путей править нужно в двух местах.
 - Панель коммита не кэширует исходные JSON: каждое переключение чекбоксов
   после паузы заново запрашивает изменённые файлы с

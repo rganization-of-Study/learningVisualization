@@ -2,22 +2,15 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
-const vm = require("node:vm");
+const { loadPatchApi } = require("./helpers/patch-api.js");
 
-const SITE = path.resolve(__dirname, "..");
 const REAL_DIR = "data/mathematics/limits";
 const REAL_SCENE_FILE = REAL_DIR + "/scenes/00_limit.py";
 const LOCAL_SUBJECT = "local-1";
 const LOCAL_CONSPECT_DIR = "data/mathematics/local-1";
 
 function patchApi() {
-  const sandbox = { window: {} };
-  vm.runInNewContext(fs.readFileSync(path.join(SITE, "patch.js"), "utf8"), sandbox, {
-    filename: "site/patch.js",
-  });
-  return sandbox.window.LEARNING_PATCH;
+  return loadPatchApi();
 }
 
 function sceneCode(className) {

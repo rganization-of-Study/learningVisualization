@@ -59,6 +59,8 @@ Scenebook/
 │   ├── index.html
 │   ├── styles/                    # тематические CSS-модули; порядок задаёт index.html
 │   ├── app.js
+│   ├── patch.js                   # агрегатор сборки git-патча
+│   ├── patch/                     # UMD-части патч-генератора; порядок задаёт index.html
 │   ├── comments.js                # агрегатор публичного чтения GitHub Issues
 │   ├── comments/                  # UMD-части комментариев; порядок задаёт index.html
 │   ├── config.js
@@ -176,6 +178,13 @@ Markdown, разбор Issues и URL, GitHub-транспорт, кеш стра
 обычными `<script>` в порядке зависимостей, а `site/comments.js` остаётся
 точкой входа и собирает прежний `window.LEARNING_COMMENTS`; в Node его
 `require` возвращает тот же объект из частей.
+
+Генератор git-патча разбит так же: его UMD-части лежат в `site/patch/`
+(константы и текст, разбор Python-сцен и правка `SCENE_META`, JSON, diff,
+выбор правок, фазы плана, сборка и mailbox-формат). `site/index.html`
+подключает их обычными `<script>` до агрегатора `site/patch.js`, который
+отдаёт прежний `window.LEARNING_PATCH`; в Node `require` возвращает тот же
+объект.
 
 Комментарии к фрагментам — это публичные GitHub Issues репозитория с общей
 меткой `comment` (имя метки задаёт `commentsLabel` в `site/config.js`).

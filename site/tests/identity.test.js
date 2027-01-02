@@ -9,6 +9,7 @@ const vm = require("node:vm");
 const identity = require("../identity.js");
 const comments = require("../comments.js");
 const { readLinkedStyles } = require("./helpers/site-styles");
+const { loadPatchApi, patchSources } = require("./helpers/patch-api.js");
 
 const SITE = path.resolve(__dirname, "..");
 
@@ -55,9 +56,7 @@ function makeStorage(initial, options) {
 function patchApi() {
   // Тот же конструктор Date, что и у теста: иначе Date из другого realm
   // не проходит `instanceof Date` внутри vm (patch.js датирует файл).
-  const sandbox = { window: {}, Date: Date };
-  vm.runInNewContext(readSite("patch.js"), sandbox, { filename: "site/patch.js" });
-  return sandbox.window.LEARNING_PATCH;
+  return loadPatchApi({ Date: Date });
 }
 
 test("identity: другое имя и namespace в config меняют видимые имена и ключи", () => {
@@ -95,7 +94,9 @@ test("identity: другое имя и namespace в config меняют види
 });
 
 test("identity: в JS сайта нет литерала имени или старого namespace", () => {
-  for (const name of ["identity.js", "app.js", "patch.js", "comments.js", "scene-order.js", "code-diff.js"]) {
+  const names = ["identity.js", "app.js", "patch.js", "comments.js", "scene-order.js", "code-diff.js"]
+    .concat(patchSources().parts);
+  for (const name of names) {
     const source = readSite(name);
     assert.equal(source.includes("Scenebook"), false, name + ": имя должно приходить из config");
     assert.equal(source.includes("learningVisualization"), false, name + ": старый namespace остался");
