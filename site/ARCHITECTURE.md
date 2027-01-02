@@ -157,7 +157,7 @@ code-diff.js
 
 | Поле | Значение и смысл |
 | --- | --- |
-| `version` | `1.0.2`; версия только сайта |
+| `version` | `1.0.3`; версия только сайта |
 | `brand` | `Scenebook`; заголовок вкладки, шапка, подвал, промпт, подпись патча |
 | `storagePrefix` | `scenebook`; префикс ключей `localStorage`/`sessionStorage` |
 | `legacyStoragePrefixes` | `["learningVisualization"]` — только исторические имена для миграции |
@@ -585,8 +585,11 @@ Fenced-блоки комментариев и ответов рендерит `r
 и кнопкой `.icon-button.copy-button.comment-code-copy` в правом верхнем углу
 (вне `<pre>`). У кнопки `data-comments-action="copy-code"` без `id`,
 статические SVG main/alt и скрытый `[data-comments-code-status]
-role="status"`; `<pre>` получает `padding-top: 2rem`. Inline code кнопки не
-получает.
+role="status"`. Верхний padding под кнопку не резервируется: `<pre>` получает
+обычный `padding-top` из `.comment-md pre` (0.75rem), а справа зарезервирован
+`padding-right: 2.25rem` (кнопка 1.5rem + right 0.5rem + зазор 0.25rem).
+Поэтому текст начинается с самого верха, а перенесённые строки не заходят
+под кнопку. Inline code кнопки не получает.
 
 Внутреннего скролла у `.comment-code-block > pre` нет:
 `max-height: none; overflow: visible` перекрывают глобальные
@@ -889,6 +892,16 @@ textarea поверх. `app/code-editor.js` вешает `attachSceneCode`; `A.c
 (`role="status"`), возврат — через 1500 мс. Кнопка озвучки
 `#narration-copy` остаётся **текстовой** и в это правило не входит.
 
+- Кнопки действий `.code-actions` — абсолютный оверлей в правом верхнем углу
+  (`top: 0.25rem; right: 0.5rem`), а не шапка над кодом. Верхний padding под
+  них не резервируется: `.code-block.has-copy` и `.code-block.is-editing`
+  получают `padding-right: 4rem` (0.5rem right + две кнопки по 1.5rem +
+  0.25rem gap + 0.25rem зазора), а `.code-scroll` сохраняет обычный
+  `padding: 0.75rem 0`. Резерв сужает вьюпорт скролла: длинные строки
+  прокручиваются левее кнопок, а не под ними; gutter и номера строк не
+  меняются. `.code-block.is-fullscreen` больше не задаёт
+  `padding-top: 2.25rem` — в полном экране работает тот же верхний край и
+  тот же правый резерв. Постоянные проверки — `tests/code-top.test.js`.
 - «На весь экран» — CSS-разворачивание `.code-block.is-fullscreen`, а не
   Fullscreen API. Кнопка `.code-fullscreen` (иконка + `aria-pressed`)
   показывается и у любого `.code-block.has-copy` (есть код), и при
@@ -1153,6 +1166,12 @@ CSS, и JS.
   `.comment-code-block > pre` и переносят строки. Ширина `#prompt-preview`
   держится на `pre { overflow: auto }` — не убирайте общее правило и не
   расширяйте перекрытие комментариев на предпросмотр.
+- У `.comment-code-block > pre` не переопределяется `padding-top` (остаётся
+  0.75rem из `.comment-md pre`), а `padding-right: 2.25rem` резервирует место
+  под кнопку копирования. У блока сцены тот же принцип: верхний padding
+  `.code-scroll` (0.75rem) не увеличен, кнопки лежат в правом резерве
+  `.code-block.has-copy`/`.is-editing`. Не возвращайте верхнюю полосу под
+  кнопки ни там, ни там.
 - Длинные подсказки — `data-longhint`, один `.long-hint` (z-index 1000,
   `pointer-events: none`) в `overlays.css`; логика в `app/long-hints.js`.
   На touch после показа подсказки первый click гасится (capture,
@@ -1173,7 +1192,7 @@ CSS, и JS.
 это `node --test`). CI (`.github/workflows/ci.yml`) выполняет
 `python tools/check_data.py`, `python tools/build_site.py --check` и
 `npm test` на Node 20; `.github/workflows/pages.yml` собирает и публикует
-сайт. Сейчас 162 теста.
+сайт. Сейчас 163 теста.
 
 Структурные тесты:
 
@@ -1195,6 +1214,7 @@ CSS, и JS.
 
 Функциональные тесты покрывают: `identity` (миграция, бренд, ключи,
 подпись патча), `code-diff`, `code-copy`, `code-fullscreen`, `code-gutter`,
+`code-top`,
 `comment-code-copy/css`, `issue`, `markdown`, `mount`, `view`, `cta`,
 `client-cache`, `client-requests`, `counts`, `page`, `prompt-panel`,
 `scene-order`, `commit-drafts`, `commit-local`. Многие UI-проверки —
@@ -1733,10 +1753,17 @@ Helpers:
   `isCodeScrollbarHit` рассчитан на классические скроллбары; overlay-
   скроллбары и touch-жесты не учтены.
 - Видимость `.code-fullscreen` завязана на `.has-copy`, который одновременно
-  даёт верхний padding и кнопку копирования: смена семантики класса легко
-  сломает одно из двух. `resetCodeFullscreen()` закрывает fullscreen при
-  любом `renderRoute()`, а `codeFullscreenScrollbarWidth()` дублирует
-  `commitScrollbarWidth()`.
+  даёт кнопку копирования и правый резерв под кнопки; тот же резерв нужен
+  `.is-editing` для пустого блока: смена семантики класса легко сломает одно
+  из двух. Резерв задан литералами 4rem (сцена) и 2.25rem (комментарий), а не
+  общей переменной/calc: при изменении размеров `.icon-button`, gap или
+  right-отступов их нужно пересчитать вручную; постоянные тесты
+  `code-top.test.js` и `comment-code-css.test.js` проверяют только нижнюю
+  границу резерва. На узком вьюпорте резерв отнимает у кода 64px ширины.
+  Фактические координаты первой строки и непересечение кнопок проверялись
+  временным CDP-харнессом; постоянного браузерного замера нет.
+  `resetCodeFullscreen()` закрывает fullscreen при любом `renderRoute()`, а
+  `codeFullscreenScrollbarWidth()` дублирует `commitScrollbarWidth()`.
 - База полос у локального черновика — изменяемый `scene.code`: после
   сохранения черновика полосы пропадают. Полосы лежат в `aria-hidden`
   gutter и скринридеру недоступны; Myers `MAX_EDIT_DISTANCE = 800` при

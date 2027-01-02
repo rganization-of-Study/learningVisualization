@@ -22,8 +22,19 @@ test("CSS комментария: код-блок растёт по содерж
   assert.match(block, /(?:^|[\s;])overflow:\s*visible\s*;/);
   assert.equal((block.match(/max-height:/g) || []).length, 1);
   assert.equal((block.match(/overflow(?:-[xy])?:/g) || []).length, 1);
-  // Верхний отступ под кнопку копирования сохранён.
-  assert.match(block, /padding-top:\s*2rem\s*;/);
+  // Верхний padding под кнопку не резервируется: код начинается с обычного
+  // padding-top .comment-md pre (0.75rem), который блок не перекрывает.
+  assert.doesNotMatch(block, /(?:^|[\s;])padding-top\s*:/);
+  assert.doesNotMatch(block, /(?:^|[\s;])padding\s*:/);
+  const basePre = cssRule(css, ".comment-md pre");
+  assert.ok(basePre, "нет правила .comment-md pre");
+  assert.match(basePre, /padding:\s*0\.75rem 1rem\s*;/);
+
+  // Место под кнопку 1.5rem + right 0.5rem + зазор резервируется справа,
+  // поэтому код начинается сверху, а перенесённые строки не идут под кнопку.
+  const reserve = /(?:^|[\s;])padding-right:\s*([0-9.]+)rem\s*;/.exec(block);
+  assert.ok(reserve, "нет горизонтального резерва .comment-code-block > pre");
+  assert.ok(Number(reserve[1]) >= 2.25);
 
   const code = cssRule(css, ".comment-code-block > pre code");
   assert.ok(code, "нет правила .comment-code-block > pre code");
@@ -42,6 +53,10 @@ test("CSS комментария: код-блок растёт по содерж
   assert.match(button, /position:\s*absolute\s*;/);
   assert.match(button, /top:\s*0\.25rem\s*;/);
   assert.match(button, /right:\s*0\.5rem\s*;/);
+
+  const iconButton = cssRule(css, ".icon-button");
+  assert.ok(iconButton, "нет общего правила .icon-button");
+  assert.match(iconButton, /width:\s*1\.5rem\s*;/);
 });
 
 test("CSS: обычные pre (предпросмотр промпта и код-оригинал) не затронуты", () => {
