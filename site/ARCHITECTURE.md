@@ -1,0 +1,1829 @@
+# Архитектура сайта Scenebook
+
+Этот файл — источник истины по устройству `site/`: загрузке, модулям,
+контрактам, браузерному состоянию, панели коммита и известному техническому
+долгу. **Перед изменением сайта прочитайте его целиком.** Общие правила
+репозитория и форматы учебных материалов остаются в `AI_PROMPT.md`,
+`data/README.md` и `tools/README.md`.
+
+Сайт полностью статический: HTML, CSS и classic-script JavaScript без
+сборщика, транспиляции, внешних CDN и npm-зависимостей. Его можно открыть
+как `site/index.html` напрямую или через GitHub Pages. Серверных запросов
+сайт не делает; единственная сеть — публичное GET-чтение GitHub Issues для
+комментариев и `raw.githubusercontent.com` при сборке патча.
+
+## Оглавление
+
+1. [Карта файлов и порядок загрузки](#1-карта-файлов-и-порядок-загрузки)
+2. [Конфиг, идентичность и namespace](#2-конфиг-идентичность-и-namespace)
+3. [Данные и локальные правки](#3-данные-и-локальные-правки)
+4. [Маршруты, рендер и история действий](#4-маршруты-рендер-и-история-действий)
+5. [Модули `site/app/`](#5-модули-siteapp)
+6. [Комментарии из GitHub Issues](#6-комментарии-из-github-issues)
+7. [Патч и панель коммита](#7-патч-и-панель-коммита)
+8. [Редактор кода и полосы diff](#8-редактор-кода-и-полосы-diff)
+9. [Панель промпта](#9-панель-промпта)
+10. [CSS, вёрстка и оформление](#10-css-вёрстка-и-оформление)
+11. [Тесты и helpers](#11-тесты-и-helpers)
+12. [Известный технический долг и ловушки](#12-известный-технический-долг-и-ловушки)
+
+---
+
+## 1. Карта файлов и порядок загрузки
+
+```text
+site/
+  index.html          единственный HTML; манифест CSS и classic-script частей
+  config.js           window.SITE_CONFIG: версия, имя, namespace, репозиторий, комментарии
+  identity.js         UMD: имя сайта, ключи хранилища, миграция, подпись патча
+  data.js             window.LEARNING_DATA; генерируется tools/build_site.py
+  scene-order.js      UMD: сравнение текущего и исходного порядка фрагментов
+  code-diff.js        UMD: построчный diff для полос редактора
+  patch.js             UMD-агрегатор: window.LEARNING_PATCH
+  patch/              19 UMD-частей патч-генератора
+  comments.js         UMD-агрегатор: window.LEARNING_COMMENTS
+  comments/           15 UMD-частей чтения GitHub Issues
+  app.js              финальный bootstrap (52 строки)
+  app/                56 classic-script частей; все пишут в window.LEARNING_APP
+  styles/             19 CSS-модулей; порядок задают <link> в index.html
+  tests/              Node-тесты node:test и helpers/
+  CHANGELOG.md        история версий сайта
+  ARCHITECTURE.md     этот документ
+```
+
+`site/tests/helpers/` содержит `app-source.js`, `site-styles.js`,
+`patch-api.js`, `client-fixtures.js` и `comment-code-fixtures.js` (см. §11).
+`site/styles/` и `site/app/*.js` не являются самостоятельными точками входа:
+их всегда подключает `index.html`. Отдельные `style.css`, `client.js` или
+монолитный `app.js` вернуть нельзя — структурные тесты проверяют, что все
+части с диска подключены ровно один раз и в ожидаемом порядке.
+
+### Порядок подключения
+
+`index.html` — единственный манифест. В `<head>` сначала идут 19
+`<link rel="stylesheet">`, затем `config.js`, `identity.js` и inline-скрипт
+темы. Этот скрипт читает `data-theme` и `data-code-style` до первой отрисовки
+и не должен удаляться: он предотвращает мигание. `identity.js` обязан идти
+после `config.js` и до inline-скрипта, потому что миграция namespace должна
+завершиться до чтения ключей темы.
+
+В конце `<body>`, строго в этом порядке:
+
+```text
+data.js
+19 частей patch/ → patch.js
+15 частей comments/ → comments.js
+scene-order.js
+code-diff.js
+56 частей app/ → app.js
+```
+
+`app.js` — последний classic script. Он не объявляет новых API: только
+запускает страницу после загрузки частей. Если `document` недоступен
+(Node/VM), bootstrap создаёт/находит `LEARNING_APP` и молча выходит. В
+браузере он:
+
+1. применяет бренд и версию в подвале;
+2. без `window.LEARNING_DATA` рисует сообщение «Данные не собраны» и выходит;
+3. сохраняет исходные данные в `historyBaseData`;
+4. применяет тему и стиль кода, вешает переключение темы, ресайзеры,
+   перетаскивание, подсказки, горячие клавиши истории и панель коммита;
+5. на `storage` из другой вкладки очищает `storeCache` и планирует пересчёт
+   панели коммита (данные при этом не перезагружаются);
+6. на `hashchange` вызывает `render()` и прокручивает страницу наверх;
+7. вызывает `rehydrate()` — единый порядок «черновики → порядок → скрытые →
+   `render()`», который затем повторяется после отмены и повтора.
+
+`require("../app.js")` из Node-тестов безопасен: без DOM он ничего не
+инициализирует и возвращает `{}`. Но `require` отдельной части из `site/app/`
+без `window` не предусмотрен — части заканчиваются на `})(window)`. Для
+проверок без DOM используется VM-helper `loadAppParts()`, который сам
+подставляет `window === globalThis`.
+
+### Конвенции модулей
+
+- **`site/app/*.js` — classic IIFE, не UMD.** Файл начинается с `(function
+  (root) {`, объявляет `var A = root.LEARNING_APP = root.LEARNING_APP || {};`
+  и заканчивается `})(window);`. Он объявляет функции/константы и
+  экспортирует их в общий `LEARNING_APP`; `import`/`export` запрещены.
+  Порядок частей — это порядок зависимостей: часть может читать уже
+  загруженные ключи `A`. Новую часть добавляют в `site/app/`, в
+  `index.html` и в список `PARTS` теста `site/tests/app-modules.test.js`.
+- **`site/comments/*.js` и `site/patch/*.js` — UMD.** В браузере часть
+  кладёт фабрику в `window.LEARNING_COMMENTS_PARTS` или
+  `window.LEARNING_PATCH_PARTS` под своим именем; агрегатор проверяет
+  `REQUIRED`, бросает понятную ошибку о недостающей части и только затем
+  отдаёт `window.LEARNING_COMMENTS` / `window.LEARNING_PATCH`. В Node
+  агрегатор сам делает `require` каждой части. Новую часть добавляют в
+  `index.html` (до агрегатора), в namespace/агрегатор (имя части и
+  `REQUIRED`, а для Node — в объект `require`) и в структурный тест
+  `comments-modules.test.js` или `patch-modules.test.js`. Порядок в
+  `index.html` — такой же контракт, как для `app/`; часть читает предыдущие
+  части из namespace.
+- **Порядок `comments/` → `comments.js`, `patch/` → `patch.js`,
+  `app/` → `app.js` — контракт.** `index.html` содержит и манифест, и
+  презентацию; чтобы узнать, где искать функцию, смотрите карту модулей в §5,
+  а не ищите всё в `app.js`.
+- **Граф вызовов `A.fn` может содержать циклы.** Части не импортируют друг
+  друга; ссылки идут через `A`, разрешаются в момент вызова и могут
+  образовывать циклы (например, рендер ↔ действия). Это осознанный
+  компромисс classic-скриптов, а не циклы загрузки. Загрузочные зависимости
+  всё равно должны идти сверху вниз по `index.html`.
+- **`LEARNING_APP` — большой общий namespace (сейчас около 560 enumerable
+  ключей, из них 132 accessor'а).** Изменяемое состояние владельца
+  публикуется через `Object.defineProperty` с `get`/`set`, а не копируется в
+  API. Нельзя один раз прочитать `var x = A.someState` и дальше считать это
+  актуальным значением или мутировать прочитанное, не вызвав владельца:
+  копия останется старой, а общий объект может измениться в другом месте.
+  Новое состояние также публикуйте accessor'ом; тест `app-modules.test.js`
+  проверяет, что все объявленные функции и `var` попали в namespace.
+- **DOM-ссылки ленивые.** `A.contentEl` и `A.sidebarEl` — getter'ы, которые
+  при первом обращении вызывают `ensureDomRoots()`; `window.commentsWidget`
+  тоже живёт в состоянии. Части можно загружать в VM без DOM, но чтение этих
+  ссылок до появления DOM вернёт `null`. Не кешируйте их на уровне модуля.
+- Все JS/CSS/HTML-файлы `site/`, кроме `data.js`, должны быть меньше 500
+  строк; это проверяет `app-modules.test.js` (CSS — ещё и `styles.test.js`).
+  Ограничение не распространяется на документацию и `CHANGELOG.md`.
+  Текущие «горячие» по размеру файлы — `patch/plan-scenes.js` (372 строки) и
+  `tests/counts.test.js` (489 строк): перед ростом их нужно разрезать
+  (подробнее в §12).
+
+---
+
+## 2. Конфиг, идентичность и namespace
+
+`site/config.js` задаёт `window.SITE_CONFIG`. Это публичные настройки, без
+токенов, OAuth и Worker:
+
+| Поле | Значение и смысл |
+| --- | --- |
+| `version` | `1.0.0`; версия только сайта |
+| `brand` | `Scenebook`; заголовок вкладки, шапка, подвал, промпт, подпись патча |
+| `storagePrefix` | `scenebook`; префикс ключей `localStorage`/`sessionStorage` |
+| `legacyStoragePrefixes` | `["learningVisualization"]` — только исторические имена для миграции |
+| `owner`, `repo`, `branch` | `study-commons`, `Scenebook`, `main`; ссылки на исходники и GitHub API |
+| `commentsLabel` | `comment` — общая метка Issue-комментариев |
+| `comments.cacheTtlMs` | TTL кеша комментариев (сейчас 300000 мс) |
+| `comments.searchPageLimit` | лимит страниц поиска (2) |
+| `comments.commentsPageLimit` | лимит страниц ответов/комментариев (2) |
+| `comments.indexPageLimit` | лимит страниц общего индекса счётчиков (5) |
+| `comments.issuesLimit` | лимит обрабатываемых Issues (10) |
+| `comments.perPage` | размер страницы GitHub API (100) |
+
+`site/identity.js` (UMD, доступен в Node) — единственный код, который знает
+про имя и namespace. Он экспортирует `brand`, `storagePrefix`, `storageKey`,
+`legacyPrefixes`, `remapStorageKey`, `remapHistoryValue`, `migrateStorage`,
+`migrateStorages`, `applyBrand`, `pageTitle`, `patchIdentity`.
+
+- `storageKey(config, suffix)` даёт `<prefix>.<suffix>`; ключи темы и кода
+  читаются с ним ещё в inline-скрипте `<head>`.
+- `patchIdentity(config)` возвращает `{name, email, fileNamePrefix}`: имя —
+  бренд (или prefix), e-mail — `noreply@<slug>.local`, префикс имени файла —
+  безопасный slug. Эти значения передаются в `formatPatch`, а не зашиты в
+  патч-генераторе.
+- `pageTitle(config, text)` — `"<text> — <brand>"`; пустой текст даёт просто
+  бренд.
+- `applyBrand(document, config)` обновляет все `[data-site-brand]`.
+- При загрузке в браузере `identity.js` сам вызывает `migrateStorages()`.
+  `migrateStorage(storage, config)` переносит ключи старых namespace'ов в
+  текущий в обоих хранилищах: существующий новый ключ не перезаписывается
+  (попадает в `skipped`); старый ключ удаляется только после успешной записи
+  и обратного чтения (`failed` оставляет старый ключ). Для
+  `actionHistory`/`actionRedo` ключи внутри снимков `changes[].key` тоже
+  переводятся (`remapHistoryValue`). `migrateStorage` возвращает
+  `{migrated, skipped, failed}`.
+- **Наследие:** миграция универсальна — копирует *все* ключи старого
+  префикса, а не только известные текущему коду. Если старый формат кеша
+  комментариев или другой устаревший ключ больше не читается, его копия под
+  новым namespace остаётся мусором. Это не повод чистить его в миграции без
+  отдельной задачи; не считайте наличие ключа доказательством, что он
+  используется.
+
+### Ключи `localStorage`
+
+Все ключи ниже имеют вид `<storagePrefix>.<suffix>`; `storageKey()` и
+`currentStorageKey()` в `app/env.js` добавляют/переводят префикс. Короткие
+имена далее — суффиксы.
+
+| Суффикс | Формат и смысл |
+| --- | --- |
+| `statusOverrides` | `{ "<conspect.dir>": "<status>" }` |
+| `narrationEdits` | `{ "<scene.file>": "<текст озвучки>" }` |
+| `sceneMetaEdits` | `{ "<scene.file>": { title?, summary?, id? } }`; `id` — slug без числового префикса |
+| `codeEdits` | `{ "<scene.file>": "<код>" }`; пустая строка — полноценная правка |
+| `conspectMetaEdits` | `{ "<conspect.dir>": { title?, description? } }` |
+| `conspectTagEdits` | `{ "<conspect.dir>": ["тег", ...] }` |
+| `subjectMetaEdits` | `{ "<subject.dir>": { title?, description? } }` |
+| `localScenes` | `{ "<conspect.dir>": [ {id, file, class, title, summary, narration, code, local:true}, ... ] }` |
+| `localSubjects` | `{ "<id>": {id, title, description} }` |
+| `localConspects` | `{ "data/<subjectId>/<local-N>": {subjectId, id, title, description} }` |
+| `removedScenes` | `{ "<conspect.dir>": ["<scene.file>", ...] }` |
+| `removedSubjects` | `{ "<subject.dir>": true }` |
+| `sceneOrder` | `{ "<conspect.dir>": ["<scene.file>", ...] }` — порядок видимых сцен |
+| `actionHistory`, `actionRedo` | массивы записей истории; `{time, action, object, href, ref, changes}` и изменения `before`/`after` по сырым строкам |
+| `theme` | `light` \| `dark` |
+| `sidebarWidth` | число px (180–480, по умолчанию 280) |
+| `layoutWidth` | число px (720–1800, по умолчанию 1200; 860 — узкий порог) |
+| `commitPanelSize` | `{width, height}` в px; применяется с клампом по вьюпорту |
+| `codeStyle` | `classic` \| `soft` \| `contrast` |
+
+Значения читаются через `A.readStore()` (`app/storage.js`): парсинг
+JSON-объекта, при ошибке/отсутствии — `{}`. `writeStore()` сериализует,
+инвалидирует кеш ключа и планирует синхронизацию панели коммита;
+`removeStoreKey()` удаляет ключ и тоже инвалидирует. `readStore` возвращает
+**общий объект из `storeCache`**, а не копию: мутация результата без записи
+меняет только память до следующей записи/инвалидации. `storeCache` также
+очищается на `storage`-событии и при миграции namespace.
+
+`sceneOrder` хранит только видимые файлы. Скрытые фрагменты живут в
+`removedScenes`, а их объекты — в рантайм-`removedSceneCache` (не
+сериализуется). Для скрытых предметов аналогично: `removedSubjects` —
+`dir: true`, а объекты с конспектами — в `removedSubjectCache`. После
+перезагрузки кэши собираются из данных заново; записи для исчезнувших
+файлов/предметов отбрасываются.
+
+Кеш комментариев — **не** `localStorage`, а `sessionStorage`:
+`<prefix>.comments.v1:<owner>/<repo>:<commentsLabel>` для страницы и
+`<prefix>.comments.index.v1:<owner>/<repo>:<commentsLabel>` для индекса
+счётчиков. Он не входит в историю действий и описан в §6.
+
+---
+
+## 3. Данные и локальные правки
+
+`site/data.js` генерируется `python tools/build_site.py` из `data/`; вручную
+его не редактируют. Он выставляет `window.LEARNING_DATA`:
+
+```js
+{
+  schema: 1,
+  subjects: [{
+    id, dir, title, description,
+    conspectuses: [{
+      id, dir, title, description, status, tags,
+      scenes: [{ id, file, class, title, summary, narration, code }]
+    }]
+  }]
+}
+```
+
+`subject.dir` — `data/<subject.id>`; `conspect.dir` — `data/<subject.id>/<conspect.id>`;
+`scene.file` — путь `data/<subject.id>/<conspect.id>/scenes/<scene.id>.py`.
+`status` — `draft` (по умолчанию), `review`, `published`, `archived`.
+Исходные данные до слияния localStorage сохраняются строкой
+`A.historyBaseData` (JSON) и используются для отмены и для `patch.plan`.
+
+Сайт никогда не пишет в `data/` и не меняет `data.js` во время работы:
+любая правка живёт в браузере. Для предмета, конспекта или фрагмента
+эффективные значения собираются из исходных данных и локальных правок:
+
+- статус — `statusOverrides[conspect.dir]`, иначе `conspect.status`;
+- заголовок/описание предмета и конспекта — `subjectMetaEdits` /
+  `conspectMetaEdits`, иначе исходные поля; теги — `conspectTagEdits`;
+- заголовок/краткое описание/озвучка фрагмента — `sceneMetaEdits` /
+  `narrationEdits`;
+- id фрагмента — `effectiveScenePrefix()` + `effectiveSceneSlug()`: префикс
+  берётся из локального порядка (`_orderPrefix`), slug — из
+  `sceneMetaEdits.id`, иначе из исходного id;
+- код — `codeEdits[scene.file]`, иначе `scene.code`; у локального черновика
+  код хранится прямо в объекте сцены, а не в `codeEdits`.
+
+`A.hasSceneLocalEdits`, `A.hasConspectLocalEdits`, `A.hasSubjectLocalEdits`
+управляют метками «изменён». Проверка кода идёт через `!== null`, а не через
+truthy: `getCodeEdit()` возвращает строку, в том числе `""`, и `null` при
+отсутствии правки. У локального черновика `local: true`; по нему же
+отличаются черновики от реальных объектов и скрывается ссылка на исходники.
+
+### Черновики, скрытие и сброс
+
+- «Добавить предмет» на главной и «Добавить конспект» на странице предмета
+  не открывают форму: они сразу создают и открывают черновик «Новый предмет»
+  или «Новый конспект». Название и описание правятся на месте, как у
+  реальных объектов.
+- Локальный предмет получает `local: true`, `conspectuses: []`, id
+  `local-N`; локальный конспект — `local: true`, `status: "draft"`,
+  `tags: []`, `scenes: []`, `dir` вида `data/<subjectId>/<local-N>`.
+  Локальный черновик фрагмента получает следующий свободный числовой
+  префикс и slug `draft` (при коллизии — `draft2`, …), `class: "Scene"`,
+  пустой код и `local: true`.
+- `mergeLocalSubjects → mergeLocalConspects → mergeLocalScenes →
+  applyAllSceneOrders → applyRemovedScenes → applyRemovedSubjects` — порядок
+  `rehydrate()`; его нельзя менять произвольно: черновики фрагментов ищут
+  конспект по `dir`, а скрытые предметы убираются последними. Новый источник
+  `localStorage` подключайте в этот порядок и в `rehydrate()` осознанно.
+- Сбросы: «Вернуть оригинал» для названия/описания, «Вернуть теги»,
+  «Вернуть порядок», сброс статуса, «Вернуть» в секциях «Скрытые фрагменты»
+  и «Скрытые предметы», «Удалить конспект» у черновика, удаление локального
+  предмета, очистка истории на `#/history`. Они меняют только браузер.
+- Скрытие реального фрагмента/предмета не удаляет файлы: запись
+  добавляется в `removedScenes`/`removedSubjects`; страница отвечает
+  «скрыт локально», а вернуть объект можно из соответствующей секции.
+  Локальный предмет удаляется вместе со всеми данными внутри его `dir`.
+- Удаление черновика конспекта чистит не только `localConspects`: в
+  `cleanConspectLocalData()` перечислены ключи его сцен и метаданные.
+  Удаление локального предмета чистят `cleanLocalSubjectData()`. Новый
+  локальный ключ с тем же префиксом может попасть в снимок истории
+  автоматически, но подпись, явное перечисление очистки и маршрутную
+  валидность нужно добавлять руками (см. §4).
+
+### Действие и история
+
+Новое локальное действие с данными оборачивайте в
+`performAction(meta, fn)` из `app/history-actions.js`: до и после `fn`
+снимаются сырые значения ключей, в историю попадает только разница. Одна
+запись = одно действие. `HISTORY_DATA_KEYS` и `HISTORY_KEY_LABELS`
+(`app/history-state.js`) задают известные ключи и подписи. Любой ключ с
+префиксом namespace, не входящий в `HISTORY_IGNORED_KEYS`, попадает в
+снимок автоматически через `currentActionKeys()`. Поэтому новый ключ
+становится отменяемым без правки списка, но подпись, очистку при удалении и
+`routeIsValid()` всё равно нужно продумать.
+
+`historyBaseData` — исходные данные до слияния. `rehydrate()` начинается с
+`JSON.parse(historyBaseData)`, затем повторяет порядок слияний выше и
+вызывает `render()`; так отмена не накапливает производные `_baseOrder` и
+`_orderPrefix`. В историю **не** входят тема, ширины, стиль кода и
+`commitPanelSize` (`HISTORY_IGNORED_KEYS`). История и redo —
+`actionHistory`/`actionRedo`, лимиты — 100/50 записей и 400 KiB на историю.
+`trimActionList()` оставляет минимум одну запись. Отменяется только
+последняя запись; произвольной отмены из середины списка нет. `Ctrl+Z` и
+`Ctrl+Shift+Z` перехватываются вне полей ввода/`contenteditable`; в полях
+работает нативная отмена. Очистка истории на `#/history` сама в историю не
+попадает.
+
+---
+
+## 4. Маршруты, рендер и история действий
+
+Маршруты — hash-строки; `A.parseHash()` и `A.parseHashString()` находятся в
+`app/utils.js`, а ветвление — в `app/router.js`:
+
+| Hash | Страница |
+| --- | --- |
+| `#/` | главная: предметы, счётчики, локальные черновики |
+| `#/history` | история действий |
+| `#/subject/<s>` | предмет |
+| `#/subject/<s>/<c>` | конспект |
+| `#/subject/<s>/<c>/<scene>` | фрагмент |
+| `#/subject/local-N` | локальный предмет |
+| `#/subject/<s>/local-N` | локальный конспект; у его сцен id тоже локальные |
+
+В начале `renderRoute()` (`app/router.js`) делаются `hideLongHint()`,
+`destroyCommentsWidget()`, `resetCodeFullscreen()`, `resetPromptPanel()`,
+`resetCommentCounters()`, сброс `activeDragContext`, затем выбор ветки.
+`render()` — обёртка, которая после `renderRoute()` вызывает
+`syncCommitButton()`. `attachPromptTools()`, `attachNarrationTools()`,
+`attachSceneCode()`, `attachSceneMetaEditing()`, `attachSceneIdEditing()`,
+`attachCopyPath()` и монтирование комментариев выполняются только на
+странице реального/локального фрагмента. `hashchange` в `app.js` вызывает
+`render()` и `window.scrollTo(0, 0)`.
+
+`routeIsValid()` (история) считает валидными главную, историю, предмет,
+конспект, сцену, локальные маршруты и некоторые страницы скрытых объектов.
+Новый маршрут нужно добавить и сюда, и в `renderRoute()`.
+
+Комментарии и счётчики монтируются/обновляются только через
+`app/comments-integration.js`: `renderRoute()` сначала разрушает старый
+виджет, затем страница фрагмента вызывает `mountCommentsWidget()`. Виджет
+не монтируется на главной, страницах предмета/конспекта и у локальных
+черновиков.
+
+---
+
+## 5. Модули `site/app/`
+
+Все 56 частей лежат в `site/app/` в порядке из `index.html`. Таблица — карта
+ответственности; конкретные export-имена ищите в исходнике и в `A`.
+Части не трогают DOM при загрузке.
+
+### Окружение, состояние, хранилище
+
+| Файл | Ответственность |
+| --- | --- |
+| `env.js` | `config`, `identity`, `data`, `contentEl`/`sidebarEl` (ленивые getter'ы), `contentEl`-корни, `storageKey`, `currentStorageKey`, `siteBrand`, `STORAGE_PREFIX`, `PATCH_IDENTITY` |
+| `state.js` | все ключи и лимиты: тема, ширины, панель коммита, статус, правки, черновики, история; accessor'ы |
+| `history-state.js` | `HISTORY_DATA_KEYS`, `HISTORY_KEY_LABELS`, `historyBaseData`, кэши истории, regex id, иконка «изменён» |
+| `theme.js` | `applyTheme`, `attachThemeToggle`, `applySiteBrand`, `updateVersionFooter` |
+| `storage.js` | `readStore`/`writeStore`/`removeStoreKey`, `storeCache`, `invalidateStoreKey`, `clearStoreCache` |
+| `status-meta.js` | эффективные статус, метаданные и теги конспекта/предмета; `storeConspectMeta`, `storeSubjectMeta`, `storeConspectTags`; рендер контрола статуса |
+| `content-edits.js` | озвучка, код, метаданные сцены; `getCodeEdit`, `effectiveSceneCode`, `storeSceneCode`, `storeLocalSceneCode`, эффективные id/путь сцены |
+| `scene-order-store.js` | чтение/запись `sceneOrder`, `savedSceneOrder`, `hasSceneOrder`, `appendSceneOrderFile`, `removeSceneOrderFile` |
+| `scene-order.js` | `captureBaseOrder`, `applySceneOrder`, `applyAllSceneOrders`, `padScenePrefix`; расстановка `_baseOrder`/`_orderPrefix` |
+| `scene-meta-edit.js` | `hasSceneMetaEdit`, `storeSceneMeta` — запись правок title/summary/id сцены |
+| `hidden.js` | `removedScenes`/`removedSubjects`, `applyRemovedScenes`, `applyRemovedSubjects`, `hideScene`, `restoreRemovedScene`, `hideSubject`, `deleteLocalSubject`, `restoreRemovedSubject` |
+
+### Локальные черновики, порядок и добавление
+
+| Файл | Ответственность |
+| --- | --- |
+| `local-scenes.js` | `readLocalScenes`, `writeLocalScenesStore`, `normalizeDraftScene`, `createLocalDraft`, `storeLocalDraft`, `mergeLocalScenes`, генерация id черновика |
+| `local-subjects.js` | `readLocalSubjects`, `writeLocalSubjectsStore`, `normalizeLocalSubject`, `createLocalSubject`, `storeLocalSubject` |
+| `local-conspects.js` | `mergeLocalSubjects` (вливает локальные предметы), `readLocalConspects`, `writeLocalConspectsStore`, `normalizeLocalConspect`, `createLocalConspect`, `storeLocalConspect`, `mergeLocalConspects` |
+| `local-cleanup.js` | `cleanConspectLocalData`, `cleanLocalSubjectData`, `deleteLocalConspect`, `deleteLocalDraft`; удаление ключей, относящихся к объекту |
+| `add-remove.js` | обработчики «Добавить …», удаления, восстановления фрагментов/предметов/черновиков |
+| `scene-drag.js` | состояние и расчёт перетаскивания, `moveSceneFile`, `commitSceneDrop`, drop-индикаторы |
+| `scene-drag-bind.js` | `attachSceneDragging`, `attachSceneOrderReset` — DOM-обработчики drag-and-drop и сброса |
+
+### Рендер страниц и правка контента
+
+| Файл | Ответственность |
+| --- | --- |
+| `render-navigation.js` | сайдбар, хлебные крошки, счётчики, «Добавить предмет», «Скрытые предметы» |
+| `render-home.js` | главная |
+| `render-subject.js` | страница предмета; `renderBadges`, подсказки метаданных конспекта/предмета, скрытые фрагменты |
+| `render-conspect.js` | страница конспекта |
+| `render-scene.js` | страница фрагмента и страницы «удалён/скрыт локально», `renderNotFound` |
+| `inline-edit.js` | `renderSceneMetaHint`, `renderSceneIdRow`, `setSceneHash`, общий `attachInlineTextEditing` |
+| `meta-edit.js` | `attachConspectMetaEditing`, `attachSubjectMetaEditing` |
+| `tags.js` | inline-редактирование тегов, `activeTagText`, `beginTagEditing`, `attachConspectTagEditing`, `reindexTagWrappers` |
+| `scene-meta-edit-scene.js` | `attachSceneMetaEditing`, `attachSceneIdEditing`, `attachCopyPath` |
+| `comments-integration.js` | счётчики, индекс, `mountCommentsWidget`, `destroyCommentsWidget`, `ensureCommentsIndex`, `refreshCommentCounters`, регистрация счётчиков (см. §6) |
+
+### Промпт, озвучка, раскладка и утилиты
+
+| Файл | Ответственность |
+| --- | --- |
+| `prompt-build.js` | `buildScenePrompt`, `fencedCode`, `legacyCopyText`, `copyTextToClipboard`; `renderPromptToggle`, `renderPromptTools`, `attachPromptTools`; константы и SVG панели |
+| `prompt-panel.js` | состояние и модальная логика панели: `openPromptPanel`, `closePromptPanel`, `resetPromptPanel`, focus trap, scroll lock, `fitPromptWishHeight`, resize |
+| `narration.js` | `renderNarration`, `setNarrationText`, `attachNarrationEditing`, `attachNarrationTools` |
+| `layout.js` | sidebar/layout width, перетаскивание, `updateLayoutLineX`, `applySidebarWidth`, `attachSidebarResize`, `attachLayoutResize` |
+| `utils.js` | `esc`, `plural`, URL-хелперы, `parseHash*`, `findSubject/Conspect/Scene`, `subjectHref`/`conspectHref`/`sceneHref`, `nextScenePrefix`, `_localEdits`-предикаты |
+| `long-hints.js` | одна подсказка на документ по `data-longhint`: показ, позиционирование, touch, `attachLongHints` |
+
+### Код, редактор и diff
+
+| Файл | Ответственность |
+| --- | --- |
+| `code-highlight.js` | regexp-подсветка Python, стили `classic`/`soft`/`contrast`, `effectiveCodeStyle`, `renderCodeStyleSwitch`, `renderCodeLocalNotice`, `codeMarksHtml` |
+| `code-render.js` | разметка `renderSceneCode`, иконки и `renderCopyIconButton`, кнопка fullscreen, `codeLineStart`, `insertCodeNewline` |
+| `code-fullscreen.js` | `enterCodeFullscreen`, `exitCodeFullscreen`, `resetCodeFullscreen`, `onCodeFullscreenKeydown`, `indentCodeSelection`, измерение скроллбара |
+| `code-editor.js` | `attachSceneCode`, `attachCodeEditing`, `isCodeScrollbarHit`; textarea поверх подсвеченного `<pre>`, сохранение/отмена |
+| `code-diff` (`site/code-diff.js`) | UMD `window.LEARNING_CODE_DIFF`: `diffLines`; подключается отдельным скриптом до `app.js` (§8) |
+| `scene-order` (`site/scene-order.js`) | UMD `window.LEARNING_SCENE_ORDER`: `baseFiles(scenes)`, `orderChanged(scenes)`; сравнивает текущий порядок с `_baseOrder` |
+
+### Подсказки, история, коммит, роутер
+
+| Файл | Ответственность |
+| --- | --- |
+| `history-store.js` | сырые снимки, `currentActionKeys`, diff, подписи изменений, `actionRef*`, `normalizeActionRecord` |
+| `history-records.js` | чтение/запись списков и кэшей истории, `trimActionList`, лимиты и очистка redo |
+| `history-actions.js` | `recordAction`, `performAction`, `applyActionChanges`, `undoLastAction`, `redoLastAction`, `rehydrate`, `routeIsValid`, `nearestValidHash` |
+| `history-ui.js` | `renderHistory`, `attachHistoryActions`, тост, `attachHistoryShortcuts`, `editableTarget` |
+| `commit-state.js` | всё состояние панели, лимиты темы/раздела, `commitEl`, `commitPanelBounds`, `COMMIT_SCOPE_TOPS` |
+| `commit-panel-size.js` | `commitPanelDefaultSize`, чтение/запись/кламп `commitPanelSize`, `commitPresentation` |
+| `commit-plan.js` | `commitInput` → `buildCommitPlan` → `syncCommitButton`, `commitPlanInfo`, `scheduleCommitSync` |
+| `commit-diff.js` | `commitDiffHtml`, построчная подсветка diff (.py/.json/.js) |
+| `commit-selection.js` | `commitDependencies`, выбор файлов, каскад родителей, `commitSelectableFiles`, `commitSelectionCount`, `commitBindFileCheckboxes` |
+| `commit-files.js` | разметка строки файла `commitFileHtml` |
+| `commit-scroll.js` | `commitScrollSurface`, сохранение/восстановление прокрутки и фокуса, `commitRenderFiles` |
+| `commit-summary.js` | `commitSummaryHtml`, `renderCommitExcluded`, `renderCommitWarnings`, лимит темы |
+| `commit-subject.js` | тип/раздел/сообщение темы, `commitSubjectState`, `commitNormalizeScope`, `commitScopeFromPaths`, автораздел, IME |
+| `commit-refresh.js` | `runCommitRefresh`: полный план → подмножество → `build` → diff; ошибки/пустые состояния |
+| `commit-dialog.js` | `openCommitPanel`, `closeCommitPanel`, `commitFocusable`, `onCommitKeydown`, scroll lock, фокус |
+| `commit-download.js` | `commitNow`, скачивание `.patch`, `copyCommitCommand` |
+| `commit-bind.js` | `attachCommitPanel`: init разметки, обработчики, restore размера/выбора |
+| `router.js` | `renderRoute`, `render` |
+
+---
+
+## 6. Комментарии из GitHub Issues
+
+В `data/` комментариев нет. Источник — публичные Issues репозитория с
+общей меткой `commentsLabel` (`comment`): один верхний комментарий — одна
+Issue, ответы — её комментарии. Сайт только читает GitHub REST API **без
+токена, без входа** и только GET-запросами; форм записи, OAuth, Worker,
+сессии, CSRF и секретов нет. Кнопка «Оставить комментарий в GitHub Issues»
+открывает готовую форму новой Issue на GitHub (заголовок «Конспект /
+Фрагмент» без `[comment]`, предзаполненное тело старого формата и метка),
+но сайт ничего не отправляет.
+
+### Модули и публичный API
+
+`site/comments.js` — UMD-агрегатор, подключается после всех частей и до
+`app.js`; в браузере отдаёт `window.LEARNING_COMMENTS`, в Node
+`require("./comments.js")`. Он проверяет 15 частей в порядке:
+`constants → text → markdown → markdown-blocks → issues → urls → github →
+client-cache → client-index → client-scene → client → html → clipboard →
+index-reader → mount`. В браузере части собираются в
+`window.LEARNING_COMMENTS_PARTS` (ключи `constants`, `text`, `markdown`,
+`markdownBlocks`, `issues`, `urls`, `github`, `clientCache`, `clientIndex`,
+`clientScene`, `client`, `html`, `clipboard`, `indexReader`, `mount`), в
+Node агрегатор `require`-ит их сам. Части не трогают DOM при загрузке;
+`fetch`, `storage`, часы и `root` передаются параметрами.
+
+Публичный объект: `version`, константы (`COMMENT_LABEL_DEFAULT`,
+`DEFAULT_CACHE_TTL_MS`, `COMMENT_PLACEHOLDER`, `REACTION_TYPES`),
+`escapeHtml`, `sanitizeUrl`, `safeHttpUrl`, `renderMarkdown`,
+`renderInline`, `copyTextToClipboard`, `scenePageId`, `pageIdForScene`,
+`parseIssueBody`, `labelNames`, `hasCommentLabel`, `issueTags`,
+`issueMatchesScene`, `issueCount`, `sumCounts`, `normalizeReactions`,
+`normalizeIssue`, `normalizeComment`, `formatDateTime`, `isEdited`,
+`buildSearchQuery`, `buildNewIssueUrl`, `allIssuesUrl`,
+`createSceneContext`, `createCommentsClient`, `createCommentIndexReader`,
+`viewHtml`, `mount`. `createCommentsClient` собирает транспорт
+(`github.js`), кеш страницы (`client-cache.js`), общий индекс
+(`client-index.js`), загрузчик одной страницы (`client-scene.js`) и
+html/clipboard в `client.js`.
+
+### Привязка Issue к фрагменту
+
+- Метка `commentsLabel` + строка `**Фрагмент:**` в теле, сравниваемая с
+  `scene.file` (старый формат обязателен), **или** скрытый маркер
+  `learning-comments:page_id=...`.
+- `page_id` — `scene:<subject.id>/<conspect.id>/<scene.id>` из исходных id,
+  не из `effectiveSceneId`; локальные перестановки и переименования его не
+  меняют. `pageIdForScene`/`scenePageId`/`createSceneContext` —
+  единственные места его построения.
+- Поиск — только точечный GitHub Search API по репозиторию, метке,
+  `is:issue` и пути файла `in:body`; детали и комментарии листаются по
+  `Link rel=next` с лимитами. Обходить все Issues репозитория нельзя.
+  Проверка метки и пути на клиенте обязательна (`issueMatchesScene`).
+- Служебные строки `**Фрагмент:**`, `**Конспект:**`, `**Страница:**` не
+  показываются. Тегами выводятся все метки Issue, кроме служебной
+  `comment`; у ответов тегов нет. Реакции берутся из summary-полей
+  (восемь типов + total_count).
+- Виджет монтируется только на странице реального фрагмента — не на
+  главной, предмете, конспекте и не у локальных черновиков. `renderRoute()`
+  обязан вызывать `destroyCommentsWidget()` до отрисовки нового маршрута, а
+  `mountCommentsWidget()` — после. `commentsAllowed()` инкапсулирует это
+  условие.
+
+### Сеть, кеш и состояния
+
+- Анонимные лимиты GitHub: поиск — 10 запросов/мин, остальные — 60/час.
+  Поэтому лимиты страниц — в `config.comments`, ответы кешируются в
+  `sessionStorage` с TTL, «Обновить» идёт с `fresh: true` и обходит кеш.
+- Кеш страницы: память + `sessionStorage`, ключ
+  `<prefix>.comments.v1:<owner>/<repo>:<label>...`; TTL общий. Ошибки
+  сети и HTTP не кешируются и дают отдельное состояние с «Повторить»;
+  403/429 с `x-ratelimit-reset`/`Retry-After` показывают время повтора.
+- При обрезке поиска, Issues или ответов показывается честное
+  предупреждение. Лимиты: `searchPageLimit`, `commentsPageLimit`,
+  `issuesLimit`, `perPage`.
+- `mount(root, context, options)` рисует загрузку/skeleton, затем
+  `viewHtml`; обрабатывает «Обновить», «Повторить», `onUpdate`; `destroy()`
+  отменяет устаревший ответ и снимает обработчики. `context` создаёт
+  `createSceneContext`; виджет не перерисовывает себя при копировании кода.
+
+### Markdown и безопасность
+
+- Пользовательские строки экранируются. Markdown комментариев — только
+  безопасное подмножество в `comments/markdown.js` и
+  `comments/markdown-blocks.js`: абзацы, переносы, bold/italic/code/del,
+  ссылки, списки, цитаты, заголовки, fences. Raw HTML экранируется.
+- Разрешены только `http(s)`, `mailto` и `#якорь`; `javascript:`,
+  `data:`, `vbscript:` запрещены. Внешние ссылки получают безопасные
+  атрибуты (`target`, `rel`). Поля GitHub (автор, заголовок, тела, теги,
+  URL) нельзя вставлять в `innerHTML`/атрибуты без экранирования.
+- `viewHtml` показывает карточки Issue и ответов, теги, реакции, закрытость,
+  состояния загрузки/пустоты/ошибки/rate limit и предупреждения обрезки.
+  Сырой HTML комментариев в DOM не попадает.
+
+### Fenced-блоки и копирование
+
+Fenced-блоки комментариев и ответов рендерит `renderCodeBlock` из
+`comments/markdown-blocks.js`: обёртка `.comment-code-block` с `<pre><code>`
+и кнопкой `.icon-button.copy-button.comment-code-copy` в правом верхнем углу
+(вне `<pre>`). У кнопки `data-comments-action="copy-code"` без `id`,
+статические SVG main/alt и скрытый `[data-comments-code-status]
+role="status"`; `<pre>` получает `padding-top: 2rem`. Inline code кнопки не
+получает.
+
+Внутреннего скролла у `.comment-code-block > pre` нет:
+`max-height: none; overflow: visible` перекрывают глобальные
+`pre { max-height: 560px; overflow: auto }` и
+`.comment-md pre { overflow-x: auto }`; `code` получает
+`white-space: pre-wrap; overflow-wrap: anywhere`. Блок растёт по
+содержимому: длинные строки и 40+ строк не дают `scrollHeight`/`scrollWidth`
+больше `client` и горизонтального overflow страницы; текст и отступы в DOM
+те же (копирование — `code.textContent`). Обычные `pre` (предпросмотр
+промпта и т.п.) сохраняют свои ограничения высоты/скролла.
+
+`mount` делегированным click обрабатывает `copy-code`, берёт
+`code.textContent` из DOM (не из HTML-атрибутов) и копирует цепочкой
+`navigator.clipboard.writeText` → legacy textarea/`execCommand` → `prompt`.
+Состояние успеха — `.is-copied`, изменения `aria-label`/`title`/status на
+1500 мс; таймеры очищаются при render/destroy. `mount` принимает
+`copyText`/`clipboard`/`copyFeedbackMs`; `copyTextToClipboard` (и
+`legacyCopy`/`promptCopy` в его options) экспортирован. Виджет при
+копировании не перерисовывается. Постоянные тесты —
+`comment-code-copy.test.js`, `comment-code-css.test.js`.
+
+### Общий индекс счётчиков
+
+`renderCommentsStat`, `renderMetaComments`, `renderSceneCommentsBadge` и
+другие счётчики берут числа из **общего индекса** репозитория
+(`createCommentIndexReader` в `comments/index-reader.js`, публично через
+`comments.js`): `count()` для фрагмента, `total()`/`totalAll()` для
+агрегатов. Индекс строится одним поисковым запросом по метке
+(`is:issue label:<commentsLabel>`, по 100 Issues на страницу, лимит
+`comments.indexPageLimit`) и не запрашивает детали и ответы; один верхний
+комментарий — одна Issue, поэтому ответы в счётчик не входят (`issueCount`).
+Кеш индекса — отдельный ключ
+`<prefix>.comments.index.v1:<owner>/<repo>:<label>...` в `sessionStorage` с
+общим TTL.
+
+Страницы со счётчиками один раз за загрузку запрашивают индекс
+(`ensureCommentsIndex`), дальше числа берутся из кеша и обновляются на
+месте (`refreshCommentCounters`) без перерисовки маршрута; «Обновить» на
+странице фрагмента обновляет и индекс (`fresh`), результат виджета сразу
+правит плашку. Полный индекс знает и нули, поэтому агрегаты считаются по
+всем реальным фрагментам. При обрезке по страницам числа не показываются
+(`sumCounts`/`indexedCount` дают `null`), ложный 0 не ставится и при ошибке
+сети. Локальные черновики в сумму не входят и не блокируют её; ключи —
+исходные `page_id`/`scene.file`. Индекс грузится один раз за загрузку
+страницы; упавший запрос оставляет прошлый кеш или не даёт чисел до
+перезагрузки/«Обновить» на странице фрагмента.
+
+---
+
+## 7. Патч и панель коммита
+
+### 7.1 Патч-генератор
+
+`site/patch.js` — UMD-агрегатор (в браузере `window.LEARNING_PATCH`, в Node
+`require("./patch.js")`); не зависит от DOM и `app.js`. 19 частей в порядке
+`index.html`: `constants → text → python → scene → scene-edit → json → diff →
+edits → order → plan-context → plan-subjects → plan-conspects → plan-scenes →
+plan-files → plan-excluded → plan → build → format → status`. В Node
+агрегатор `require`-ит части сам, в браузере они собираются в
+`window.LEARNING_PATCH_PARTS` (ключи `constants`, `text`, `python`, `scene`,
+`sceneEdit`, `json`, `diff`, `edits`, `order`, `planContext`, `planSubjects`,
+`planConspects`, `planScenes`, `planFiles`, `planExcluded`, `plan`, `build`,
+`format`, `status`). Публичные ключи: `plan`, `build`, `formatPatch`,
+`fileName`, `statusLabel`, `countLabel`, `commitPlanState`, `commitTypes`,
+`subjectLimit`, `scopeLimit`, `formatSubject`, `normalizeScope`,
+`subjectPrefix`, `sceneInfo`.
+
+Вход `plan(input)` — `{base:{schema,subjects}, edits, excluded, config}`:
+`base` — исходные данные до localStorage; `edits` — сырые сторы правок
+(`subjectMeta`, `conspectMeta`, `conspectTags`, `status`, `sceneMeta`,
+`narration`, `code`, `sceneOrder`, `localScenes`, `localSubjects`,
+`localConspects`); `excluded` — только локальные решения (`removedScenes`,
+`removedSubjects`, `presentation`); `config` — `{owner, repo, branch}`.
+`plan()` синхронен и без сети. Цепочка вызовов: `plan` → `build` →
+`formatPatch`; `build` асинхронно подтягивает исходные JSON из ветки и
+пересобирает `site/data.js`.
+
+- **`plan(input, {include})` фильтрует `edits` по путям до слияния.** Поэтому
+  `plan.subjects` (payload для `site/data.js`) и `formatPatch` получают
+  только выбранное подмножество правок, а не отфильтрованный готовый отчёт.
+  `site/data.js` всегда пересобирается из выбранных правок и входит в патч;
+  его чекбокс включён и заблокирован. `include === undefined` — весь план.
+- Патч меняет `data/**/*.json`, `scenes/NN_*.py` (код, `SCENE_META` и
+  переименования при перестановке) и пересобранный `site/data.js`. Скрытие,
+  локальные предметы/черновики сверх патча, удаление, оформление, тема,
+  ширины, стиль кода и прочие локальные решения в файлы не входят; их
+  показывает блок «Не войдут в патч» (`plan.excluded`). `excluded.kind ===
+  "presentation"` не считается локальной правкой данных для кнопки.
+- `plan.subjects` и `plan.files` — payload/список файлов; `plan.skipped` —
+  текстовые причины пропусков. `commitPlanState(plan)` возвращает
+  `{files, localOnly, skipped, visible}`, где `visible = files + localOnly +
+  skipped > 0`; `localOnly` — элементы `excluded`, кроме
+  `kind: "presentation"`. Кнопка коммита видна и при пропущенных
+  черновиках; при отсутствии файлов «Коммит» disabled.
+- Новый локальный предмет/конспект требует непустое эффективное
+  `description`, иначе skip (зеркало `check_data.py`). Локальный конспект
+  принимает любой kebab-case `subjectId`, а не только `local-N`; сцена
+  пропущенного родительского конспекта получает отдельное сообщение
+  «родительский конспект пропущен (см. причину выше)», а не «конспект не
+  найден». В `aria-label` кнопки — «файлов в плане — N» по `plan.files`
+  (без `site/data.js`, который добавляется при сборке).
+- Порядок фрагментов (`edits.sceneOrder`, список `file`) `plan` применяет
+  так же, как `app/scene-order.js`: сортирует сцены и черновики, назначает префиксы по
+  позициям и создаёт файлы со `status: "renamed"` (`from` — старый путь).
+  `build`/`filePatch` пишут `rename from/to`; чистое переименование — с
+  `similarity index 100%`, изменённое — с hunks. Переименования
+  заблокированы в панели: по одному чекбоксом не снять, порядок
+  сбрасывается кнопкой «Сбросить». `filterEdits` держит порядок и правки
+  сцен такого конспекта целиком. Коммит перестановки меняет id и пути,
+  поэтому старые hash-ссылки и привязка Issue к путям могут перестать
+  совпадать; `plan` добавляет предупреждение. `README` и Issue патч не
+  обновляет.
+- **Тема коммита** — одна неразрывная строка `<тип>(<раздел>): <сообщение>`
+  по Conventional Commits. Доступны `feat`, `fix`, `docs`, `style`,
+  `refactor`, `perf`, `chore` — список `commitTypes` объявлен в
+  `patch/constants.js` (публично через `patch.js`), а `fillCommitTypes` в `app/commit-subject.js` строит
+  `<option>` из него. `test`, `build`, `ci`, `revert` отсутствуют: панель
+  не создаёт тестов/сборки/CI/истории git. Тип `style`/`refactor`/`perf`
+  возможен, потому что патч умеет менять код сцен. При добавлении типа
+  сначала проверьте, что генератор умеет менять соответствующие файлы.
+- `formatSubject(type, title, scope)` — третий аргумент необязателен:
+  `formatSubject(type, title)` даёт прежнюю тему без раздела;
+  `formatPatch(report, {type, title, scope, description})` передаёт `scope`
+  в `formatSubject`. `normalizeScope`: без `(`, `)` и `:`, пробелы →
+  дефисы, края обрезаны, длина до 20 code points (`scopeLimit`), обрезка до
+  финальной зачистки дефисов, идемпотентна, не оставляет дефис на границе
+  лимита и не рвёт суррогатную пару эмодзи. `maxlength` поля при
+  инициализации берётся из `scopeLimit`. `commitNormalizeScope` в
+  `app/commit-subject.js` — запасной вариант, обязан вести себя так же.
+  Пустой раздел убирает скобки целиком (`fix: …`, не `fix(): …`); пустое
+  несфокусированное поле имеет ширину 3ch (в фокусе — 7ch), скобки остаются
+  скрытыми. Автораздел подставляется только по верхней папке `data` —
+  единственным файлам, которые сейчас создаёт патч; `site/data.js` не
+  учитывается, несколько верхних папок → раздела нет. Заготовки
+  `commitScopeFromPaths`/`COMMIT_SCOPE_TOPS` для `site`, `tools`, `.github`
+  → `ci` и корневых `*.md` → `docs` сохранены для будущего расширения, но
+  эти пути в патч не попадают: такие разделы вводят вручную. Пока раздел не
+  правили вручную (`commitScopeTouched`), он следует за выбором файлов.
+  Любая IME-композиция (`compositionstart`/`compositionend` до
+  нормализации) сразу помечает раздел ручным, иначе Android/Gboard и
+  китайская/японская раскладки теряют ввод при пересчёте; простой
+  blur/change без ввода `touched` не ставит.
+- Лимит **темы** — 72 символа (`subjectLimit`): панель считает длину итоговой
+  темы, блокирует «Коммит», показывает счётчик с единицей измерения
+  («N символов из 72») и нейтральную подсказку «Сократите тему.» (она не
+  утверждает, что виновато сообщение). `formatPatch` сам бросает ошибку
+  «тема коммита длиннее 72 символов», если тему собрали в обход панели.
+  У select типа короткое имя `aria-label="Тип коммита"`; не дублируйте в
+  нём текст option и подпись под строкой. `#commit-scope` связан с
+  пояснением через `aria-describedby`.
+- В `@media (forced-colors: active)` select остаётся
+  `position: absolute; inset: 0; width: 100%` внутри контейнера 9.6ch, а
+  нарисованный код скрыт (`visibility: hidden`): `position: static; width:
+  auto` растягивает select на полный текст option и перекрывает раздел,
+  двоеточие и сообщение. Визуально тема разделена на три части-поля
+  `.commit-subject-part` (тип, раздел, сообщение) с одинаковыми padding и
+  line-height; у каждой своя тонкая линия снизу, появляется на hover и
+  становится акцентной в `:focus-within`. Кольцо `:focus-visible` снято
+  только у её контролов (в `forced-colors` им возвращается системная
+  рамка). Не возвращайте общую границу строки `.commit-subject`,
+  `margin-inline-end` у типа (зазор задаёт `gap` строки) и прямоугольный
+  outline. Кегль раздела выровнен с кеглем строки, поэтому
+  `.commit-subject-scope-ghost` и мобильные правила обязаны наследовать тот
+  же размер. При переполнении лимита предупреждающий цвет получают линии
+  всех частей и счётчик, а не строка.
+- Вертикальный ритм панели — одна 4-px сетка: на `.commit-dialog` заданы
+  локальные `--commit-space-xs/sm/md/lg` (4/8/12/16px), зазоры берутся из
+  них. Верх панели — 16px (как нижний padding подвала), шапка → hint — 8px,
+  hint → форма — 16px, строка темы → note — 8px → meta — 4px, label — 8px
+  сверху и 4px до textarea, summary — 16px сверху и 8px снизу,
+  файлы/блоки/итог — 8–12px, подвал — 12px сверху и 16px снизу. Не
+  возвращайте дробные значения вроде 0.85rem и не привязывайте отступы к
+  содержимому: от них зависит, что панель не прыгает при загрузке плана,
+  отчёта и diff'ов. Новые зазоры панели добавляйте через эти переменные.
+- `formatPatch` собирает mailbox-файл для `git am`: автора, e-mail и
+  префикс имени файла передаёт вызывающий код из `PATCH_IDENTITY`;
+  `fileName` использует дату. Патч скачивается файлом; локальные правки в
+  браузере не очищаются. Применяется `git am`.
+
+### 7.2 Разметка, прокрутка и состояние панели
+
+Панель — нативный dialog-подобный слой без библиотек: `.commit-backdrop` на
+весь экран, `.commit-dialog` с `role="dialog" aria-modal="true"
+aria-labelledby=... aria-describedby=... tabindex="-1"`. В `index.html`
+разметка статична; динамический контент (`commitRenderFiles`,
+`commitSummaryHtml`, `renderCommitExcluded`, `renderCommitWarnings`)
+перерисовывает `app/commit-*.js`.
+
+- Diff'ы рендерятся построчно (`commitRenderFiles` и `commitDiffHtml`):
+  добавления/удаления подсвечены, заголовки файла и хунков оформлены
+  отдельно, внутри строк работает подсветка по расширению (`.py` —
+  `highlightPython`, `.json`/`.js` — свои токенизаторы на классах
+  `.tok-*`). `esc`/`textContent` сохраняют `file.patch` символ в символ,
+  поэтому переводы строк лежат в невидимых `span.commit-diff-eol`, а не в
+  разметке строк.
+- Размер панели фиксирован и не зависит от содержимого: у `.commit-dialog`
+  явные `width: min(780px, calc(100vw - 2rem))`,
+  `height: min(720px, calc(100vh - 2rem))`, `min-width: min(420px, ...)`,
+  `min-height: min(320px, ...)`, `max-width/max-height: ... - 2rem`,
+  `resize: both`. Загрузка плана/отчёта/diff'ов, раскрытие файлов и
+  чекбоксы не меняют размер. Пользователь тянет нижний правый угол;
+  flex-центрирование подложки удерживает панель по центру. Не возвращайте
+  `height: auto`. Короткое содержимое прижимается к низу растяжкой
+  `.commit-footer-gap` (или `margin-top: auto` у подвала), длинное —
+  `position: sticky; bottom: 0`. На ≤560px: `resize: none`, `width: 100%`,
+  `height: auto`, `min-width: 0`, `min-height: 100%`, `max-width/max-height:
+  none`; inline-размер снимает JS, прокручивается `.commit-backdrop`.
+- Подвал (`.commit-footer`) обязан закрывать padding-box панели:
+  горизонтальный padding диалога задан `--commit-pad-x` (1.25rem, на
+  ≤560px — 1rem), у подвала те же значения в `padding-inline` и
+  `margin-inline: calc(-1 * var(--commit-pad-x))`. Дальше padding-box
+  подвал не растягивайте: за ним gutter скроллбара (`scrollbar-gutter:
+  stable` + `::-webkit-scrollbar`), иначе `scrollWidth` превысит
+  `clientWidth` и появится горизонтальная прокрутка. Не возвращайте
+  подвалу `margin-inline: 0` и не переносите padding диалога в магические
+  числа.
+- Размер хранится в `commitPanelSize` (`{width, height}` px), зажимается под
+  вьюпорт при применении и восстанавливается при открытии; битое значение
+  сбрасывается. Клик по подложке закрывает панель, только если pointerdown
+  начался на ней: после перетаскивания ручки mouseup оказывается вне
+  диалога, и click с `target === backdrop` не должен закрывать панель;
+  программный `.click()` с `detail === 0` закрывает. Прокрутка у панели
+  одна, её поверхность зависит от ширины окна: на десктопе скроллится сам
+  `.commit-dialog` (`overflow-y: auto`), на мобильном — `.commit-backdrop`;
+  шапка, форма, список файлов, итоги и подвал идут одним потоком, sticky
+  подвал липнет только там, где скроллится сам диалог. У `.commit-files`
+  своего скролла нет (ни `max-height`, ни `overflow`, ни
+  `scrollbar-gutter`).
+- Любая перерисовка списка (`commitRenderFiles` в `commit-scroll.js`)
+  сохраняет позицию: до `innerHTML` запоминается файл у верхней границы
+  фактической прокручиваемой поверхности и смещение, после — тот же
+  `[data-path]` и `scrollTop`; так же сохраняется фокус (путь `data-path` и
+  вид: чекбокс или `summary`) и возвращается с `preventScroll`, а если
+  пользователь ушёл из списка, фокус не перехватывается. `summary` входит в
+  `commitFocusable()`, иначе Tab с заголовка файла уводит на
+  `#commit-close` и сбрасывает прокрутку. При возврате вид фокуса
+  пересчитывается по фактически выбранному элементу: после fallback с
+  `summary` на чекбокс `kind` должен стать `checkbox`. Ветка ошибки сборки
+  плана тоже вызывает `commitRenderFiles`: иначе в списке остаются diff'ы
+  прошлого отчёта.
+- Остальные прокручиваемые контейнеры панели — `.commit-backdrop`,
+  `pre.commit-diff`, `.commit-textarea` — входят в общий стиль скроллбаров
+  (Chromium — `::-webkit-scrollbar`, Firefox — `scrollbar-width`/
+  `scrollbar-color`), у diff'а зарезервировано место под ползунок.
+  `overscroll-behavior` разведён по ширине окна: на десктопе `contain` у
+  `.commit-dialog` (он скроллер), на мобильном (≤560px) у диалога `auto`, а
+  `contain` — у `.commit-backdrop`, иначе `contain` оборвал бы цепочку
+  жестов и прокручивается страница под панелью. У diff'а
+  `overscroll-behavior: auto`, чтобы колесо у края переходило на общую
+  прокрутку панели.
+- Блокировка прокрутки фона (`body.commit-panel-open`) не должна сдвигать
+  страницу: ширину исчезающего скроллбара `commitScrollbarWidth()` в `app/commit-dialog.js` измеряет до блокировки
+  и компенсирует правым отступом через `--commit-scrollbar-w`; фокус при
+  закрытии возвращается с `preventScroll: true`.
+- Файлы патча выбираются чекбоксами: `plan(input, {include})` фильтрует
+  `edits` по путям до слияния; `site/data.js` всегда выбран и заблокирован.
+  Новые черновики зависят от родителей: снятие нового
+  `conspect.json`/`subject.json` выключает новых детей, включение ребёнка
+  включает новых родителей; путь, пропущенный планом, перестаёт быть
+  выбранным и попадает в `skipped`. `commitDependencies` (в
+  `app/commit-selection.js`) и построение путей `localScenes` в
+  `patch/plan-scenes.js` дублируют правила родительских путей
+  (`/scenes/*.py` → `conspect.json` → `subject.json`): при смене схемы
+  править в двух местах.
+- `plan.subjects`/`commitReport` кешируются. Выбор файлов живёт только в
+  открытой панели: закрытие и повторное открытие снова включает все файлы;
+  изменения из другой вкладки не подхватываются, пока панель открыта.
+  Панель не кеширует исходные JSON: каждое переключение чекбоксов после
+  паузы заново запрашивает изменённые файлы с
+  `raw.githubusercontent.com`; при недоступности сети предупреждение о
+  пересборке из `site/data.js` повторяется.
+
+### 7.3 Проверки и тесты патча
+
+Постоянные Node-тесты: `patch-modules.test.js` (порядок, namespace,
+агрегатор, публичные ключи, версии, `sceneInfo`), `commit-drafts.test.js`
+(минимальные черновики, пропуски, описания, каскад родителей),
+`commit-local.test.js` (перестановки, выбор файлов, видимость кнопки).
+Строка темы и её границы (IME, forced-colors, пустой раздел, paste, undo,
+идемпотентность `normalizeScope`) постоянными тестами не покрыты; вёрстка и
+интерактив панели проверяются временными headless-харнессами (CDP/BiDi),
+которые удаляются. QA панели запускайте только на полном checkout: без
+`data/` `build_site.py --check` сообщает «site/data.js устарел», а
+`check_data.py` — «в data/ пока нет ни одного предмета», это ложные ошибки.
+
+---
+
+## 8. Редактор кода и полосы diff
+
+### 8.1 Редактор
+
+`app/code-render.js` строит разметку `.code-block` (`id="scene-code"`):
+`pre.code-view` с подсвеченным `<code>`, слой номеров/полос, прозрачная
+textarea поверх. `app/code-editor.js` вешает `attachSceneCode`; `A.contentEditable`
+не используется. Действия — общие иконочные кнопки `.icon-button` /
+`.icon-button-icon` (main/alt — обычная и успех/свёрнуто), разметку
+копирования строит `renderCopyIconButton(id, label)`. Иконка копирования
+заменила текстовую кнопку фрагмента. После успеха кнопка получает
+`.is-copied`, показывает галочку и меняет `aria-label`/`title`/status
+(`role="status"`), возврат — через 1500 мс. Кнопка озвучки
+`#narration-copy` остаётся **текстовой** и в это правило не входит.
+
+- «На весь экран» — CSS-разворачивание `.code-block.is-fullscreen`, а не
+  Fullscreen API. Кнопка `.code-fullscreen` (иконка + `aria-pressed`)
+  показывается и у любого `.code-block.has-copy` (есть код), и при
+  `.is-editing`; это единое правило для реальных и локальных фрагментов. В
+  полном экране первый Escape сворачивает редактор, второй — отменяет
+  правку.
+- `body.code-fullscreen-open` блокирует прокрутку страницы, а
+  `--code-scrollbar-w` (измеряется `codeFullscreenScrollbarWidth()` в
+  `app/code-fullscreen.js`) компенсирует исчезающий скроллбар;
+  `resetCodeFullscreen()` вызывается в `renderRoute()`. Выход возвращает
+  актуальные каретку и прокрутку (не позицию входа).
+- В полноэкранном режиме mousedown по пустой области блока (padding, gutter,
+  место под строками) фокусирует textarea и ставит каретку в конец; кнопки и
+  попадание в скроллбар (`isCodeScrollbarHit()` в `app/code-editor.js`)
+  пропускаются, вне fullscreen обработчик не вмешивается. Focus trap и
+  `role="dialog"` у fullscreen нет.
+- `Tab`/`Shift+Tab` в textarea перехвачены для отступа (4 пробела; при
+  выделении нескольких строк — отступ/снятие у всех). `Ctrl+Enter` или
+  клик вне — сохранить, `Escape` — отменить. `role="button"` на
+  `.code-block` содержит вложенные `button` и textarea.
+- Подсветка Python — самописный regexp-токенизатор (`highlightPython` в
+  `app/code-highlight.js`), не парсер: `UPPER_CASE` и имя перед `(`
+  выделяются эвристикой. Вся подсветка пересчитывается на каждый ввод без
+  debounce. Три стиля (`classic`, `soft`, `contrast`) задаются атрибутом
+  `data-code-style` на `<html>` и переключателем `renderCodeStyleSwitch`;
+  другие блоки кода (например, предпросмотр промпта) не подсвечиваются и
+  не следуют выбранному стилю.
+- В конец подсвеченного кода при завершающем переводе строки добавляется
+  невидимый U+200B (`CODE_EOL_MARK`), чтобы `<pre>` и textarea показывали
+  одинаковое число строк. Он попадает в `textContent` блока и при ручном
+  выделении/копировании; кнопка копирования кода (`#code-copy`) его не
+  содержит, поэтому ручное копирование может отличаться.
+- Редактор — прозрачная textarea поверх подсвеченного `<pre>`: совпадение
+  шрифта, `line-height`, отступов и масштаба критично, иначе каретка и текст
+  разъедутся. У textarea `overflow: hidden`, поэтому каретка за пределами
+  видимой области может не прокручивать `.code-scroll`.
+- После сохранения кода `render()` отложен на 60 мс (как у озвучки), а
+  классы блока в этом окне правятся вручную: краткое неконсистентное
+  состояние DOM. Кнопки стиля подсветки отменяют `mousedown` через
+  `preventDefault`, чтобы не сработало blur-сохранение.
+- Пустой код хранится как правка `codeEdits[file] === ""`, поэтому её надо
+  проверять через `!== null`, а не truthy; проверка продублирована в
+  `effectiveSceneCode` и `renderCodeLocalNotice` — замена на truthy сломает
+  пустой код и уведомление.
+- `renderSceneCode` собирает текст подсказки и `aria-label` двумя ветками
+  («есть код» / «нет кода»); при правке формулировок их легко
+  рассинхронизировать. `renderCodeLocalNotice` показывает, что репозиторий
+  хранит исходный код. Локальный черновик хранит код в `scene.code`, у него
+  нет отдельной базы для полос diff.
+
+### 8.2 Полосы изменённых строк
+
+`site/code-diff.js` — UMD-модуль `window.LEARNING_CODE_DIFF` (в Node —
+`require`), подключён в `index.html` до `app.js` (это проверяет
+integration-тест). `diffLines(baseText, currentText)` возвращает
+`{lineCount, lines, runs, deletedAt, changed}`: нормализует CRLF/CR к LF,
+идёт Myers diff по общему префиксу и суффиксу с пределом
+`MAX_EDIT_DISTANCE = 800`; при превышении изменившийся кусок целиком
+помечается как changed без попытки выравнивания. База полос — `scene.code`
+из репозитория, а не последняя локальная правка; у локального черновика
+базы нет (`storeLocalSceneCode` мутирует `scene.code`), поэтому полосы у
+него не показываются.
+
+- Полоса added/modified рисуется в gutter абсолютным слоем `.code-marks`
+  (`.code-mark.is-added/is-modified`), deleted — 2px на границе
+  (`.code-mark.is-deleted`). Высота и смещение считаются как
+  `calc(var(--code-line-height) * 1em * N)`: межфайловый контракт
+  `--code-line-height` (`site/styles/tokens.css` ↔ `codeMarksHtml` в
+  `site/app/code-highlight.js`) меняйте только вместе с `line-height`/`font-size`
+  кода, иначе полосы разъедутся с номерами.
+- Полосы только визуальные: gutter лежит в `aria-hidden="true"` и ничего не
+  озвучивает.
+- `codeMarksHtml` и `codeLineNumbers` находятся в `app/code-highlight.js`;
+  `codeLineStart`/`insertCodeNewline` — в `app/code-render.js`.
+  Пересчёт идёт на каждый ввод без debounce. При отсутствии или сбое
+  `code-diff.js` полосы молча не появляются; при удалении всего кода gutter
+  скрывается и маркер удаления не виден; deleted-маркер 2px рисуется по всей
+  ширине gutter.
+
+---
+
+## 9. Панель промпта
+
+Промпт для нейросети живёт в отдельной модальной панели по центру экрана,
+а не в потоке страницы. `renderPromptTools` (`app/prompt-build.js`)
+возвращает `div.prompt-backdrop[hidden]` с вложенным `aside.prompt-panel`
+(`role="dialog"`, `aria-modal="true"`, `aria-labelledby`, тоже `hidden`), а
+не inline `.prompt-tools`; `renderScene` добавляет панель в конец разметки,
+а кнопку `#scene-ai-toggle` (`icon-button scene-ai-toggle`, inline SVG
+«искры») — в `.scene-title-row` справа от `h1#scene-title`. Логика
+открытия/закрытия — `app/prompt-panel.js`.
+
+- Подложка `position: fixed; inset: 0; z-index: 990` (ниже `.long-hint` 1000
+  и панели коммита 1002) — flex-центрирование по обеим осям с
+  `padding: 1rem` и тёмной полупрозрачной заливкой. Ширина панели —
+  `width: min(34rem, 100%)` при `max-width: 100%`, высота адаптивная:
+  `height: auto` и `max-height: min(38rem, calc(100vh - 2rem))` (ниже то же
+  значение с `100dvh`). Короткое содержимое не оставляет пустого места,
+  длинное упирается в предел; на ≤560px поля подложки и панели меньше.
+  Панель не позиционируется сама — место задаёт подложка.
+- Правило `.prompt-backdrop[hidden], .prompt-panel[hidden] {
+  display: none }` обязано побеждать `display: flex`, иначе скрытая панель
+  останется на экране. Единственный вертикальный скроллер самой панели —
+  `.prompt-panel-body` (`display: flex; flex-direction: column; gap:
+  0.75rem; flex: 0 1 auto; min-height: 0; overflow-y: auto`; шапка —
+  `flex: 0 0 auto`), он же в Firefox-списке общих скроллбаров из
+  `base.css`. В Chromium/WebKit общий `::-webkit-scrollbar` — 10px с
+  прозрачной рамкой 2px и `background-clip: content-box`; в Firefox —
+  `scrollbar-width: thin` и `scrollbar-color`. Шапка (h2 слева + иконочная
+  кнопка закрытия справа, `align-items: center`) и тело используют общий
+  `--prompt-panel-pad`; `.prompt-wish-field` держит label над textarea,
+  строка `.narration-actions` — статус слева и кнопку копирования справа,
+  `details.prompt-preview` — на всю ширину. Поле `#prompt-wish`,
+  предпросмотр `#prompt-preview`, статус `#prompt-status` и кнопка
+  `#copy-prompt` сохраняют id и прежнюю логику.
+- Текстовое поле растёт по строкам: `fitPromptWishHeight(input)` на
+  `input`, при открытии и на `resize` окна сбрасывает `height` в `auto` и
+  ставит `scrollHeight` плюс толщину рамки; собственного `max-height` у
+  поля нет, `resize: none`, `overflow-y: auto` — лишь страховка. Высоту
+  панели ограничивает только её `max-height`, поэтому прокручивается тело.
+  `onPromptPanelResize()` в открытом состоянии пересчитывает высоту
+  textarea, чтобы при переносе строк скроллбар оставался только у тела.
+- Состояние (пожелание, раскрытый предпросмотр) переживает закрытие и
+  повторное открытие, но не `renderRoute`/`render`: разметка пересоздаётся,
+  `resetPromptPanel()` вызывается в `renderRoute()`. Состояние держится в
+  `promptPanelState`; document-слушатели (keydown/pointerdown/click) и
+  window-resize для пересчёта textarea добавляются только на время открытия
+  и снимаются при закрытии/сбросе; динамического позиционирования по
+  кнопке нет. Открытие фокусирует `#prompt-wish` и блокирует прокрутку фона
+  (`body.prompt-panel-open` + компенсация `--prompt-scrollbar-w`).
+- Escape, крестик, toggle и клик по подложке возвращают фокус на кнопку.
+  Клик по подложке закрывает, только если pointerdown начался именно на
+  `.prompt-backdrop` (клик после выделения текста из панели её не
+  закрывает); программный click с `detail === 0` тоже закрывает.
+  Tab/Shift+Tab зациклены в пределах панели (`promptPanelFocusable`),
+  модальность заявлена `aria-modal="true"`. Обработчики и focus trap — в
+  `app/prompt-panel.js`, сборка текста — `buildScenePrompt()` в
+  `app/prompt-build.js` (проект, путь, метаданные, озвучка, текущий код,
+  правила, задача и формат ответа; у локального черновика — сообщение, что
+  исходника ещё нет). Копирование — `copyTextToClipboard`, при отказе
+  буфера раскрывается предпросмотр.
+- `PROMPT_PANEL_CLOSE_ICON_SVG` и `PROMPT_PANEL_X_SVG` дублируют одну
+  X-иконку (у закрывающей кнопки — alt-класс). AI-кнопка использует
+  `icon-button scene-ai-toggle` и inline SVG «искры». Панель — не
+  единственный overlay: при смене маршрута всё сбрасывается.
+
+---
+
+## 10. CSS, вёрстка и оформление
+
+### 10.1 Порядок CSS-модулей
+
+`index.html` подключает 19 отдельных `<link rel="stylesheet">` **в этом
+порядке**; это порядок каскада, а не просто список файлов:
+
+```text
+tokens, base, layout, page, badges, scenes, scene-details, narration, code,
+code-editor, comments, comment-content, history, responsive, overlays,
+commit-panel, commit-subject, commit-changes, commit-footer
+```
+
+(полные пути — `styles/<имя>.css`). `site/tests/styles.test.js` жёстко
+фиксирует порядок, требует, чтобы все CSS-файлы с диска были подключены
+ровно один раз, запрещает `style.css`, `@import`, несбалансированные
+скобки и модули ≥500 строк. `tests/helpers/site-styles.js` собирает CSS в
+порядке `<link>` из `index.html`; новые проверки должны читать его, а не
+хардкодить другой список.
+
+Модули — **непрерывные срезы** исходного каскада, поэтому тематических
+границ у них нет: общие правила лежат неожиданно. Примеры: `.button` и
+`.button-ghost` — в `code-editor.css`; `.icon-button` — в `code.css`;
+панель промпта — в `narration.css`; `pre`/`.tok-*`/`.code-block` — в
+`code.css`; футер, версия, тосты и радиальная смена темы — в `history.css`;
+мобильные `.commit-dialog`/`.commit-subject` и `z-index` `.site-toast` — в
+`commit-footer.css`; закреплённые метки и long-hint — в `overlays.css`;
+`overflow-wrap`-группа — в `history.css`. Не переставляйте модули «по
+смыслу» без проверки каскада и теста. Если добавляете scroll-контейнер,
+включите его в Firefox-список общих скроллбаров в `base.css` (иначе
+системный широкий скроллбар, как было у панели коммита до 0.10.4); список
+там хрупок (`@supports (-moz-appearance: none)`).
+
+Медиа-границы 860 и 560 продублированы между CSS и JS:
+`LAYOUT_NARROW = 860` (`app/state.js`) ↔ `responsive.css`; на 860 скрыты
+маркеры и sidebar становится колонкой. `COMMIT_PANEL_MOBILE = 560`
+(`app/state.js`) ↔ `responsive.css`/`commit-footer.css`/`narration.css`/
+`comment-content.css`; ещё 720 (только CSS, скрытие tagline) и 32px inset
+`COMMIT_PANEL_INSET` ↔ padding подложки. При правке брейкпоинта ищите и
+CSS, и JS.
+
+Краткая карта модулей:
+
+| Модуль | Что содержит |
+| --- | --- |
+| `tokens.css` | `:root`-переменные, тёмная тема, стили кода `soft`/`contrast`, `--scrollbar-thumb*`, `--code-line-height` |
+| `base.css` | `box-sizing`, `.visually-hidden`, html font-size, общие scrollbar-правила и Firefox-список, body/a/code |
+| `layout.css` | шапка, бренд, tagline, `.theme-toggle`, `.header-tools`, сетка `.layout`, sidebar/resizer, дерево навигации |
+| `page.css` | h1/h2, inline-edit, заголовок сцены, breadcrumbs, page-head, hero, stats, карточки и сетки, meta-comments |
+| `badges.css` | статусы, локальные метки, теги (редактирование), `.add-scene-row` |
+| `scenes.css` | status-control, `.scene-list`/`.scene-item`, перетаскивание, drop-маркеры |
+| `scene-details.css` | section-head/source-head, id-row, draft/danger actions, removed scenes |
+| `narration.css` | озвучка, локальные подсказки, prompt-панель целиком (см. §9) |
+| `code.css` | `pre`, `.tok-*`, `.code-block`, `.icon-button*`, fullscreen-каркас, `.code-scroll` |
+| `code-editor.css` | типографика textarea/pre, gutter, `.code-marks`, fullscreen-правила, `.button*`, `.code-style` |
+| `comments.css` | виджет: шапка, состояния, карточки, скелетоны, ответы |
+| `comment-content.css` | `.comment-md`, fenced-блоки, реакции, ссылки, CTA, мобильная подстройка |
+| `history.css` | overflow-wrap-группа, футер/версия, история, тост, notice, view-transition темы |
+| `responsive.css` | `@media` 860/720/560: layout, header, history |
+| `overlays.css` | `.card-pinned*`, `.badge-pinned`, `.long-hint` |
+| `commit-panel.css` | кнопка коммита, backdrop, dialog, шапка, форма, textarea, ввод |
+| `commit-subject.css` | трёхчастная строка темы, forced-colors, ширина type/scope/message |
+| `commit-changes.css` | summary, select-all, файлы, diff, excluded/warnings/result |
+| `commit-footer.css` | footer-gap/footer, кнопки, focus-visible диалога, mobile-правила диалога и темы, z-index тоста |
+
+### 10.2 Тема, размеры и общие правила
+
+- Тема — атрибут `data-theme` на `<html>`, кнопка `#theme-toggle` в шапке,
+  выбор в `localStorage` под ключом `theme` (через `storageKey(config, ...)`).
+  Радиальная анимация — View Transitions API
+  (`document.startViewTransition`), точка/радиус передаются через
+  `--theme-x/--theme-y/--theme-r`; в `history.css` есть
+  `@media (prefers-reduced-motion: reduce)`. Inline-скрипт в `<head>`
+  ставит `data-theme` и `data-code-style` до отрисовки — не удаляйте его.
+- `A.applyTheme`, `A.applyCodeStyle` и `A.attachThemeToggle` — в
+  `app/theme.js`; `readStoredCodeStyle`/`applyCodeStyle` — в
+  `app/code-highlight.js`. Ключи читаются через `identity.storageKey`, а не
+  захардкоженным именем.
+- Ширина сайдбара: 180–480px, default 280; общая ширина `.layout`:
+  720–1800px, default 1200, на ≤860px маркеры скрыты. `sidebarWidth`,
+  `layoutWidth`. Перетаскивание сохраняет значения; `updateLayoutLineX`
+  считает координату fixed-линии для resizer'ов. `layoutWidth` на окнах
+  шире 860 временно зажимается до `innerWidth - 48`, но сохранённое
+  значение не меняется (см. долг).
+- Панель коммита: default 780×720, min 420×320, inset 32px, mobile 560.
+  `commitPanelDefaultSize()` в `app/commit-panel-size.js` обязан совпадать с
+  CSS; иначе закрытие запишет CSS-размер как выбор пользователя.
+- Общая группа переноса длинных слов (`overflow-wrap: anywhere`) — в
+  `history.css`: `.scene-item`, `.breadcrumbs`, `.scene-nav`, `.comments`,
+  `.comment-md`, `.comment-byline`, `.comment-title`, `.comment-tag`,
+  `.comment-head`, `.card`, `.removed-scenes`, `.history-item`. Новый
+  контейнер с пользовательскими заголовками/описаниями/путями добавьте в
+  неё, иначе длинное слово без пробелов даст горизонтальный скролл. Ссылки
+  дерева навигации (`.nav-* > a`) в группу не входят намеренно: они
+  обрезаются с многоточием. Chrome задаёт `[contenteditable]` собственный
+  `overflow-wrap: break-word`; явный `anywhere` для редактируемых текстов —
+  не дубль.
+- Обычные `pre` (предпросмотр промпта, код-оригинал) имеют `max-height:
+  560px; overflow: auto`; комментарии перекрывают это только для
+  `.comment-code-block > pre` и переносят строки. Ширина `#prompt-preview`
+  держится на `pre { overflow: auto }` — не убирайте общее правило и не
+  расширяйте перекрытие комментариев на предпросмотр.
+- Длинные подсказки — `data-longhint`, один `.long-hint` (z-index 1000,
+  `pointer-events: none`) в `overlays.css`; логика в `app/long-hints.js`.
+  На touch после показа подсказки первый click гасится (capture,
+  preventDefault/stopPropagation), чтобы долгое нажатие не открывало
+  фрагмент; нужен второй тап. `positionLongHint` считает позицию синхронно
+  в момент показа; при поздней загрузке шрифта подсказка может сместиться.
+  Нативные `title` в дереве навигации заменены JS-подсказкой — без JS
+  полный текст обрезанной подписи недоступен (сайт без JS и так не
+  работает).
+
+---
+
+## 11. Тесты и helpers
+
+Тесты — `site/tests/*.test.js` на встроенном `node:test`, без внешних
+зависимостей. Запуск из корня: `node --test` (в Node 20+; в PATH может не
+быть, тогда полный путь к `node.exe`), либо `npm test` (в `package.json`
+это `node --test`). CI (`.github/workflows/ci.yml`) выполняет
+`python tools/check_data.py`, `python tools/build_site.py --check` и
+`npm test` на Node 20; `.github/workflows/pages.yml` собирает и публикует
+сайт. Сейчас 160 тестов.
+
+Структурные тесты:
+
+- `app-modules.test.js` — точный порядок 56 частей перед `app.js`, все
+  `app/*.js` достижимы и наоборот, IIFE/`"use strict"`/namespace, синтаксис
+  `vm.Script`, `/site` <500 строк, загрузка без DOM, каждый объявленный
+  `function`/`var` есть в `LEARNING_APP`, getter-состояние, безопасность
+  `require("../app.js")`;
+- `comments-modules.test.js` — порядок 15 частей, все файлы с диска, лимит
+  строк, точный публичный API, Node и браузерный режимы без DOM;
+- `patch-modules.test.js` — порядок 19 частей, все файлы с диска, лимит
+  строк, публичный API/константы/типы, ошибка о недостающей части,
+  `formatSubject`/`normalizeScope`/`sceneInfo`/`fileName`;
+- `styles.test.js` — порядок 19 CSS-модулей, все CSS с диска, `<500` строк,
+  без `@import`, целые правила, CSS-контракт счётчика комментариев;
+- `integration.test.js` — синтаксис и порядок скриптов, `config.js`,
+  согласованность версии с `package.json`/`comments.js`/`CHANGELOG`,
+  отсутствие старой системы comments.json и старых счётчиков в `data.js`.
+
+Функциональные тесты покрывают: `identity` (миграция, бренд, ключи,
+подпись патча), `code-diff`, `code-copy`, `code-fullscreen`, `code-gutter`,
+`comment-code-copy/css`, `issue`, `markdown`, `mount`, `view`, `cta`,
+`client-cache`, `client-requests`, `counts`, `page`, `prompt-panel`,
+`scene-order`, `commit-drafts`, `commit-local`. Многие UI-проверки —
+статический regex по исходникам/DOM-строкам, а не запуск браузера.
+
+Helpers:
+
+- `tests/helpers/app-source.js` — `readSite`, `scriptSources` (извлекает
+  `<script src>` из `index.html` в порядке документа), `appSources`
+  (`{bootstrap:"app.js", parts:[...]}`), `readAppSource` (части +
+  bootstrap), `loadAppParts` (VM-контекст без DOM, `window === globalThis`,
+  выполняет части по порядку), `loadAppSource` (плюс bootstrap). Каждый
+  вызов даёт свежий контекст; тесты не тащат состояние друг из друга. Им
+  пользуются `app-modules`, `integration` и большинство UI-тестов.
+- `tests/helpers/site-styles.js` — `stylesheetHrefs`, `stylesheetFiles`,
+  `readLinkedStyles`; читает `<link rel=stylesheet>` из `index.html`,
+  отклоняет внешние/выходящие за `site/` ссылки, склеивает модули ровно с
+  пустой строкой между файлами.
+- `tests/helpers/patch-api.js` — `patchSources`, `loadPatchSandbox`,
+  `loadPatchApi`: VM-загрузка частей и агрегатора в браузерном режиме без
+  CommonJS, свежий контекст.
+- `tests/helpers/client-fixtures.js` — `makeStorage`, фейковый fetch,
+  контекст страницы и результат комментариев для `client-*`, `mount`,
+  `counts`; `tests/helpers/comment-code-fixtures.js` — минимальный фейковый
+  DOM fenced-блока, контейнер с обработчиками, тики.
+
+**Почему helpers, а не копипаста:** структурные тесты хрупки, если каждый
+заново парсит `index.html` или вручную перечисляет модули; helper — единый
+источник порядка. Предпочитайте проверять реальный API через
+`loadAppParts`/`loadPatchApi`/фикстуры, а не новые regex по тексту. Но
+текущий набор UI-тестов всё равно в основном статический (§12).
+
+---
+
+## 12. Известный технический долг и ловушки
+
+Это уже известные места, а не задачи. Не исправляйте их попутно, только по
+отдельной просьбе — иначе diff расползётся. Пункты — предупреждения
+будущим агентам; если берётесь, проверяйте актуальность по коду.
+
+### 12.1 Модульная структура, namespace и версия
+
+- **Порядок classic-скриптов — контракт.** Новую часть `app/` добавляют в
+  `site/app/`, `index.html` и `PARTS` в `app-modules.test.js`; часть без
+  подключения не загрузится, а лишний файл на диске ломает структурный
+  тест. Для `comments/`/`patch/` нужно ещё имя в namespace, `REQUIRED` и
+  Node-`require` агрегатора. `app`-части не UMD; `comments`/`patch` — UMD.
+- **`LEARNING_APP` экспортирует ~560 ключей.** Изменяемое состояние
+  доступно через enumerable getter/setter; копировать мутабельные значения
+  (`var x = A.someState`) нельзя, иначе получите устаревший снимок. Ленивые
+  DOM-getter'ы нельзя вызывать до появления DOM. Рантайм-граф вызовов
+  `A.fn` имеет циклы — это осознанный компромисс, а не циклы загрузки.
+- **Версия дублируется** в `package.json`, `site/config.js` и
+  `site/comments.js` (агрегатор, поле `version`); `integration.test.js`
+  синхронизирует их и требует запись текущей версии в `CHANGELOG.md`. При
+  смене версии правьте все три места и журнал. Когда-нибудь стоит вынести
+  версию в один источник, но текущие тесты ждут именно этих полей.
+- **Наследие namespace:** `legacyStoragePrefixes` содержит
+  `learningVisualization`; миграция копирует все старые ключи. Старые ключи
+  кеша комментариев/других исчезнувших форматов могут скопироваться под
+  новый namespace и остаться мусором — они не читаются. Это не ошибка
+  миграции, а её универсальность.
+- **`<title>` на главной** статически содержит подзаголовок («Scenebook —
+  открытые видео-конспекты»), а `setTitle("")` возвращает просто бренд.
+  Историческая несогласованность: при гидратации заголовок главной
+  меняется. Не считайте статический `<title>` эталоном.
+- **Версия в подвале** (`#site-version`) показывает `v<version>` ссылкой на
+  `site/CHANGELOG.md`, если заданы owner/repo/branch; при отсутствии
+  конфига — просто текст. `updateVersionFooter` в `theme.js`. Ссылка на
+  CHANGELOG — не ссылка на релиз GitHub.
+- **`plan-scenes.js` — 372 строки**, `tests/counts.test.js` — 489; лимит
+  теста <500. Перед добавлением кода в них разрезайте: новые проверки
+  счётчиков выносите в отдельный тест/хелпер, сцены — на отдельные фазы.
+- **Хрупкие source-regex тесты.** Большинство UI-фич (fullscreen, gutter,
+  AI-панель, копирование в комментариях, счётчики) проверяется статическими
+  regex/DOM-строками по исходникам, а не запуском браузера. Поэтому и
+  существуют helpers: не дублируйте парсинг `index.html` и не переставляйте
+  код, не обновив regex. Для нового поведения по возможности используйте
+  `loadAppParts`/`loadPatchApi` и реальные функции.
+
+### 12.2 CSS-каскад и вёрстка
+
+- **Порядок CSS-модулей — контракт каскада**, закреплён
+  `tests/styles.test.js`. Границы модулей — непрерывные срезы исходного
+  файла, поэтому общие правила лежат в неожиданных местах (`.button` — в
+  `code-editor.css`, `.icon-button` — в `code.css`, панель промпта — в
+  `narration.css`). Не переставляйте модули без причины и проверки
+  каскада. Медиа-границы 860/560 дублируются в CSS и JS (см. §10).
+- Нет страничного скоупа: правила страницы фрагмента цепляются за id и
+  классы (`#scene-title`, `.source-head`), часть классов общая с другими
+  страницами. У страницы предмета своего класса тоже нет:
+  `#subject-title`, `#subject-description` и `.subject-danger-row`
+  цепляются к глобальным селекторам. Класс страницы на контейнере контента
+  упростил бы CSS.
+- Вертикальный ритм частично задан «соседними» правилами: у flex-обёрток
+  (`.source-head`) `margin` заголовка не схлопывается наружу, поэтому зазоры
+  пришлось задавать контейнеру. Глобальный `h1` использует
+  `--space-heading`, но часть отступов всё ещё литералы (`.add-scene-row`
+  1.25rem, `.subject-danger-row` 2rem) вместо переменных.
+- `.section-head h2` фактически перекрыт `.source-head h2 { margin: 0 }` —
+  правило-кандидат на удаление после проверки. Часть отступов опирается на
+  браузерные `margin` у `<p>`: CSS-reset нет, поэтому исторически
+  появлялись ручные подгонки (`.scene-edit-hint`).
+- `.site-version` использует `!important` — хрупко к смене шрифтов.
+- Группа `overflow-wrap: anywhere` в `history.css` — ручной список. Новый
+  контейнер с заголовками/описаниями/комментариями/путями нужно добавить в
+  неё. Chrome задаёт `[contenteditable]` свой `overflow-wrap: break-word`;
+  явный `anywhere` для редактируемых текстов — не дубль. Ссылки навигации
+  `.nav-*` намеренно не входят — они обрезаются с «…».
+- `#prompt-preview` держится на `pre { overflow: auto }`: убери общее
+  правило — вернётся горизонтальный скролл. Это про обычные `pre`;
+  `.comment-code-block > pre` в комментариях перекрывает общее правило
+  (`max-height: none; overflow: visible`) и переносит строки — не
+  расширяйте это перекрытие на предпросмотр.
+- Нет постоянной проверки вёрстки на переполнение (`scrollWidth`) и на
+  смещение текста при входе в правку: сейчас это проверяется временными
+  харнессами, которые удаляются.
+- `<input>` id фрагмента не переносит длинное значение по природе
+  элемента: поле прокручивает его внутри, а при сохранённом длинном id
+  растягивается на всю колонку.
+- `.scene-list { margin: 1.25rem 0 }` перекрывает зазор после `h2` на
+  странице конспекта: между «Фрагменты» и списком 20px вместо 12px
+  (`--space-heading`). `.subject-danger-row` использует литерал 2rem вместо
+  `var(--space-section)`, у `.removed-scenes` свой вертикальный ритм
+  (`margin: 1.25rem 0`), не привязанный к переменным. Отдельного класса
+  страницы у предмета нет; зазор сетки конспектов задаёт `.subject-grid`,
+  а `#subject-title`/`#subject-description` остаются глобальными id.
+- `.card-pinned-draft` резервирует 10.25rem под «черновик в браузере»: на
+  карточке шириной 260px под текст остаётся около 76px, длинные названия
+  ломаются на узкой сетке. Закреплённые метки держатся на магических
+  отступах: `.card-pinned` — 5.75rem, `.card-pinned-draft` — 10.25rem; при
+  смене формулировки/локализации пересчитывать вручную.
+- `.badge-pinned` в списке фрагментов не имеет собственных CSS-правил:
+  положение задают `.scene-head` и `.scene-badges`, а класс нужен только для
+  единообразия с карточками — не считайте его рабочим селектором.
+- `.page-head-link` держится на магическом
+  `max-width: calc(100% - 8rem)`: на 320–360px ссылка переносится на 2–3
+  строки, а при общей ширине 720px и панели 480px — до 6–7, оставаясь
+  справа в первой строке. `align-items: flex-start` в `.page-head` (вместо
+  `baseline`) даёт расхождение базовых линий крошек и ссылки примерно на
+  1.8px; всплывёт при смене шрифта/размера ссылки.
+- В навигации `.nav-home` не получает `.active`; ссылки «История действий» и
+  «Все предметы» стоят вне `<ul>`, а счётчик истории помечен
+  `aria-hidden="true"` — скринридер не озвучивает число записей.
+- `.theme-toggle` в шапке — flex-элемент с `flex-shrink: 1` по умолчанию
+  (собственного `flex: 0 0 auto` нет, в отличие от `.brand`): на ширине
+  около 600px tagline забирает место, кнопка сжимается примерно с 36.8 до
+  28px. Видимая линия маркеров общей ширины (`.layout-resizer::after`)
+  привязана к центру вьюпорта, а зона захвата занимает всю высоту
+  `.layout`: на длинной странице они не совпадают. При `position: fixed`
+  координату X линии считает JS (`updateLayoutLineX`,
+  `--layout-line-x`), а не CSS-проценты.
+- Общая ширина страницы (`layoutWidth`) хранится в пикселях. На окнах шире
+  860px она временно зажимается до `innerWidth - 48`, поэтому при
+  уменьшении окна сохранённое значение остаётся прежним, а видимая ширина
+  меньше; после увеличения восстанавливается. На ≤860px маркеры скрыты, и
+  `.layout` занимает всю ширину. При перетаскивании маркера в зажатом
+  состоянии в `localStorage` попадает уже зажатое значение.
+- `.scene-meta` (путь фрагмента) переносится только благодаря
+  унаследованному `overflow-wrap: anywhere` от `.scene-item`; при выносе из
+  плашки длинный путь снова распрёт колонку.
+- Firefox-список общих скроллбаров в `base.css` — ручной список селекторов
+  в `@supports (-moz-appearance: none)`: новый прокручиваемый контейнер
+  нужно добавлять туда же. Сам тест движка через `-moz-appearance` хрупок
+  — стоит заменить на
+  `@supports (scrollbar-width: thin) and (not selector(::-webkit-scrollbar))`,
+  когда появится отдельная задача. У `.commit-textarea` нет
+  `overscroll-behavior: contain`.
+- `scrollbar-width: thin` в Firefox и 10px `::-webkit-scrollbar` в
+  Chromium/WebKit дают разную ширину, поэтому любая геометрия на gutter
+  различается по движкам (см. §12.7, §12.9).
+### 12.3 Локальные данные, черновики и скрытые объекты
+
+- `readStore` кеширует разобранные значения и возвращает общий объект, а не
+  копию. `writeStore` и `removeStoreKey` инвалидируют только переданный
+  ключ, `storage`-событие — весь кеш. Прямая запись в `localStorage` в обход
+  этих функций оставит кеш устаревшим, если ключ читается через `readStore`;
+  `applyActionChanges` после прямых `setItem`/`removeItem` сам вызывает
+  `invalidateStoreKey`. Не мутируйте объект из `readStore` без последующей
+  записи — иначе изменение останется только в памяти.
+- `storeConspectMeta` почти дословно повторяет `storeSceneMeta`, а
+  `renderConspectMetaHint` — `renderSceneMetaHint`; три обработчика сброса
+  (метаданные фрагмента/конспекта/теги) устроены одинаково. С появлением
+  `storeSubjectMeta`, `renderSubjectMetaHint` и `attachSubjectMetaEditing`
+  это уже третья почти дословная копия логики; напрашивается общий helper
+  хранилища, подсказки и сброса.
+- Правка тегов держится на модульных `activeTagText`/`suppressTagRender` и
+  ручном пересчёте `data-tag-index` (`reindexTagWrappers` в `app/tags.js`):
+  обход отложенного `setTimeout(render, 60)`, хрупкий при добавлении новых
+  действий. Новый тег при создании не получает `role`, `tabindex` и
+  `aria-label`, в отличие от уже отрисованных плашек: клавиатурой к нему не
+  перейти.
+- `onEmpty` в общем inline-редакторе означает разное: у конспекта пустой
+  ввод сбрасывает правку к данным из `data.js`, у фрагмента — просто
+  отменяет ввод. У предмета пустой ввод тоже сбрасывает правку к `data.js`,
+  так что несогласованность затрагивает и предметы. Поведение стоит
+  унифицировать или описать в интерфейсе.
+- Сброс `storeSceneMeta`, `storeConspectMeta` и `statusOverrides` оставляет
+  в `localStorage` пустой `{}`, а теги удаляют ключ целиком (`writeTagStore`)
+  — очистка несогласована. `subjectMetaEdits` ведёт себя как первые три:
+  сброс оставляет `{}` вместо удаления ключа.
+- `localScenes`/`localSubjects`/`localConspects` не синхронизируются между
+  вкладками: вкладка перезаписывает ключ целиком при создании/удалении,
+  чужие изменения видны только после перезагрузки. То же у
+  `removedScenes`, `removedSubjects`, `sceneOrder` (и локального порядка);
+  `storage`-событие только чистит кеш чтения и пересчитывает кнопку
+  коммита, данные не перезагружает.
+- При коллизии id `mergeLocalScenes()` выдаёт черновику новый id и путь уже
+  после того, как `sceneOrder` был сохранён со старым `file`: запись в
+  списке порядка становится «мёртвой» и просто игнорируется при сортировке,
+  очистки устаревших записей нет. `mergeLocalConspects` и
+  `mergeLocalSubjects` при коллизии тоже выдают новый `local-N` и сразу
+  перезаписывают ключ: старые hash-ссылки перестают открывать объект, а
+  `localScenes`/`sceneOrder`/`removedScenes` и правки по старому `dir`
+  остаются сиротами.
+- Правки заголовка/описания черновика конспекта живут не в
+  `localConspects`, а в `conspectMetaEdits` по ключу `dir`: `storeLocalConspect`
+  пишет в `localConspects` только при создании, поэтому источник правды
+  раздвоен, а удаление чистит оба места. У локального предмета так же:
+  `localSubjects` хранит значения на момент создания, правки — в
+  `subjectMetaEdits`.
+- `hasSubjectLocalEdits` считает любой черновик конспекта правкой предмета
+  (`conspect.local`), поэтому карточка реального предмета на главной
+  получает «изменён», хотя внутри только черновик конспекта, который сам
+  помечен «черновик в браузере».
+- Очистка при удалении разрослась и дублируется: `cleanConspectLocalData`
+  и `cleanLocalSubjectData` (обе в `app/local-cleanup.js`) перечисляют почти
+  одни и те же ключи (`localScenes`, `sceneOrder`, `removedScenes`,
+  `conspectMetaEdits`, `conspectTagEdits`, `statusOverrides`,
+  `narrationEdits`, `codeEdits`, `sceneMetaEdits`), а у предмета ещё
+  `localConspects` и `subjectMetaEdits`. Новый ключ легко добавить только в
+  одну функцию; нужен тест-список ключей, проверяющий оба пути очистки.
+- `mergeLocalScenes()` перезаписывает `localScenes` в `localStorage` при
+  каждой загрузке страницы (нормализация), даже если ничего не изменилось, —
+  лишняя запись. `applyRemovedScenes()` и `applyRemovedSubjects()` при
+  каждой загрузке с непустым стором заново нормализуют и перезаписывают
+  ключ; тот же паттерн у `mergeLocalSubjects`/`mergeLocalConspects`.
+- `nextScenePrefix()` считает только видимые фрагменты (`conspect.scenes`
+  после скрытия), поэтому новый черновик может получить тот же числовой
+  префикс, что и скрытый. После возврата `applySceneOrder()` при
+  сохранённом порядке перенумеровывает id, и старые ссылки перестают
+  совпадать. При 100 и более фрагментах `nextScenePrefix()` вернёт
+  трёхзначный префикс, а `tools/check_data.py` допускает ровно две цифры.
+- Кэш скрытых фрагментов — рантайм-переменная `removedSceneCache`,
+  привязанная к `scene.file`; в `removedScenes` хранятся только пути. После
+  перезагрузки объекты собираются заново из `data.js`, а если файл
+  переименован/удалён из данных, запись молча отбрасывается и восстановить
+  фрагмент из интерфейса нельзя.
+- Для реального фрагмента тоже используется класс `.draft-actions` (рядом с
+  кнопкой «Удалить фрагмент»), хотя по имени он относится только к
+  черновику; общий `.scene-actions` был бы понятнее.
+- Удаление черновика и скрытие реального фрагмента используют нативный
+  `window.confirm` без своего диалога и корзины: подтверждение стирает
+  черновик, а реальный фрагмент скрывается только в этом браузере. Тот же
+  `window.confirm` — при очистке истории (`attachHistoryActions`) и
+  скрытии/удалении предмета; единого диалога нет, а очистка истории сама в
+  историю не попадает и не отменяется.
+- Жизненный цикл черновика (создание, коллизия id, удаление последнего с
+  очисткой ключа, вёрстка на 420px) проверяется временными headless-
+  харнессами; постоянных UI-тестов нет. `removed-scenes` переиспользует
+  класс и разметку `.removed-scene`, хотя по имени они относятся к
+  фрагментам; сценарий проверяется временными `_tmp`-харнессами.
+- Предметы: `attachAddSubject` сразу создаёт черновик «Новый предмет» и
+  уводит на его страницу без подтверждения — случайное нажатие уже меняет
+  `localSubjects` и историю. `restoreRemovedSubject` возвращает предмет по
+  алфавиту, исходный индекс не хранится, поэтому позиция после возврата
+  может отличаться. `mergeLocalSubjects` при коллизии выдаёт новый id и
+  ломает прямые hash-ссылки. `writeLocalSubjectsStore` не валидирует
+  содержимое, `normalizeLocalSubject` при загрузке оставляет только `id`,
+  `title`, `description`: новые метаданные пропадут, пока не добавлены в
+  whitelist. `hideSubject`/`deleteLocalSubject` вызывают `setSceneHash`
+  (`history.replaceState`): после скрытия/удаления «Назад» не возвращает на
+  страницу. `attachRestoreRemovedSubjects` читает `removedSubjectCache`
+  напрямую и не проверяет актуальность DOM: кнопка из устаревшей разметки
+  молча ничего не сделает.
+
+### 12.4 Порядок фрагментов
+
+- Перетаскивание меняет порядок локально: числовые префиксы id и пути
+  пересчитываются в браузере, файлы в `data/` не переименовываются до
+  коммита. После пересборки `data.js` в другой вкладке/на другом устройстве
+  порядок снова исходный, пока перестановка не закоммичена. После
+  перенумерации старые прямые hash-ссылки ведут на другой фрагмент: id —
+  часть маршрута. Постоянных ссылок на переставленные фрагменты нет.
+- Порядок меняется только мышью (нативный HTML5 Drag and Drop): клавиатурного
+  или доступного альтернативного перемещения нет; номера пересчитываются,
+  но не анонсируются вспомогательным технологиям. `sceneOrder`
+  перезаписывается целиком при каждом перетаскивании и сбросе; изменения из
+  другой вкладки видны только после перезагрузки.
+- После локальной перенумерации (до коммита) ссылка «Открыть на GitHub»
+  строится по текущему пути с новым префиксом, а файлы в `data/` остаются со
+  старыми: ссылка ведёт на несуществующий путь. Коммит перестановки
+  переименовывает файлы (`rename`), но старые hash-ссылки и привязка Issue
+  к `scene.file`/`page_id` после этого перестают находиться; патч не
+  обновляет Issue и `README.md` (таблица «Структура» с путями остаётся
+  старой). Панель предупреждает об этом.
+- Переименования порядка в панели заблокированы и входят в патч группой:
+  снять их по одному чекбоксом нельзя (только «Сбросить»). `filterEdits`
+  для конспекта с порядком игнорирует выбор отдельных правок сцен — иначе
+  переименование и правка метаданных могли бы разойтись.
+- `sceneOrder` хранит только видимые файлы, а `plan` сортирует все сцены из
+  `data.js`, включая скрытые локально: при перестановке с скрытым
+  фрагментом он уходит в конец и тоже переименовывается. Сценарий не
+  проверялся отдельно.
+- Порядок хранится в `sceneOrder` (список `file`), а `_baseOrder` и
+  `_orderPrefix` — рантайм-поля прямо на объектах сцен, не часть данных. В
+  `localScenes` они не попадают только потому, что черновик сохраняется до
+  вызова `applySceneOrder`, а при загрузке записи нормализуются; связка
+  держится на порядке вызовов и хрупка. Метка «изменён» и подсказка о
+  порядке сравнивают текущий порядок с `_baseOrder` (`site/scene-order.js`),
+  поэтому без заполненного `_baseOrder` перестановка молча считается
+  отсутствующей.
+- `_orderPrefix` скрытого фрагмента устаревает, пока он скрыт: видимые
+  перетаскиваются, `moveSceneFile()` перезаписывает `sceneOrder` без него.
+  При возврате фрагмент вставляется по старому `_orderPrefix`, а
+  `applySceneOrder()` меняет префиксы — старая прямая hash-ссылка может
+  перестать открывать его. После возврата при сохранённом порядке старые
+  ссылки ломаются и из-за перенумерации.
+### 12.5 История действий
+
+- `performAction` не транзакционен: `render()`, `setSceneHash` и
+  `window.scrollTo` стоят внутри обёртки, поэтому исключение после записи в
+  `localStorage`, но до `recordAction`, оставит данные без записи истории и
+  без отмены.
+- `performAction` на каждое действие читает все ключи namespace сырыми
+  строками (`snapshotActionStores`), хотя «грязных» ключей нет; при больших
+  `localScenes` и `codeEdits` это заметное копирование на каждую правку.
+  `trimActionList` оставляет минимум одну запись даже при превышении
+  `HISTORY_MAX_BYTES`: одна очень большая правка кода может выйти за лимит.
+- Запись истории хранит `href` и `object` на момент действия: после
+  переименования, скрытия или удаления ссылка записи может вести на другую
+  или несуществующую страницу. `actionRefHref` пересчитывает адрес только
+  при наличии `ref`, а сохранённый `href` рендерится как есть. Отменяется
+  только последняя запись (`undoLastAction`); произвольная отмена из
+  середины не поддерживается — решение осознанное.
+- `routeIsValid` считает валидным адрес скрытого предмета только без
+  конспекта и фрагмента (`!parts[2] && findRemovedSubject(...)`), хотя
+  `render()` рисует страницу скрытого предмета и на вложенном маршруте;
+  после отмены с такого адреса уводит на `#/`.
+- Очистка названия или описания предмета, которое не правилось (`onEmpty`
+  вызывает `storeSubjectMeta` с пустой строкой), создаёт запись-пустышку в
+  истории: `writeStore` записывает `subjectMetaEdits: {}`, изменение
+  попадает в снимок, хотя правки не было. `subject-create` и
+  `conspect-create` в истории хранят `href` на `#/subject/local-N` или
+  `#/subject/<s>/local-N`, которых после отмены уже нет; это безопасно только
+  потому, что redo-записи не рендерятся.
+- Ctrl+Z-перехват считает редактируемыми все `[contenteditable]`, включая
+  `contenteditable="false"`, поэтому в таком блоке отмена не сработает;
+  будущие кастомные редакторы без `contenteditable` в селектор
+  `editableTarget` не попадут. `deleteLocalConspect` уводит на страницу
+  предмета через `setSceneHash` (`history.replaceState`): после удаления
+  черновика кнопка «Назад» не возвращает на его страницу — та же проблема,
+  что у скрытия/удаления предмета.
+- `rehydrate()` полностью пересобирает `data.subjects` из `historyBaseData`
+  и заново вызывает `mergeLocalSubjects`, `mergeLocalConspects`,
+  `mergeLocalScenes`, `applyAllSceneOrders`, `applyRemovedScenes`,
+  `applyRemovedSubjects` на каждую отмену. Порядок вызовов и снимок
+  `historyBaseData` (до merge) хрупки: новый источник данных легко забыть
+  подключить, и он не переживёт отмену.
+- `localSubjects` и `removedSubjects` (как и остальные локальные ключи) не
+  синхронизируются между вкладками: каждая перезаписывает ключ целиком.
+- Сквозного теста на связку «история ↔ очистка при удалении» нет:
+  `conspect-create`, `conspect-delete` и `subject-delete` меняют сразу до
+  девяти ключей, и пропущенный ключ в `cleanConspectLocalData` или
+  `cleanLocalSubjectData` обнаруживается только вручную после отмены и
+  повтора.
+
+### 12.6 Панель коммита
+
+- Нативная ручка `resize: both` недоступна с клавиатуры; двойного клика и
+  кнопки сброса размера нет — вернуть 780×720 можно только перетаскиванием.
+  Панель центрируется flex-ом, поэтому при перетаскивании угла ручка
+  отстаёт от курсора примерно на половину дельты: край движется вдвое
+  медленнее.
+- Отпускание указателя над подложкой после resize — штатный сценарий,
+  поэтому клик по backdrop требует `pointerdown` на самой подложке и особый
+  случай `detail === 0` для программного `.click()`. Это не костыль: без
+  проверки панель закрывается при отпускании ручки и ломает программное
+  закрытие.
+- Размер, минимум, отступ и брейкпоинт (780×720, 420×320, 32px, 560px)
+  продублированы в CSS и в `app/state.js`/`app/commit-panel-size.js`.
+  `commitPanelDefaultSize()` обязан совпадать с CSS: иначе закрытие панели
+  запишет CSS-размер как «выбор пользователя». При правке CSS
+  синхронизируйте константы. `commitPanelSize` в приватном режиме или при
+  ошибке `setItem` применяется, но после закрытия теряется. Значения из
+  хранилища не проверяются на минимум/максимум — их клампят только при
+  применении.
+- Блок «Не войдут в патч» не перерисовывается сразу после первой записи
+  `commitPanelSize`: он обновляется только при следующем открытии или
+  пересчёте. Текст «Оформление» в `patch/plan-excluded.js` перечисляет тему,
+  ширины и стиль кода, но не размер/высоту панели коммита.
+- `.commit-diff` сохраняет собственный вертикальный скролл (`max-height:
+  320px; overflow: auto`) — осознанное исключение из правила «одна
+  прокручиваемая поверхность». Колесо у края diff'а переходит на общую
+  прокрутку, но буквально правило не выполняется; при строгом понимании
+  `max-height` надо убрать.
+- Автораздел (`commitScopeFromPaths`/`COMMIT_SCOPE_TOPS`) содержит ветки
+  `site`, `tools`, `.github` → `ci` и корневые `*.md` → `docs`, недостижимые
+  из текущего патча: план даёт только `data/**` и `site/data.js`. Ветки
+  оставлены под будущее расширение; такие разделы вводят вручную.
+- `commitSubjectState` получает нормализованное сообщение через
+  `formatSubject("", rawTitle)`: публичного `patchSubject` нет, проверка на
+  пустоту зависит от семантики «вызов без типа». Значение по умолчанию или
+  обязательный аргумент тихо сломают счётчик и «Коммит».
+- Лимиты продублированы: `SUBJECT_LIMIT`/`COMMIT_SUBJECT_LIMIT` (72),
+  `SCOPE_LIMIT`/`COMMIT_SCOPE_LIMIT` (20), `maxlength="20"` в
+  `index.html`. `scopeLimit` экспортируется, но app читает его только для
+  `maxlength`, а запасной `commitNormalizeScope` режет по собственной
+  `COMMIT_SCOPE_LIMIT`. `normalizeScope` считает 20 code points, а нативный
+  `maxlength` и счётчик темы — UTF-16 units: на эмодзи границы расходятся,
+  поле принимает меньше 20 видимых символов, чем обещает лимит.
+- Фокус-интент понимает только чекбокс и `summary`: новый фокусируемый
+  элемент в строке файла молча потеряет фокус после перерисовки. У якоря
+  прокрутки нет fallback, если `data-path` исчез (достижимо для
+  синтетической строки `site/data.js`), а `commitScrollSurface()` определяет
+  поверхность по переполнению и не делит брейкпоинт с
+  `COMMIT_PANEL_MOBILE`.
+- Проверка панели на снимке без `data/` даёт ложные ошибки:
+  `build_site.py --check` сообщает «site/data.js устарел», а
+  `check_data.py` — «в data/ пока нет ни одного предмета». QA панели —
+  только на полном checkout.
+- На узком desktop-окне или в headless панель на ≤560px занимает ширину
+  content-box подложки (например, 390px при окне 400px) из-за классического
+  10px скроллбара; на реальном мобильном с overlay-скроллбарами будет
+  400px. Это не регрессия, но учитывайте в проверках.
+- Кнопка коммита переиспользует класс `.theme-toggle` ради высоты, рамки и
+  радиуса: общего класса кнопок шапки (`.header-button`) нет, поэтому
+  правка кнопки темы задевает и кнопку коммита. У неё видимая подпись,
+  `aria-label`, `title` и `data-longhint` заданы порознь; `title` дублирует
+  подпись, начальное значение в `index.html` перезаписывается из
+  `syncCommitButton` — формулировки легко рассинхронизировать, их стоит
+  вынести в константы.
+- Подсветка diff'а построчная: многострочные строки Python и шаблонные
+  литералы/блочные комментарии JS токенизируются по одной строке, поэтому
+  продолжение конструкции остаётся без цвета; JSON и JS разбираются
+  regexp-токенизаторами, а не парсером; строка без маркера `+`/`-`/пробел
+  (битый diff) выводится без знака, а пустая строка вне формата `patch.js`
+  имеет нулевую высоту.
+- В `forced-colors` нативный select показывает текст option, обрезанный по
+  ширине контейнера типа (9.6ch): полная подпись видна только в раскрытом
+  списке и в note под строкой. Это осознанный компромисс. Широкое правило
+  `.commit-dialog :focus-visible` рисует прямоугольную рамку всем
+  фокусируемым элементам панели; инлайн-редакторы вынуждены перебивать его
+  селектором с большей специфичностью
+  (`.commit-dialog .commit-subject :focus-visible { outline: 0 }` с возвратом
+  системной рамки в `forced-colors`). Новый инлайн-редактор без такого
+  переопределения получит рамку. `.commit-subject-scope` и
+  `.commit-subject-message` исторически несут `outline: none`, но оно не
+  перебивало правило диалога из-за специфичности: объявления избыточны и
+  вводят в заблуждение.
+- На ≤560px у `.commit-dialog` остаётся собственный
+  `scrollbar-gutter: stable`, хотя прокручивается `.commit-backdrop`:
+  мобильная панель теряет ещё 10px ширины (помимо полосы подложки), и
+  верхняя граница подвала не доходит 10px до правого края. Лечится
+  `scrollbar-gutter: auto` в мобильном блоке, но это меняет ширину мобильной
+  панели. Горизонтальные отступы асимметричны: справа 20px padding + 10px
+  gutter = 30px против 20px слева; выравнивание требует зашитого числа,
+  равного ширине ползунка. Ширина 10px задана только в
+  `::-webkit-scrollbar`; в Firefox `scrollbar-width: thin` даёт другую
+  ширину.
+- Сброс `margin-bottom` висит на структурном селекторе
+  `.commit-files > .commit-file:last-child`: если в конец списка добавят узел
+  не-файла, вернётся двойной зазор 8 + 12px. Вертикальный ритм панели задан
+  локальными `--commit-space-*`; новый блок со своими литералами снова
+  разъедет ритм. Внутренние padding контролов осознанно вне 4-px сетки
+  (`.commit-input` 7.2/9.6px, `.commit-subject-part` 4.8/5.6px при
+  line-height 22.8px): они задают высоту и зону попадания, менять их —
+  отдельной задачей.
+- Запись CHANGELOG 0.10.17 (и общая формулировка 0.10.16) упоминает
+  удалённый в 0.10.19 селектор `.commit-subject:focus-within`; историю не
+  переписывали — при чтении старых релизов это стоит помнить.
+- QA-ограничение: headless Chrome не даёт вьюпорт уже ~504px, поэтому
+  мобильные 400px проверяются только через media-query ≤560; `forced-colors`
+  проверялся эмуляцией медиа-блока, а не реальным контрастным режимом ОС.
+  Временный харнесс `_tmp_panel_check.py` (gitignored) считал
+  `footerPaddingExposed*` до внутренней кромки рамки, а не до padding-box,
+  и включает gutter ползунка; корректные метрики —
+  `footerPaddingBoxExposed*`. Файл в репозиторий не входит.
+- `plan.skipped` — массив текстовых строк без `kind`/`dir`: потребитель не
+  может отнести пропуск к файлу/черновику, не разбирая текст.
+  `skippedConspects` — локальное множество `dir` с текстовой отсылкой
+  «см. причину выше»: каскад причин (предмет → конспект → сцена) показывает
+  только первую, а если фильтрация `include` уберёт конспект, сцена снова
+  скажет «не найден». `aria-label` «файлов в плане — N» считает
+  `plan.files` и не включает `site/data.js`. Валидация `description` и
+  kebab-case `subjectId` исправлена, но `plan` и `check_data.py` исторически
+  могут расходиться (например, проверкой уникальности префиксов); общего
+  валидатора нет.
+- Вёрстка и интерактив панели коммита по-прежнему проверяются временными
+  headless-харнессами (CDP/BiDi); постоянные Node-тесты есть
+  (`commit-drafts.test.js`, `commit-local.test.js`), но строка темы и её
+  границы (IME, forced-colors, пустой раздел, paste, undo, идемпотентность
+  `normalizeScope`) ими не покрыты. Постоянные Node-тесты также покрывают
+  безопасный Markdown, GitHub-клиент и виджет комментариев.
+- Заготовки автораздела, лимиты и дубли переменных — см. выше; при правке
+  CSS/лимитов проверяйте обе стороны контракта.
+
+### 12.7 Комментарии и счётчики
+
+- Браузерной проверки виджета комментариев с реальным GitHub нет: Node-тесты
+  используют поддельный fetch и фейковый DOM, поэтому сеть/CORS, вёрстку на
+  390px и реальные Issue стоит периодически проверять вручную.
+- Счётчики держатся на общем индексе с лимитом `indexPageLimit × perPage`
+  Issues: при переполнении индекс считается неполным, и числа не показываются
+  совсем (частичную сумму сайт не выводит осознанно). Индекс грузится один
+  раз за загрузку страницы; если запрос упал, числа остаются из прошлого
+  кеша или не появляются до перезагрузки или «Обновить» на странице
+  фрагмента.
+- `counts.test.js` — 489 строк и проверяет и чистые функции, и app-счётчики,
+  и клиент; новые проверки счётчиков выносите в отдельный файл/хелпер, а не
+  в этот (лимит <500).
+- Счётчики пяти мест на страницах регистрируются через
+  `registerSubjectCardCounters`, `registerConspectCardCounters`,
+  `registerSceneRowCounters`, `registerSceneBadgeCounter`,
+  `registerCommentsStatCounter`; локальные черновики в суммы не входят.
+  При добавлении места счётчика не забудьте регистрацию и обновление при
+  `refreshCommentCounters`, иначе число не появится.
+- Кеш комментариев привязан к namespace через `storageKey("comments.v1:...")`;
+  миграция старого namespace копирует и старые ключи кеша. Если формат
+  ключа/версия меняются, старые записи могут остаться мусором и не читаться.
+- `comment-code-block` перекрывает общие `pre`-правила и переносит строки —
+  это намеренно; не распространяйте перекрытие на остальные `pre`.
+  Копирование комментария берёт `code.textContent`: будущая подсветка или
+  номера строк попадут в копию. Для кнопки комментария `forced-colors`
+  отдельно не проверялся.
+
+### 12.8 Редактор кода, diff и подсветка
+
+- Полный экран — CSS-разворачивание без `role="dialog"`, focus trap и
+  `inert`: фон остаётся доступен клавиатуре и скринридеру. Tab в textarea
+  перехвачен для отступа, поэтому во время правки до кнопки полного экрана с
+  клавиатуры не добраться. `aria-pressed` сочетается с меняющимся
+  `aria-label`/`title` — нестандартная пара для переключателя.
+- mousedown по пустой области в fullscreen проверялся в Chromium, touch —
+  нет. Каретка ставится в конец текста, а не в строку под указателем.
+  `isCodeScrollbarHit` рассчитан на классические скроллбары; overlay-
+  скроллбары и touch-жесты не учтены.
+- Видимость `.code-fullscreen` завязана на `.has-copy`, который одновременно
+  даёт верхний padding и кнопку копирования: смена семантики класса легко
+  сломает одно из двух. `resetCodeFullscreen()` закрывает fullscreen при
+  любом `renderRoute()`, а `codeFullscreenScrollbarWidth()` дублирует
+  `commitScrollbarWidth()`.
+- База полос у локального черновика — изменяемый `scene.code`: после
+  сохранения черновика полосы пропадают. Полосы лежат в `aria-hidden`
+  gutter и скринридеру недоступны; Myers `MAX_EDIT_DISTANCE = 800` при
+  огромной замене помечает весь кусок, diff пересчитывается на каждый ввод
+  без debounce. При отсутствии или сбое `code-diff.js` полосы молча не
+  появляются, при удалении всего кода gutter скрывается и маркер удаления не
+  виден, deleted-маркер 2px рисуется по всей ширине gutter.
+- Подсветка — regexp, не парсер; `UPPER_CASE` и имя перед `(` — эвристика;
+  вся подсветка и полосы пересчитываются на каждый ввод. U+200B в конце
+  подсвеченного кода попадает в `textContent` при ручном копировании; кнопка
+  копирования его не содержит.
+- Textarea с `overflow: hidden` может не прокручивать `.code-scroll` за
+  кареткой. `role="button"` на `.code-block` содержит вложенные `button` и
+  textarea. `Tab` не покидает textarea; выйти можно `Ctrl+Enter`, `Escape`
+  или мышью.
+- После сохранения кода `render()` отложен на 60 мс, классы блока правятся
+  вручную в этом окне; кнопки стиля отменяют `mousedown`, чтобы не сработало
+  blur-сохранение. Переключатель стилей и подсветка рендерятся только на
+  странице фрагмента (`renderSceneCode`); другие блоки кода не следуют
+  стилю.
+- `renderSceneCode` содержит две ветки текста подсказки/`aria-label` —
+  «есть код» и «нет кода»; при правке
+  формулировок их легко рассинхронизировать. Стоит вынести в константы.
+- После `render()` по `setTimeout(render, 60)` фокус уходит на `body`:
+  клавиатурный пользователь теряет место после сохранения правки. После
+  локальной перенумерации ссылка «Открыть на GitHub» ведёт на
+  несуществующий путь (см. §12.4).
+
+### 12.9 Панель промпта
+
+- Состояние пожелания живёт в DOM и теряется при любом `renderRoute`/
+  `render`; закрытие и повторное открытие его сохраняют. Модальность
+  держится на `aria-modal="true"`, focus trap по Tab и подложке; фон не
+  получает `inert`/`aria-hidden` и остаётся в DOM, поэтому виртуальный
+  курсор некоторых скринридеров может до него доходить.
+  `promptPanelFocusable` повторяет `commitFocusable`; общего helper'а нет.
+- Прокрутка фона блокируется `body.prompt-panel-open` с компенсацией
+  `--prompt-scrollbar-w` — это третья копия замера ширины скроллбара после
+  `codeFullscreenScrollbarWidth` и `commitScrollbarWidth`. Одновременно
+  открытые панель коммита и панель промпта не предусмотрены: блокировки
+  независимы.
+- `scrollbar-gutter: stable` у `.prompt-panel-body` постоянно держит место
+  под ползунок, поэтому правый край содержимого тела на ширину полосы (в
+  Chromium/WebKit — 10px, в Firefox у `thin` своя ширина) уже правого края
+  шапки; левые края совпадают. При вьюпорте ниже 2rem `calc(100vh - 2rem)`
+  отрицателен: `max-height` отбрасывается и панель может выйти за экран —
+  теоретический предел. `onPromptPanelResize()` в открытом состоянии
+  пересчитывает высоту textarea, чтобы при переносе строк скроллбар
+  оставался только у тела.
+- Иконка X/SVG продублирована (`PROMPT_PANEL_CLOSE_ICON_SVG` и
+  `PROMPT_PANEL_X_SVG`); AI-кнопка использует
+  `icon-button scene-ai-toggle` и inline SVG «искры». Панель — не
+  единственный overlay: её `z-index: 990` ниже long-hint и панели коммита;
+  при смене маршрута всё сбрасывается.
+- Document-слушатели добавляются только на время открытия; при смене
+  маршрута `resetPromptPanel()` снимает их. Новый обработчик не вешайте
+  глобально навсегда.
+
+### 12.10 Копирование и подсказки
+
+- SVG, подписи и задержка 1500 мс продублированы между `app/` (сейчас
+  `prompt-build.js`/`code-render.js`) и `comments/constants.js` (копирование
+  — `comments/clipboard.js`), сигнатуры `copyTextToClipboard` разные. У
+  каждого кодового блока свой `role="status"`, touch-target кнопок —
+  24×24px. Копирование комментария берёт `code.textContent`: будущая
+  подсветка/номера строк попадут в копию. Тестовые точки: `mount` принимает
+  `copyText`/`clipboard`/`copyFeedbackMs`; `copyTextToClipboard` —
+  `clipboard`/`legacyCopy`/`promptCopy`. `forced-colors` для кнопки
+  комментария не проверялся. Повторные клики копирования в app-кнопках
+  могут создавать несколько таймеров (у комментариев таймер
+  перезапускается).
+- Действия в подсказках кода и озвучки повторяются в `data-longhint` и в
+  `aria-label` тех же элементов (в `aria-label` — короткая версия); при
+  правке формулировки их легко рассинхронизировать.
+- `positionLongHint` считает позицию синхронно в момент показа: если шрифт
+  загрузился позже и размеры изменились, подсказка окажется смещена; на
+  `resize` она только скрывается. На touch после показа первый click
+  гасится — переход требует второго тапа.
+- Нативный `title` в дереве навигации заменён JS-подсказкой; при
+  отключённом JS полный текст обрезанной подписи недоступен (сайт без JS и
+  так не работает), но при правках навигации это стоит помнить.
+
+### 12.11 Тесты, QA и мелочи
+
+- Браузерных UI-тестов и замеров вёрстки нет: переполнение (`scrollWidth`),
+  смещение текста при входе в правку, `.page-head` и жизненный цикл
+  черновиков проверялись временными headless-харнессами, которые потом
+  удалялись. Большинство постоянных тестов новых UI-фич (fullscreen,
+  gutter, AI-панель, копирование в комментариях) — статические проверки
+  regex по исходникам, а не запуск браузера. `counts.test.js` и
+  `prompt-panel.test.js` тоже в основном regex.
+- `site/index.html` подключает SVG-фавикон `assets/icons/favicon.svg`, но
+  `favicon.ico` в `site/` нет: браузеры без поддержки SVG-фавиконов могут
+  запрашивать `/favicon.ico` и получать 404.
+- `confirm` для удаления/скрытия/очистки истории — нативный, без своего
+  диалога и корзины (см. §12.3). Очистка истории не входит в историю.
+- `site/CHANGELOG.md` — история сайта, не учебных материалов. Версия сайта
+  показывается в подвале; при смене версии синхронизируйте три места и
+  запись в журнале (§12.1). Записи старых версий могут ссылаться на уже
+  удалённые селекторы — историю не переписывают.
+- Помните: сайт обновляется в интернете только после push и деплоя; не
+  обещайте «сайт обновлён», если видео не рендерилось, а коммит не
+  отправлен. Все браузерные правки живут только в `localStorage`/
+  `sessionStorage` конкретного браузера.

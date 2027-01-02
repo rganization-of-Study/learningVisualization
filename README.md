@@ -56,6 +56,7 @@ Scenebook/
 │   ├── render_conspect.py
 │   └── new_conspect.py
 ├── site/                          # статический сайт навигации
+│   ├── ARCHITECTURE.md            # архитектура, контракты и техдолг сайта
 │   ├── index.html
 │   ├── styles/                    # тематические CSS-модули; порядок задаёт index.html
 │   ├── app/                       # classic-script части контроллера; порядок задаёт index.html
@@ -168,6 +169,11 @@ node --test
 `tools/build_site.py` и коммитится в репозиторий. Поэтому сайт работает
 и при открытии `index.html` напрямую, и на GitHub Pages.
 
+Архитектура, контракты модулей, локальное состояние, панель коммита и
+известный технический долг описаны в
+[`site/ARCHITECTURE.md`](site/ARCHITECTURE.md). Перед правкой сайта
+прочитайте этот документ целиком.
+
 Стили разбиты на тематические модули в `site/styles/`; `site/index.html`
 подключает их последовательными `<link rel="stylesheet">`. Порядок ссылок —
 это порядок каскада, поэтому переставлять модули без проверки нельзя.
@@ -220,7 +226,8 @@ DOM-инициализацию, а при загрузке в Node/VM без DOM
 «Обновить» запрашивает данные заново. Лимиты пагинации заданы
 в `config.comments`; при обрезке сайт показывает предупреждение, а при
 403/429 с `x-ratelimit-reset`/`Retry-After` — время повтора. Подробности —
-в [`CONTRIBUTING.md`](CONTRIBUTING.md), тесты — в `site/tests/`.
+в [`site/ARCHITECTURE.md`](site/ARCHITECTURE.md) и
+[`CONTRIBUTING.md`](CONTRIBUTING.md), тесты — в `site/tests/`.
 
 Оформление — светлая и тёмная темы. Кнопка в шапке переключает их
 радиальной волной: новый фон раскрывается кругом от точки нажатия
@@ -299,8 +306,9 @@ git панель не создаёт. Diff'ы подсвечены: зелёны
 | --- | --- |
 | [`data/README.md`](data/README.md) | формат конспектов и фрагментов |
 | [`tools/README.md`](tools/README.md) | инструменты и их команды |
+| [`site/ARCHITECTURE.md`](site/ARCHITECTURE.md) | архитектура, контракты и техдолг сайта |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | правила веток, коммитов, PR и ревью |
-| [`AI_PROMPT.md`](AI_PROMPT.md) | контекст и правила для ИИ-ассистентов |
+| [`AI_PROMPT.md`](AI_PROMPT.md) | общий компактный контекст для ИИ-ассистентов |
 
 ## Участие
 
