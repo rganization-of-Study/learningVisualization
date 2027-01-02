@@ -156,9 +156,10 @@
    осям; подложка — единственный слой с z-index (990: ниже подсказок 1000 и
    панели коммита 1002, выше контента). Ширина ограничена 34rem или шириной
    подложки, а высота подстраивается под содержимое (height: auto) и растёт
-   до max-height: min(38rem, вьюпорт минус поля). Поэтому короткое содержимое
-   не оставляет пустого места, а при переполнении сжимается и прокручивается
-   только .prompt-panel-body; шапка остаётся на месте. */
+   до max-height: вьюпорт минус поля (без постоянного rem-предела). Поэтому
+   короткое содержимое не оставляет пустого места, раскрытый предпросмотр на
+   обычном десктопе помещается целиком, а при переполнении сжимается и
+   прокручивается только .prompt-panel-body; шапка остаётся на месте. */
 .prompt-backdrop {
   position: fixed;
   inset: 0;
@@ -191,8 +192,8 @@
   width: min(34rem, 100%);
   height: auto;
   max-width: 100%;
-  max-height: min(38rem, calc(100vh - 2rem));
-  max-height: min(38rem, calc(100dvh - 2rem));
+  max-height: calc(100vh - 2rem);
+  max-height: calc(100dvh - 2rem);
   border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--bg);
@@ -248,7 +249,10 @@ body.prompt-panel-open {
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
-  scrollbar-gutter: stable;
+  /* Не stable: постоянный gutter сужал бы тело (в Chromium на 10px) даже без
+     переполнения. Полоса появляется только при реальном скролле; ценой этого
+     ширина содержимого в этот момент уменьшается на ширину полосы. */
+  scrollbar-gutter: auto;
 }
 
 .prompt-panel-body > * {

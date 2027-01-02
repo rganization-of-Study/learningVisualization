@@ -121,15 +121,17 @@ test("подложка центрирует панель, высота подс�
   assert.match(backdrop, /overflow:\s*hidden;/);
 
   // Ширина ограничена, а высота — auto: панель заканчивается по содержимому.
-  // Предел задаёт max-height (38rem или вьюпорт минус поля подложки), поэтому
-  // длинный предпросмотр не растягивает панель за экран.
+  // Предел задаёт только вьюпорт минус поля подложки: постоянного rem-предела
+  // нет, поэтому раскрытый предпросмотр на десктопе не прокручивает тело.
   assert.match(panel, /display:\s*flex;/);
   assert.match(panel, /flex-direction:\s*column;/);
   assert.match(panel, /width:\s*min\(34rem, 100%\);/);
   assert.match(panel, /height:\s*auto;/);
   assert.match(panel, /max-width:\s*100%;/);
-  assert.match(panel, /max-height:\s*min\(38rem, calc\(100vh - 2rem\)\);/);
-  assert.match(panel, /max-height:\s*min\(38rem, calc\(100dvh - 2rem\)\);/);
+  assert.match(panel, /max-height:\s*calc\(100vh - 2rem\);/);
+  assert.match(panel, /max-height:\s*calc\(100dvh - 2rem\);/);
+  assert.doesNotMatch(panel, /max-height:[^;]*38rem/);
+  assert.doesNotMatch(panel, /max-height:\s*min\(/);
   assert.doesNotMatch(panel, /[\s;]height:\s*min\(/);
   assert.doesNotMatch(panel, /position:\s*(?:fixed|absolute)\s*;/);
   assert.match(panel, /overflow:\s*hidden;/);
@@ -165,7 +167,9 @@ test("подложка центрирует панель, высота подс�
   assert.match(body, /padding:\s*1rem var\(--prompt-panel-pad\);/);
   assert.match(body, /overflow-y:\s*auto;/);
   assert.match(body, /overflow-x:\s*hidden;/);
-  assert.match(body, /scrollbar-gutter:\s*stable;/);
+  // Gutter не резервируется постоянно: без переполнения тело не уже шапки.
+  assert.match(body, /scrollbar-gutter:\s*auto;/);
+  assert.doesNotMatch(body, /scrollbar-gutter:\s*stable;/);
 
   // Поле пожелания — на всю ширину, группа label+textarea отделена от
   // остальных блоков общим gap; статус слева, кнопка копирования справа.
@@ -263,13 +267,15 @@ test("скроллбар панели тонкий, тематический и 
   );
   assert.match(cssRule(css, "::-webkit-scrollbar-corner"), /background:\s*transparent;/);
 
-  // Полоса не отключена и не превращена в overlay: тело резервирует место
-  // под неё, поэтому появление скроллбара не сдвигает содержимое панели.
+  // Полоса не отключена и не превращена в overlay. Gutter: auto не резервирует
+  // место без скролла; при реальном переполнении видимая полоса сужает тело
+  // на свою ширину.
   assert.doesNotMatch(css, /scrollbar-width:\s*none;/);
   assert.doesNotMatch(css, /overflow(?:-y)?:\s*overlay;/);
   assert.doesNotMatch(thumb, /display:\s*none|width:\s*0/);
   assert.match(body, /overflow-y:\s*auto;/);
-  assert.match(body, /scrollbar-gutter:\s*stable;/);
+  assert.match(body, /scrollbar-gutter:\s*auto;/);
+  assert.doesNotMatch(body, /scrollbar-gutter:\s*stable;/);
 });
 
 test("поля, предпросмотр, статус и копирование сохранены внутри панели", () => {
