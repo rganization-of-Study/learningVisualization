@@ -36,6 +36,25 @@
     );
   }
 
+  // Стабильные id уведомлений: "issue:<number>" — верхний комментарий
+  // (Issue), "comment:<id>" — ответ. DOM-якорь: "comment-issue-<number>" /
+  // "comment-<id>".
+  function issueNotificationId(number) {
+    return "issue:" + number;
+  }
+
+  function commentNotificationId(id) {
+    return "comment:" + id;
+  }
+
+  function notificationAnchorId(notificationId) {
+    var value = String(notificationId);
+    if (value.indexOf("comment:") === 0) {
+      return "comment-" + value.slice("comment:".length);
+    }
+    return "comment-" + value.replace(":", "-");
+  }
+
   function parseIssueBody(body) {
     var text = normalizeNewlines(body);
     var fragmentMatch = /^[ \t]*\*\*Фрагмент:\*\*[ \t]*(.+?)[ \t]*$/m.exec(text);
@@ -225,6 +244,9 @@
   return {
     scenePageId: scenePageId,
     pageIdForScene: pageIdForScene,
+    issueNotificationId: issueNotificationId,
+    commentNotificationId: commentNotificationId,
+    notificationAnchorId: notificationAnchorId,
     parseIssueBody: parseIssueBody,
     labelNames: labelNames,
     hasCommentLabel: hasCommentLabel,

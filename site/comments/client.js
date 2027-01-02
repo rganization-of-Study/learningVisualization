@@ -13,13 +13,22 @@
       require("./github.js"),
       require("./client-cache.js"),
       require("./client-index.js"),
-      require("./client-scene.js")
+      require("./client-scene.js"),
+      require("./client-notifications.js")
     );
   } else {
     var parts = root.LEARNING_COMMENTS_PARTS || (root.LEARNING_COMMENTS_PARTS = {});
-    parts.client = factory(root, parts.constants, parts.github, parts.clientCache, parts.clientIndex, parts.clientScene);
+    parts.client = factory(
+      root,
+      parts.constants,
+      parts.github,
+      parts.clientCache,
+      parts.clientIndex,
+      parts.clientScene,
+      parts.clientNotifications
+    );
   }
-})(typeof globalThis !== "undefined" ? globalThis : this, function (root, constants, github, clientCache, clientIndex, clientScene) {
+})(typeof globalThis !== "undefined" ? globalThis : this, function (root, constants, github, clientCache, clientIndex, clientScene, clientNotifications) {
   "use strict";
 
   var COMMENT_LABEL_DEFAULT = constants.COMMENT_LABEL_DEFAULT;
@@ -27,6 +36,7 @@
   var DEFAULT_SEARCH_PAGE_LIMIT = constants.DEFAULT_SEARCH_PAGE_LIMIT;
   var DEFAULT_COMMENTS_PAGE_LIMIT = constants.DEFAULT_COMMENTS_PAGE_LIMIT;
   var DEFAULT_INDEX_PAGE_LIMIT = constants.DEFAULT_INDEX_PAGE_LIMIT;
+  var DEFAULT_NOTIFICATIONS_PAGE_LIMIT = constants.DEFAULT_NOTIFICATIONS_PAGE_LIMIT;
   var DEFAULT_ISSUES_LIMIT = constants.DEFAULT_ISSUES_LIMIT;
   var DEFAULT_PER_PAGE = constants.DEFAULT_PER_PAGE;
   var asPositiveInt = github.asPositiveInt;
@@ -55,6 +65,7 @@
     var searchPageLimit = asPositiveInt(source.searchPageLimit, DEFAULT_SEARCH_PAGE_LIMIT);
     var commentsPageLimit = asPositiveInt(source.commentsPageLimit, DEFAULT_COMMENTS_PAGE_LIMIT);
     var indexPageLimit = asPositiveInt(source.indexPageLimit, DEFAULT_INDEX_PAGE_LIMIT);
+    var notificationsPageLimit = asPositiveInt(source.notificationsPageLimit, DEFAULT_NOTIFICATIONS_PAGE_LIMIT);
     var maxIssues = asPositiveInt(source.maxIssues, DEFAULT_ISSUES_LIMIT);
     var perPage = Math.min(100, asPositiveInt(source.perPage, DEFAULT_PER_PAGE));
     var now = typeof source.now === "function" ? source.now : Date.now;
@@ -77,6 +88,19 @@
       now: now,
       requestJson: requester.requestJson,
       indexKey: storageKey("comments.index.v1:" + owner + "/" + repo + ":" + commentsLabel),
+    });
+    var notificationFeed = clientNotifications.createNotificationFeed({
+      owner: owner,
+      repo: repo,
+      commentsLabel: commentsLabel,
+      perPage: perPage,
+      notificationsPageLimit: notificationsPageLimit,
+      cacheTtlMs: cacheTtlMs,
+      storage: storage,
+      now: now,
+      requestJson: requester.requestJson,
+      loadCommentIndex: index.loadCommentIndex,
+      feedKey: storageKey("notifications.v1:" + owner + "/" + repo + ":" + commentsLabel),
     });
     var sceneLoader = clientScene.createSceneLoader({
       owner: owner,
@@ -114,6 +138,7 @@
     function clearCache() {
       sceneCache.clear();
       index.clear();
+      notificationFeed.clear();
     }
 
     return {
@@ -123,6 +148,8 @@
       loadCommentIndex: index.loadCommentIndex,
       readCommentIndex: index.readCommentIndex,
       indexedCount: index.indexedCount,
+      loadNotificationFeed: notificationFeed.load,
+      readNotificationFeed: notificationFeed.read,
       clearCache: clearCache,
       cacheKey: sceneCache.cacheKey,
       options: {
@@ -133,6 +160,7 @@
         searchPageLimit: searchPageLimit,
         commentsPageLimit: commentsPageLimit,
         indexPageLimit: indexPageLimit,
+        notificationsPageLimit: notificationsPageLimit,
         maxIssues: maxIssues,
         perPage: perPage,
       },
@@ -149,7 +177,7 @@
     var key = [
       options.storagePrefix, options.owner, options.repo, options.commentsLabel, options.cacheTtlMs,
       options.searchPageLimit, options.commentsPageLimit, options.indexPageLimit,
-      options.maxIssues, options.perPage,
+      options.maxIssues, options.perPage, options.notificationsPageLimit,
     ].join("|");
     if (!sharedClients[key]) {
       sharedClients[key] = createCommentsClient(options);

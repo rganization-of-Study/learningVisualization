@@ -23,6 +23,7 @@
   var API_ORIGIN = constants.API_ORIGIN;
   var hasCommentLabel = issues.hasCommentLabel;
   var parseIssueBody = issues.parseIssueBody;
+  var issueNotificationId = issues.issueNotificationId;
   var labelSearchToken = urls.labelSearchToken;
   var linkNext = github.linkNext;
 
@@ -118,19 +119,20 @@
       var pageIds = {};
       var files = {};
       var pairs = {};
+      var notificationItems = [];
       var total = 0;
       var seen = {};
       var pageCount = 0;
       var complete = true;
       while (url && pageCount < indexPageLimit) {
         var page = await requestJson(url, signal);
-        var items = page.json && Array.isArray(page.json.items) ? page.json.items : [];
+        var pageItems = page.json && Array.isArray(page.json.items) ? page.json.items : [];
         // Search API сообщает о неполном результате (таймаут поиска):
         // счётчики по такому ответу были бы заниженными.
         if (page.json && page.json.incomplete_results === true) {
           complete = false;
         }
-        items.forEach(function (issue) {
+        pageItems.forEach(function (issue) {
           if (!indexableIssue(issue)) {
             return;
           }
@@ -151,6 +153,23 @@
           if (parsed.pageId && parsed.sceneFile) {
             addIndexCount(pairs, parsed.pageId + "\n" + parsed.sceneFile);
           }
+          var user = issue.user && typeof issue.user === "object" ? issue.user : {};
+          notificationItems.push({
+            id: issueNotificationId(number),
+            kind: "issue",
+            issueNumber: number,
+            commentId: null,
+            pageId: parsed.pageId,
+            sceneFile: parsed.sceneFile,
+            title: String(issue.title || ""),
+            author: user.login != null ? String(user.login) : "",
+            authorUrl: user.html_url != null ? String(user.html_url) : "",
+            avatarUrl: user.avatar_url != null ? String(user.avatar_url) : "",
+            createdAt: issue.created_at != null ? String(issue.created_at) : "",
+            updatedAt: issue.updated_at != null ? String(issue.updated_at) : "",
+            url: issue.html_url != null ? String(issue.html_url) : "",
+            text: parsed.text,
+          });
         });
         pageCount += 1;
         url = linkNext(page.response, url);
@@ -165,6 +184,7 @@
         pageIds: pageIds,
         files: files,
         pairs: pairs,
+        items: notificationItems,
       };
     }
 

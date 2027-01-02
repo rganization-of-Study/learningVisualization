@@ -21,6 +21,9 @@
   var DEFAULT_SEARCH_PAGE_LIMIT = 2;
   var DEFAULT_COMMENTS_PAGE_LIMIT = 2;
   var DEFAULT_INDEX_PAGE_LIMIT = 5;
+  // Лента уведомлений: repository-wide список комментариев репозитория,
+  // по 100 на страницу; лишние страницы не запрашиваются.
+  var DEFAULT_NOTIFICATIONS_PAGE_LIMIT = 3;
   // 10 Issue × (детали + до двух страниц ответов) укладываются в анонимный
   // лимит core API (60 запросов/час) с запасом на другие вкладки.
   var DEFAULT_ISSUES_LIMIT = 10;
@@ -81,6 +84,7 @@
     DEFAULT_SEARCH_PAGE_LIMIT: DEFAULT_SEARCH_PAGE_LIMIT,
     DEFAULT_COMMENTS_PAGE_LIMIT: DEFAULT_COMMENTS_PAGE_LIMIT,
     DEFAULT_INDEX_PAGE_LIMIT: DEFAULT_INDEX_PAGE_LIMIT,
+    DEFAULT_NOTIFICATIONS_PAGE_LIMIT: DEFAULT_NOTIFICATIONS_PAGE_LIMIT,
     DEFAULT_ISSUES_LIMIT: DEFAULT_ISSUES_LIMIT,
     DEFAULT_PER_PAGE: DEFAULT_PER_PAGE,
     EDIT_THRESHOLD_MS: EDIT_THRESHOLD_MS,

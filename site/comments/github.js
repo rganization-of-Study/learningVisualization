@@ -172,6 +172,7 @@
       cacheTtlMs: comments.cacheTtlMs,
       searchPageLimit: comments.searchPageLimit,
       commentsPageLimit: comments.commentsPageLimit,
+      notificationsPageLimit: comments.notificationsPageLimit,
       indexPageLimit: comments.indexPageLimit,
       maxIssues: comments.issuesLimit != null ? comments.issuesLimit : comments.maxIssues,
       perPage: comments.perPage,

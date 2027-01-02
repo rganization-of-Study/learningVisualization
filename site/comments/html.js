@@ -32,6 +32,9 @@
   var isEdited = text.isEdited;
   var normalizeLabel = issues.normalizeLabel;
   var normalizeReactions = issues.normalizeReactions;
+  var issueNotificationId = issues.issueNotificationId;
+  var commentNotificationId = issues.commentNotificationId;
+  var notificationAnchorId = issues.notificationAnchorId;
   var buildNewIssueUrl = urls.buildNewIssueUrl;
   var allIssuesUrl = urls.allIssuesUrl;
 
@@ -119,8 +122,13 @@
     if (isEdited(answer.createdAt, answer.updatedAt)) {
       byline += ' <span class="comment-edited">изменён</span>';
     }
+    var answerNotificationId = answer.id != null ? commentNotificationId(answer.id) : "";
     var html = '<li class="comment-answer"' +
-      (answer.id != null ? ' data-comment-id="' + escapeHtml(String(answer.id)) + '"' : "") + ">";
+      (answerNotificationId
+        ? ' id="' + escapeHtml(notificationAnchorId(answerNotificationId)) +
+          '" data-comment-id="' + escapeHtml(String(answer.id)) +
+          '" data-notification-id="' + escapeHtml(answerNotificationId) + '"'
+        : "") + ">";
     html += '<header class="comment-head">' + avatarHtml(answer.avatarUrl) +
       '<div class="comment-meta"><div class="comment-byline">' + byline + "</div></div></header>";
     html += '<div class="comment-md">' + (String(answer.text || "").trim()
@@ -150,7 +158,11 @@
     }
     var issueUrl = safeHttpUrl(issue.url);
     var title = String(issue.title || "");
-    var html = '<li class="comment-issue" data-issue-number="' + escapeHtml(String(issue.number || "")) + '">';
+    var issueNotification = issueNotificationId(issue.number || "");
+    var html = '<li class="comment-issue" id="' +
+      escapeHtml(notificationAnchorId(issueNotification)) +
+      '" data-issue-number="' + escapeHtml(String(issue.number || "")) +
+      '" data-notification-id="' + escapeHtml(issueNotification) + '">';
     html += '<header class="comment-head">' + avatarHtml(issue.avatarUrl) +
       '<div class="comment-meta"><div class="comment-byline">' + byline + "</div>" + tagsHtml +
       "</div></header>";

@@ -26,10 +26,12 @@ const PARTS = [
   "comments/client-cache.js",
   "comments/client-index.js",
   "comments/client-scene.js",
+  "comments/client-notifications.js",
   "comments/client.js",
   "comments/html.js",
   "comments/clipboard.js",
   "comments/index-reader.js",
+  "comments/notifications-reader.js",
   "comments/mount.js",
 ];
 
@@ -47,6 +49,9 @@ const API_KEYS = [
   "copyTextToClipboard",
   "scenePageId",
   "pageIdForScene",
+  "issueNotificationId",
+  "commentNotificationId",
+  "notificationAnchorId",
   "parseIssueBody",
   "labelNames",
   "hasCommentLabel",
@@ -65,6 +70,7 @@ const API_KEYS = [
   "createSceneContext",
   "createCommentsClient",
   "createCommentIndexReader",
+  "createNotificationsReader",
   "viewHtml",
   "mount",
 ];
@@ -161,7 +167,8 @@ test("Node: require(comments.js) отдаёт прежний публичный 
   assert.deepEqual(Object.keys(api), API_KEYS);
   for (const key of [
     "escapeHtml", "renderMarkdown", "renderInline", "parseIssueBody",
-    "createCommentsClient", "createCommentIndexReader", "createSceneContext",
+    "createCommentsClient", "createCommentIndexReader", "createNotificationsReader",
+    "issueNotificationId", "commentNotificationId", "notificationAnchorId", "createSceneContext",
     "viewHtml", "mount", "copyTextToClipboard",
   ]) {
     assert.equal(typeof api[key], "function", key);
@@ -191,6 +198,7 @@ test("браузер без CommonJS: части и агрегатор дают 
   for (const key of [
     "escapeHtml", "renderMarkdown", "renderInline", "parseIssueBody",
     "buildSearchQuery", "createCommentsClient", "createCommentIndexReader",
+    "createNotificationsReader",
     "viewHtml", "mount", "copyTextToClipboard",
   ]) {
     assert.equal(typeof api[key], "function", key);

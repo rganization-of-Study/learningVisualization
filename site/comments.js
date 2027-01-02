@@ -26,10 +26,12 @@
       clientCache: require("./comments/client-cache.js"),
       clientIndex: require("./comments/client-index.js"),
       clientScene: require("./comments/client-scene.js"),
+      clientNotifications: require("./comments/client-notifications.js"),
       client: require("./comments/client.js"),
       html: require("./comments/html.js"),
       clipboard: require("./comments/clipboard.js"),
       indexReader: require("./comments/index-reader.js"),
+      notificationsReader: require("./comments/notifications-reader.js"),
       mount: require("./comments/mount.js"),
     });
   } else {
@@ -40,8 +42,8 @@
 
   var REQUIRED = [
     "constants", "text", "markdown", "markdownBlocks", "issues", "urls", "github",
-    "clientCache", "clientIndex", "clientScene", "client", "html", "clipboard",
-    "indexReader", "mount"
+    "clientCache", "clientIndex", "clientScene", "clientNotifications", "client", "html", "clipboard",
+    "indexReader", "notificationsReader", "mount"
   ];
   var missing = [];
   for (var index = 0; index < REQUIRED.length; index += 1) {
@@ -66,6 +68,7 @@
   var html = parts.html;
   var clipboard = parts.clipboard;
   var indexReader = parts.indexReader;
+  var notificationsReader = parts.notificationsReader;
   var mountPart = parts.mount;
 
   return {
@@ -82,6 +85,9 @@
     copyTextToClipboard: clipboard.copyTextToClipboard,
     scenePageId: issues.scenePageId,
     pageIdForScene: issues.pageIdForScene,
+    issueNotificationId: issues.issueNotificationId,
+    commentNotificationId: issues.commentNotificationId,
+    notificationAnchorId: issues.notificationAnchorId,
     parseIssueBody: issues.parseIssueBody,
     labelNames: issues.labelNames,
     hasCommentLabel: issues.hasCommentLabel,
@@ -100,6 +106,7 @@
     createSceneContext: urls.createSceneContext,
     createCommentsClient: client.createCommentsClient,
     createCommentIndexReader: indexReader.createCommentIndexReader,
+    createNotificationsReader: notificationsReader.createNotificationsReader,
     viewHtml: html.viewHtml,
     mount: mountPart.mount,
   };
