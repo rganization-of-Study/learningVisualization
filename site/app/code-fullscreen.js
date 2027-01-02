@@ -61,9 +61,6 @@
       "aria-label",
       active ? A.CODE_FULLSCREEN_EXIT_LABEL : A.CODE_FULLSCREEN_LABEL
     );
-    button.title = active
-      ? A.CODE_FULLSCREEN_EXIT_LABEL + ". Escape — выйти."
-      : A.CODE_FULLSCREEN_LABEL;
     button.setAttribute(
       "data-longhint",
       active ? A.CODE_FULLSCREEN_EXIT_HINT : A.CODE_FULLSCREEN_HINT

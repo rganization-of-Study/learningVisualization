@@ -142,7 +142,6 @@
       '<button type="button" class="icon-button scene-ai-toggle" id="scene-ai-toggle" ' +
       'aria-controls="prompt-panel" aria-expanded="false" ' +
       'aria-label="' + A.esc(PROMPT_PANEL_OPEN_LABEL) + '" ' +
-      'title="' + A.esc(PROMPT_PANEL_OPEN_LABEL) + '" ' +
       'data-longhint="' + A.esc(PROMPT_PANEL_OPEN_HINT) + '">' +
       PROMPT_PANEL_ICON_SVG +
       PROMPT_PANEL_CLOSE_ICON_SVG +

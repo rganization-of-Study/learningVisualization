@@ -44,7 +44,6 @@
     return (
       '<button type="button" class="icon-button code-fullscreen" id="code-fullscreen" ' +
       'aria-label="' + A.esc(CODE_FULLSCREEN_LABEL) + '" ' +
-      'title="' + A.esc(CODE_FULLSCREEN_LABEL) + '" ' +
       'aria-pressed="false" ' +
       'data-longhint="' + A.esc(CODE_FULLSCREEN_HINT) + '">' +
       CODE_EXPAND_SVG +

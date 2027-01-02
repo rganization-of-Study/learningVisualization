@@ -164,7 +164,7 @@ code-diff.js
 
 | Поле | Значение и смысл |
 | --- | --- |
-| `version` | `1.0.4`; версия только сайта |
+| `version` | `1.0.5`; версия только сайта |
 | `brand` | `Scenebook`; заголовок вкладки, шапка, подвал, промпт, подпись патча |
 | `storagePrefix` | `scenebook`; префикс ключей `localStorage`/`sessionStorage` |
 | `legacyStoragePrefixes` | `["learningVisualization"]` — только исторические имена для миграции |
@@ -454,7 +454,7 @@ truthy: `getCodeEdit()` возвращает строку, в том числе 
 | `narration.js` | `renderNarration`, `setNarrationText`, `attachNarrationEditing`, `attachNarrationTools` |
 | `layout.js` | sidebar/layout width, перетаскивание, `updateLayoutLineX`, `applySidebarWidth`, `attachSidebarResize`, `attachLayoutResize` |
 | `utils.js` | `esc`, `plural`, URL-хелперы, `parseHash*`, `findSubject/Conspect/Scene`, `subjectHref`/`conspectHref`/`sceneHref`, `nextScenePrefix`, `_localEdits`-предикаты |
-| `long-hints.js` | одна подсказка на документ по `data-longhint`: показ, позиционирование, touch, `attachLongHints` |
+| `long-hints.js` | одна подсказка на документ по `data-longhint`: показ, позиционирование, touch, `attachLongHints`; снимает нативный `title` у цели и уступает `title` вложенного контрола |
 
 ### Код, редактор и diff
 
@@ -918,6 +918,10 @@ textarea поверх. `app/code-editor.js` вешает `attachSceneCode`; `A.c
 `.is-copied`, показывает галочку и меняет `aria-label`/`title`/status
 (`role="status"`), возврат — через 1500 мс. Кнопка озвучки
 `#narration-copy` остаётся **текстовой** и в это правило не входит.
+`#code-copy` лежит внутри `.code-block` с `data-longhint`, но сохраняет
+собственный нативный `title`: `longHintFrom` не показывает подсказку предка
+для контрола с `title`, поэтому у кнопки остаётся ровно одна нативная
+подсказка.
 
 - Кнопки действий `.code-actions` — абсолютный оверлей в правом верхнем углу
   (`top: 0.25rem; right: 0.5rem`), а не шапка над кодом. Верхний padding под
@@ -1094,7 +1098,10 @@ integration-тест). `diffLines(baseText, currentText)` возвращает
   буфера раскрывается предпросмотр.
 - `PROMPT_PANEL_CLOSE_ICON_SVG` и `PROMPT_PANEL_X_SVG` дублируют одну
   X-иконку (у закрывающей кнопки — alt-класс). AI-кнопка использует
-  `icon-button scene-ai-toggle` и inline SVG «искры». Панель — не
+  `icon-button scene-ai-toggle` и inline SVG «искры». У `#scene-ai-toggle`
+  нет нативного `title`: доступное имя и состояние дают
+  `aria-label`/`aria-expanded`, а подсказку — только `data-longhint`, который
+  `syncPromptPanelToggle` меняет при открытии и закрытии. Панель — не
   единственный overlay: при смене маршрута всё сбрасывается.
 
 ---
@@ -1214,6 +1221,13 @@ CSS, и JS.
   а `white-space: pre-wrap` наследуется span'ами.
 - Длинные подсказки — `data-longhint`, один `.long-hint` (z-index 1000,
   `pointer-events: none`) в `overlays.css`; логика в `app/long-hints.js`.
+  Инвариант: у элемента с `data-longhint` не должно быть нативного `title` —
+  иначе браузерный tooltip появится вместе с `.long-hint`. `longHintFrom`
+  страхует инвариант в рантайме: снимает `title` у цели с `data-longhint`;
+  если же `title` есть у вложенного контрола (например, `#code-copy` внутри
+  `.code-block`), подсказка предка не показывается и остаётся только
+  нативная. Тексты состояний переключателей живут в `data-longhint`, поэтому
+  обновление подсказки при открытии/закрытии и fullscreen не ломается.
   На touch после показа подсказки первый click гасится (capture,
   preventDefault/stopPropagation), чтобы долгое нажатие не открывало
   фрагмент; нужен второй тап. `positionLongHint` считает позицию синхронно
@@ -1232,7 +1246,7 @@ CSS, и JS.
 это `node --test`). CI (`.github/workflows/ci.yml`) выполняет
 `python tools/check_data.py`, `python tools/build_site.py --check` и
 `npm test` на Node 20; `.github/workflows/pages.yml` собирает и публикует
-сайт. Сейчас 169 тестов.
+сайт. Сейчас 173 теста.
 
 Структурные тесты:
 
@@ -1260,8 +1274,9 @@ CSS, и JS.
 `code-top`, `comment-code-copy/css/highlight`, `issue`, `markdown`, `mount`,
 `view`, `cta`,
 `client-cache`, `client-requests`, `counts`, `page`, `prompt-panel`,
-`scene-order`, `commit-drafts`, `commit-local`. Многие UI-проверки —
-статический regex по исходникам/DOM-строкам, а не запуск браузера.
+`long-hints`, `scene-order`, `commit-drafts`, `commit-local`. Многие
+UI-проверки — статический regex по исходникам/DOM-строкам, а не запуск
+браузера.
 
 Helpers:
 
@@ -1687,10 +1702,11 @@ Helpers:
 - Кнопка коммита переиспользует класс `.theme-toggle` ради высоты, рамки и
   радиуса: общего класса кнопок шапки (`.header-button`) нет, поэтому
   правка кнопки темы задевает и кнопку коммита. У неё видимая подпись,
-  `aria-label`, `title` и `data-longhint` заданы порознь; `title` дублирует
-  подпись, начальное значение в `index.html` перезаписывается из
-  `syncCommitButton` — формулировки легко рассинхронизировать, их стоит
-  вынести в константы.
+  `aria-label` и `data-longhint` заданы порознь; нативного `title` нет
+  намеренно (он дублировал бы кастомную подсказку). Начальный текст
+  `data-longhint` в `index.html` статический, а `aria-label` перезаписывается
+  из `syncCommitButton` по состояниям — формулировки легко
+  рассинхронизировать, их стоит вынести в константы.
 - Подсветка diff'а построчная: многострочные строки Python и шаблонные
   литералы/блочные комментарии JS токенизируются по одной строке, поэтому
   продолжение конструкции остаётся без цвета; JSON и JS разбираются
@@ -1794,7 +1810,7 @@ Helpers:
   `inert`: фон остаётся доступен клавиатуре и скринридеру. Tab в textarea
   перехвачен для отступа, поэтому во время правки до кнопки полного экрана с
   клавиатуры не добраться. `aria-pressed` сочетается с меняющимся
-  `aria-label`/`title` — нестандартная пара для переключателя.
+  `aria-label` и `data-longhint` — нестандартная пара для переключателя.
 - mousedown по пустой области в fullscreen проверялся в Chromium, touch —
   нет. Каретка ставится в конец текста, а не в строку под указателем.
   `isCodeScrollbarHit` рассчитан на классические скроллбары; overlay-
@@ -1896,6 +1912,10 @@ Helpers:
 - Действия в подсказках кода и озвучки повторяются в `data-longhint` и в
   `aria-label` тех же элементов (в `aria-label` — короткая версия); при
   правке формулировки их легко рассинхронизировать.
+- У элементов с `data-longhint` не должно быть `title`: это проверяет
+  `long-hints.test.js` (разметка в исходниках и рантайм-инвариант
+  `longHintFrom`), а `syncPromptPanelToggle`/`syncCodeFullscreenButton`
+  обновляют только `data-longhint` и `aria-label`.
 - `positionLongHint` считает позицию синхронно в момент показа: если шрифт
   загрузился позже и размеры изменились, подсказка окажется смещена; на
   `resize` она только скрывается. На touch после показа первый click

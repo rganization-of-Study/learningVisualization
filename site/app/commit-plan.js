@@ -91,24 +91,20 @@
     button.hidden = !state.visible;
     if (!count) {
       if (localOnly) {
-        button.title = "Только локальные изменения — в патч они не войдут";
         button.setAttribute(
           "aria-label",
           "Коммит изменений: только локальные правки, в патч они не войдут"
         );
       } else if (skipped) {
-        button.title = "Есть правки, которые пока не войдут в патч — причины в панели";
         button.setAttribute(
           "aria-label",
           "Коммит изменений: есть правки, которые пока не войдут в патч"
         );
       } else {
-        button.title = "Нет изменений для коммита";
         button.setAttribute("aria-label", "Коммит изменений: нет правок");
       }
       return;
     }
-    button.title = "Коммит изменений";
     button.setAttribute(
       "aria-label",
       "Коммит изменений: файлов в плане — " + count

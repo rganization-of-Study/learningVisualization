@@ -18,7 +18,6 @@
       "aria-label",
       active ? A.PROMPT_PANEL_CLOSE_LABEL : A.PROMPT_PANEL_OPEN_LABEL
     );
-    button.title = active ? A.PROMPT_PANEL_CLOSE_LABEL : A.PROMPT_PANEL_OPEN_LABEL;
     button.setAttribute(
       "data-longhint",
       active ? A.PROMPT_PANEL_CLOSE_HINT : A.PROMPT_PANEL_OPEN_HINT

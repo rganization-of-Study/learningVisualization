@@ -90,6 +90,10 @@
     if (!text) {
       return;
     }
+    // Нативный title на том же элементе показал бы второй tooltip.
+    if (target.hasAttribute("title")) {
+      target.removeAttribute("title");
+    }
     longHintTimer = 0;
     longHintPending = null;
     if (longHintTarget && longHintTarget !== target) {
@@ -110,21 +114,39 @@
     if (!target || target.nodeType !== 1) {
       return null;
     }
-    // Element.closest берёт ближайший предок с data-longhint: у ссылки
-    // фрагмента своя подсказка, поэтому текст карточки о перетаскивании
-    // на ней не показывается.
-    if (typeof target.closest === "function") {
-      return target.closest("[data-longhint]");
-    }
-    // Фолбэк для браузеров без closest: тот же обход предков вручную.
+    // Идём от цели вверх: ближайший data-longhint — подсказка этого элемента
+    // (у ссылки фрагмента своя, поэтому текст карточки о перетаскивании на
+    // ней не показывается). Одновременно ищем ближайший нативный title.
+    var hintTarget = null;
+    var titleTarget = null;
     var node = target;
     while (node && node.nodeType === 1) {
-      if (node.getAttribute("data-longhint")) {
-        return node;
+      if (!hintTarget && node.getAttribute("data-longhint")) {
+        hintTarget = node;
+      }
+      if (!titleTarget && node.getAttribute("title")) {
+        titleTarget = node;
+      }
+      if (hintTarget && titleTarget) {
+        break;
       }
       node = node.parentElement;
     }
-    return null;
+    if (!hintTarget) {
+      return null;
+    }
+    // Инвариант: у элемента с data-longhint не должно быть title. Если оба
+    // атрибута всё же появились, снимаем нативный — остаётся одна кастомная
+    // подсказка, текст которой по-прежнему задаёт data-longhint.
+    if (hintTarget.hasAttribute("title")) {
+      hintTarget.removeAttribute("title");
+    }
+    // У вложенного контрола со своим title (например, кнопки внутри
+    // .code-block) остаётся только его более конкретная нативная подсказка.
+    if (titleTarget && titleTarget !== hintTarget) {
+      return null;
+    }
+    return hintTarget;
   }
 
   function attachLongHints() {
