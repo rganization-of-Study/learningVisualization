@@ -58,7 +58,8 @@ Scenebook/
 ├── site/                          # статический сайт навигации
 │   ├── index.html
 │   ├── styles/                    # тематические CSS-модули; порядок задаёт index.html
-│   ├── app.js
+│   ├── app/                       # classic-script части контроллера; порядок задаёт index.html
+│   ├── app.js                     # bootstrap: DOM-инициализация после загрузки частей
 │   ├── patch.js                   # агрегатор сборки git-патча
 │   ├── patch/                     # UMD-части патч-генератора; порядок задаёт index.html
 │   ├── comments.js                # агрегатор публичного чтения GitHub Issues
@@ -185,6 +186,21 @@ Markdown, разбор Issues и URL, GitHub-транспорт, кеш стра
 подключает их обычными `<script>` до агрегатора `site/patch.js`, который
 отдаёт прежний `window.LEARNING_PATCH`; в Node `require` возвращает тот же
 объект.
+
+Контроллер сайта также разбит на classic-script части в `site/app/`:
+окружение и состояние, темы и раскладка, `localStorage`, статусы и метаданные,
+скрытые объекты, черновики, промпт-панель, редактор кода, рендер страниц,
+история, панель коммита и роутер. Каждая часть — IIFE со `"use strict"`,
+которая объявляет функции и константы и пишет их в `window.LEARNING_APP`;
+изменяемое состояние выставляется accessor'ами, а не копиями значений.
+Порядок `<script>` в `site/index.html` — порядок зависимостей: `config.js` →
+`identity.js` → `data.js` → части `patch/` → `patch.js` → части `comments/` →
+`comments.js` → `scene-order.js` → `code-diff.js` → `app/*.js` → `app.js`.
+`site/app.js` остался последним bootstrap: только он запускает
+DOM-инициализацию, а при загрузке в Node/VM без DOM молча выходит. Новую
+часть добавляйте в `site/app/` и в тот же порядок в `index.html`; тесты
+читают исходники через `site/tests/helpers/app-source.js`, который собирает
+`<script src>` из `index.html` и не требует DOM.
 
 Комментарии к фрагментам — это публичные GitHub Issues репозитория с общей
 меткой `comment` (имя метки задаёт `commentsLabel` в `site/config.js`).

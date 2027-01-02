@@ -28,7 +28,7 @@ data/                          исходники конспектов
       scenes/
         NN_slug.py             фрагмент = ровно одна сцена Manim
 tools/                         инструменты (Python 3.10+, stdlib)
-site/                          статический сайт; data.js генерируется, patch.js и patch/ собирают git-патч, comments.js и comments/ читают GitHub Issues
+site/                          статический сайт; data.js генерируется, app/ + app.js — контроллер, patch.js и patch/ собирают git-патч, comments.js и comments/ читают GitHub Issues
 site/tests/                    Node-тесты (node:test, без зависимостей)
 .github/workflows/             CI, тесты и публикация сайта
 README.md                      описание для людей
@@ -38,6 +38,16 @@ AI_PROMPT.md                   этот файл
 
 Порядок фрагментов — по числовому префиксу файла (`00_`, `01_`, …).
 Порядок конспектов и предметов на сайте — по названию.
+
+Контроллер сайта разбит на classic-script части `site/app/*.js` и финальный
+bootstrap `site/app.js` (только он запускает DOM-инициализацию). Части
+объявляют функции/константы и пишут в `window.LEARNING_APP`; порядок
+загрузки задаёт `site/index.html`: config/identity → data → patch → comments
+→ scene-order → code-diff → `app/*` → `app.js`. Меняя контроллер, ищи функцию
+по `site/app/`, а не только в `site/app.js`; новую часть добавляй в
+`index.html` и в список `PARTS` теста `site/tests/app-modules.test.js`.
+Тесты читают исходники через `site/tests/helpers/app-source.js` (собирает
+подключённые `<script src>` и не требует DOM).
 
 ## Формат данных
 

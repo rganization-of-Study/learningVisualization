@@ -6,13 +6,14 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const SITE = path.resolve(__dirname, "..");
+const { readAppSource } = require("./helpers/app-source.js");
 
 function readSite(name) {
   return fs.readFileSync(path.join(SITE, name), "utf8");
 }
 
 test("кнопка копирования кода: иконка без видимого текста, aria-label и title", () => {
-  const app = readSite("app.js");
+  const app = readAppSource();
 
   assert.match(app, /function renderCopyIconButton\(id, label\) \{/);
   assert.match(app, /class="icon-button copy-button code-copy"/);
@@ -30,7 +31,7 @@ test("кнопка копирования кода: иконка без види
 });
 
 test("успех копирования показывается галочкой, но остаётся доступным", () => {
-  const app = readSite("app.js");
+  const app = readAppSource();
 
   assert.match(app, /copyButton\.classList\.toggle\("is-copied", copied\)/);
   assert.match(app, /copied \? copiedLabel : copyLabel/);
@@ -40,7 +41,7 @@ test("успех копирования показывается галочко�
 });
 
 test("текстовая кнопка «Копировать» в озвучке не изменилась", () => {
-  const app = readSite("app.js");
+  const app = readAppSource();
 
   assert.match(
     app,

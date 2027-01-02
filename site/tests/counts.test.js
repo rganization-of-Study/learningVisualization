@@ -5,11 +5,9 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
 const comments = require("../comments.js");
+const { readSite, readAppSource } = require("./helpers/app-source.js");
 
-const SITE = path.resolve(__dirname, "..");
 const NOW = Date.UTC(2027, 0, 1, 12, 0, 0);
 const TTL = 5 * 60 * 1000;
 const CONFIG = {
@@ -25,10 +23,6 @@ const CONFIG = {
     perPage: 100,
   },
 };
-
-function readSite(name) {
-  return fs.readFileSync(path.join(SITE, name), "utf8");
-}
 
 function makeStorage() {
   const values = new Map();
@@ -436,7 +430,7 @@ test("reader: без настроек репозитория счётчики п
 });
 
 test("app.js: счётчики стоят во всех пяти местах и читают только индекс", () => {
-  const app = readSite("app.js");
+  const app = readAppSource();
 
   function body(name) {
     const marker = "function " + name + "(";
@@ -449,25 +443,25 @@ test("app.js: счётчики стоят во всех пяти местах и
   // 1. Главная: счётчик в общей полосе .stats, после фрагментов.
   const home = body("renderHome");
   assert.ok(home.indexOf("plural(counts.scenes") < home.indexOf("renderCommentsStat()"));
-  assert.match(home, /renderMetaComments\(cachedSubjectComments\(subject\)\)/);
+  assert.match(home, /renderMetaComments\(A\.cachedSubjectComments\(subject\)\)/);
   assert.match(home, /data-comments-subject=/);
 
   // 2. Страница предмета: счётчик конспекта в той же строке, что и статус.
   const subject = body("renderSubject");
-  assert.match(subject, /STATUS_LABELS\[effectiveStatus\(conspect\)\]/);
-  assert.match(subject, /renderMetaComments\(cachedConspectComments\(subject, conspect\)\)/);
+  assert.match(subject, /A\.STATUS_LABELS\[A\.effectiveStatus\(conspect\)\]/);
+  assert.match(subject, /renderMetaComments\(A\.cachedConspectComments\(subject, conspect\)\)/);
   assert.match(subject, /data-comments-conspect=/);
 
   // 3. Страница конспекта: счётчик фрагмента в строке с путём.
   const conspect = body("renderConspect");
   assert.match(conspect, /scene-meta-path/);
-  assert.match(conspect, /renderMetaComments\(cachedSceneComments\(subject, conspect, scene\)\)/);
+  assert.match(conspect, /renderMetaComments\(A\.cachedSceneComments\(subject, conspect, scene\)\)/);
 
   // 4. Страница фрагмента: маленькая плашка сразу правее «фрагмент X из Y».
   const scene = body("renderScene");
   assert.ok(scene.indexOf("badge-position") !== -1);
-  assert.ok(scene.indexOf("badge-position") < scene.indexOf("renderSceneCommentsBadge(cachedSceneComments"));
-  assert.match(scene, /renderSceneCommentsBadge\(cachedSceneComments\(subject, conspect, scene\)\)/);
+  assert.ok(scene.indexOf("badge-position") < scene.indexOf("renderSceneCommentsBadge(A.cachedSceneComments"));
+  assert.match(scene, /renderSceneCommentsBadge\(A\.cachedSceneComments\(subject, conspect, scene\)\)/);
 
   // Общая полоса — тот же .stat с подписью и склонением.
   const stat = body("renderCommentsStat");

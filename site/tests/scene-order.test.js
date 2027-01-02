@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const sceneOrder = require("../scene-order.js");
+const { readAppSource } = require("./helpers/app-source.js");
 
 const FILES = [
   "data/s/c/scenes/00_title.py",
@@ -82,22 +83,22 @@ test("пустой конспект не считается изменённым
 });
 
 test("app.js: метка конспекта и подсказка о порядке используют фактический порядок", () => {
-  const app = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
+  const app = readAppSource();
 
   // Метка «изменён» не должна снова начать зависеть только от записи
   // sceneOrder в localStorage.
   assert.match(
     app,
-    /function hasConspectLocalEdits\(conspect\) \{[\s\S]*?hasConspectTagEdit\(conspect\) \|\|\s*sceneOrderChanged\(conspect\) \|\|/
+    /function hasConspectLocalEdits\(conspect\) \{[\s\S]*?A\.hasConspectTagEdit\(conspect\) \|\|\s*A\.sceneOrderChanged\(conspect\) \|\|/
   );
   assert.match(
     app,
-    /function renderSceneOrderHint\(conspect\) \{\s*if \(!sceneOrderChanged\(conspect\)\)/
+    /function renderSceneOrderHint\(conspect\) \{\s*if \(!A\.sceneOrderChanged\(conspect\)\)/
   );
 });
 
 test("app.js: «Сбросить» стоит справа от заголовка «Фрагменты», сброс работает из обоих мест", () => {
-  const app = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
+  const app = readAppSource();
 
   assert.match(
     app,
@@ -105,7 +106,7 @@ test("app.js: «Сбросить» стоит справа от заголовк
   );
   assert.match(
     app,
-    /!conspect\.local && sceneOrderChanged\(conspect\)\s*\? '<button type="button" class="button-link" id="scene-order-reset-badge"/
+    /!conspect\.local && A\.sceneOrderChanged\(conspect\)\s*\? '<button type="button" class="button-link" id="scene-order-reset-badge"/
   );
   assert.match(app, />Сбросить<\/button>/);
   assert.match(

@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { loadPatchApi } = require("./helpers/patch-api.js");
+const { readAppSource } = require("./helpers/app-source.js");
 
 const SITE = path.resolve(__dirname, "..");
 const DIR = "data/s/c";
@@ -175,7 +176,7 @@ test("оформление не считается правкой данных �
 });
 
 test("app.js: кнопку коммита показывают и файлы патча, и пропущенные черновики", () => {
-  const app = fs.readFileSync(path.join(SITE, "app.js"), "utf8");
+  const app = readAppSource();
 
   assert.match(app, /function commitPlanInfo\(plan\)/);
   assert.match(app, /return window\.LEARNING_PATCH\.commitPlanState\(plan\);/);
@@ -184,10 +185,10 @@ test("app.js: кнопку коммита показывают и файлы п�
   assert.match(app, /if \(!state\.visible\) \{/);
   assert.match(app, /"Коммит изменений: файлов в плане — " \+ count/);
   assert.match(app, /commitSetSkippedSummary\(\);/);
-  assert.match(app, /commitFullPlan\.skipped && commitFullPlan\.skipped\.length/);
+  assert.match(app, /A\.commitFullPlan\.skipped && A\.commitFullPlan\.skipped\.length/);
   assert.match(app, /"Пропущено: " \+ item/);
   assert.match(app, /В патч нечего включить: изменения хранятся только в браузере\./);
   assert.match(app, /function commitRenamePaths\(plan\)/);
   assert.match(app, /file\.status === "renamed"/);
-  assert.match(app, /var locked = commitRenamePaths\(commitFullPlan\);/);
+  assert.match(app, /var locked = commitRenamePaths\(A\.commitFullPlan\);/);
 });

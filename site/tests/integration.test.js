@@ -6,6 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const comments = require("../comments.js");
+const { readAppSource, appSources } = require("./helpers/app-source.js");
 
 const ROOT = path.resolve(__dirname, "..", "..");
 const SITE = path.join(ROOT, "site");
@@ -15,7 +16,11 @@ function readSite(name) {
 }
 
 test("JS сайта синтаксически валиден и подключается в правильном порядке", () => {
-  for (const name of ["comments.js", "scene-order.js", "code-diff.js", "app.js", "patch.js", "config.js", "identity.js", "data.js"]) {
+  const app = appSources();
+  const names = ["comments.js", "scene-order.js", "code-diff.js", "patch.js", "config.js", "identity.js", "data.js"]
+    .concat(app.parts)
+    .concat(["app.js"]);
+  for (const name of names) {
     assert.doesNotThrow(function () {
       new vm.Script(readSite(name), { filename: "site/" + name });
     }, "синтаксис " + name);
@@ -94,15 +99,15 @@ test("site/data.js больше не содержит старых счётчи�
 });
 
 test("app.js: старый renderComments/issueUrl удалён, виджет монтируется только на сцене", () => {
-  const app = readSite("app.js");
+  const app = readAppSource();
   assert.equal(/\brenderComments\(/.test(app), false);
   assert.equal(/\bcommentCount\b/.test(app), false);
   assert.equal(/\bissueUrl\b/.test(app), false);
   assert.equal(/scene\.comments/.test(app), false);
 
-  assert.match(app, /html \+= renderCommentsMount\(subject, conspect, scene\);/);
+  assert.match(app, /html \+= A\.renderCommentsMount\(subject, conspect, scene\);/);
   assert.match(app, /mountCommentsWidget\(subject, conspect, scene\);/);
-  assert.match(app, /function renderRoute\(\) \{\s*hideLongHint\(\);\s*destroyCommentsWidget\(\);/);
+  assert.match(app, /function renderRoute\(\) \{\s*A\.hideLongHint\(\);\s*A\.destroyCommentsWidget\(\);/);
   assert.match(app, /function commentsAllowed\(subject, conspect, scene\) \{/);
 });
 

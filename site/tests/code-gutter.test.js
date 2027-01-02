@@ -7,13 +7,14 @@ const path = require("node:path");
 
 const SITE = path.resolve(__dirname, "..");
 const { readLinkedStyles } = require("./helpers/site-styles");
+const { readAppSource, appSources, scriptSources } = require("./helpers/app-source.js");
 
 function readSite(name) {
   return fs.readFileSync(path.join(SITE, name), "utf8");
 }
 
 test("полоса изменённых строк: разметка, база из scene.code и модуль diff", () => {
-  const app = readSite("app.js");
+  const app = readAppSource();
   const css = readLinkedStyles();
   const html = readSite("index.html");
 
@@ -23,12 +24,12 @@ test("полоса изменённых строк: разметка, база �
   assert.match(app, /diff\.deletedAt\.forEach/);
   assert.match(app, /class="code-marks" id="code-marks"/);
   assert.match(app, /class="code-numbers" id="code-numbers"/);
-  assert.match(app, /baseCode = normalizeCode\(scene\.code \|\| ""\)/);
+  assert.match(app, /baseCode = A\.normalizeCode\(scene\.code \|\| ""\)/);
 
   // Номера обновляются в отдельном span, иначе textContent стирал бы полосы.
-  assert.match(app, /numbersEl\.textContent = codeLineNumbers\(lines\.length\)/);
+  assert.match(app, /numbersEl\.textContent = A\.codeLineNumbers\(lines\.length\)/);
   assert.doesNotMatch(app, /linesEl\.textContent = codeLineNumbers/);
-  assert.match(app, /marksEl\.innerHTML = codeMarksHtml\(baseCode, code\)/);
+  assert.match(app, /marksEl\.innerHTML = A\.codeMarksHtml\(baseCode, code\)/);
 
   assert.match(css, /\.code-marks \{[^}]*position: absolute;[^}]*pointer-events: none;/);
   assert.match(css, /\.code-mark\.is-added \{[^}]*--diff-add-mark/);
@@ -42,6 +43,8 @@ test("полоса изменённых строк: разметка, база �
     /calc\(var\(--code-line-height, 1\.5\) \* 1em \* /
   );
 
-  // Скрипт обязан идти до app.js: иначе полос не будет.
-  assert.match(html, /<script src="code-diff\.js"><\/script>\s*<script src="app\.js"><\/script>/);
+  // Скрипт обязан идти до app-частей: иначе полос не будет.
+  const sources = scriptSources(html);
+  assert.ok(sources.indexOf("code-diff.js") !== -1);
+  assert.ok(sources.indexOf("code-diff.js") < sources.indexOf(appSources().parts[0]));
 });

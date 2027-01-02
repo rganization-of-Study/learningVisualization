@@ -7,19 +7,20 @@ const path = require("node:path");
 
 const SITE = path.resolve(__dirname, "..");
 const { readLinkedStyles } = require("./helpers/site-styles");
+const { readAppSource } = require("./helpers/app-source.js");
 
 function readSite(name) {
   return fs.readFileSync(path.join(SITE, name), "utf8");
 }
 
 test("кнопка полного экрана: иконка, доступное имя, подсказка и статус", () => {
-  const app = readSite("app.js");
+  const app = readAppSource();
 
   assert.match(app, /function renderCodeFullscreenButton\(\) \{/);
   assert.match(app, /class="icon-button code-fullscreen" id="code-fullscreen"/);
-  assert.match(app, /aria-label="' \+ esc\(CODE_FULLSCREEN_LABEL\)/);
+  assert.match(app, /aria-label="' \+ A\.esc\(CODE_FULLSCREEN_LABEL\)/);
   assert.match(app, /aria-pressed="false"/);
-  assert.match(app, /data-longhint="' \+ esc\(CODE_FULLSCREEN_HINT\)/);
+  assert.match(app, /data-longhint="' \+ A\.esc\(CODE_FULLSCREEN_HINT\)/);
   assert.match(app, /CODE_EXPAND_SVG/);
   assert.match(app, /CODE_COLLAPSE_SVG/);
   assert.match(app, /class="icon-button-icon icon-button-icon-main"/);
@@ -32,7 +33,7 @@ test("кнопка полного экрана: иконка, доступное
 });
 
 test("полный экран: CSS-режим, блокировка прокрутки и сохранение буфера", () => {
-  const app = readSite("app.js");
+  const app = readAppSource();
   const css = readLinkedStyles();
 
   assert.match(app, /function enterCodeFullscreen\(block, button\) \{/);
@@ -46,18 +47,18 @@ test("полный экран: CSS-режим, блокировка прокру
   assert.match(app, /function resetCodeFullscreen\(\) \{/);
 
   // Смена маршрута снимает режим до замены DOM.
-  assert.match(app, /destroyCommentsWidget\(\);\s*resetCodeFullscreen\(\);/);
+  assert.match(app, /A\.destroyCommentsWidget\(\);\s*A\.resetCodeFullscreen\(\);/);
   // Escape в полном экране сворачивает редактор, а не отменяет правку.
   assert.match(
     app,
-    /if \(isCodeFullscreen\(\)\) \{\s*exitCodeFullscreen\(\{ focus: true \}\);\s*return;\s*\}\s*finishEditing\(true\)/
+    /if \(A\.isCodeFullscreen\(\)\) \{\s*A\.exitCodeFullscreen\(\{ focus: true \}\);\s*return;\s*\}\s*finishEditing\(true\)/
   );
   // Кнопка не отбирает фокус у textarea до сохранения правки.
   assert.match(app, /fullscreenButton\.addEventListener\("mousedown", function \(event\) \{\s*event\.preventDefault\(\);/);
   // При завершении правки режим снимается вместе с textarea.
   assert.match(
     app,
-    /if \(isCodeFullscreen\(\) && codeFullscreenState\.block === block\) \{\s*exitCodeFullscreen\(\{ focus: false \}\);/
+    /if \(A\.isCodeFullscreen\(\) && A\.codeFullscreenState\.block === block\) \{\s*A\.exitCodeFullscreen\(\{ focus: false \}\);/
   );
 
   assert.match(css, /\.code-block\.is-fullscreen \{[^}]*position: fixed;[^}]*inset: 0;/);
@@ -68,7 +69,7 @@ test("полный экран: CSS-режим, блокировка прокру
 });
 
 test("полный экран виден по единому правилу для real и local, без has-code-edit", () => {
-  const app = readSite("app.js");
+  const app = readAppSource();
   const css = readLinkedStyles();
 
   // Старое правило зависело от наличия сохранённой правки: у черновика и у
@@ -84,7 +85,7 @@ test("полный экран виден по единому правилу дл
 });
 
 test("выход из полного экрана сохраняет текущую каретку и прокрутку", () => {
-  const app = readSite("app.js");
+  const app = readAppSource();
   const start = app.indexOf("function exitCodeFullscreen(options) {");
   const end = app.indexOf("function resetCodeFullscreen()");
   assert.ok(start !== -1 && end > start, "exitCodeFullscreen должен быть в app.js");
@@ -107,7 +108,7 @@ test("выход из полного экрана сохраняет текущ�
 });
 
 test("клик по пустой области fullscreen фокусирует textarea, но не кнопки и скроллбар", () => {
-  const app = readSite("app.js");
+  const app = readAppSource();
 
   assert.match(app, /function isCodeScrollbarHit\(event, scrollEl\) \{/);
   assert.match(app, /x >= scrollEl\.clientWidth \|\| y >= scrollEl\.clientHeight/);
@@ -134,7 +135,7 @@ test("иконочные кнопки используют общий класс
 
 test("код редактора не тянет внешних зависимостей и не меняет ширину текста", () => {
   const css = readLinkedStyles();
-  const app = readSite("app.js");
+  const app = readAppSource();
 
   assert.doesNotMatch(app, /import\s+.*from/);
   assert.doesNotMatch(css, /\.code-lines[^{]*\{[^}]*white-space:\s*normal/);

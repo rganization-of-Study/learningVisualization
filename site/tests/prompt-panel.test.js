@@ -7,6 +7,7 @@ const path = require("node:path");
 
 const SITE = path.resolve(__dirname, "..");
 const { readLinkedStyles } = require("./helpers/site-styles");
+const { readAppSource } = require("./helpers/app-source.js");
 
 function readSite(name) {
   return fs.readFileSync(path.join(SITE, name), "utf8");
@@ -23,7 +24,7 @@ function cssRule(css, selector) {
 }
 
 test("промпт вынесен из потока в скрытую модальную панель на подложке", () => {
-  const app = readSite("app.js");
+  const app = readAppSource();
 
   // Старая section.prompt-tools из разметки удалена: её id и класса больше нет.
   assert.doesNotMatch(app, /<section class="prompt-tools"/);
@@ -47,25 +48,25 @@ test("промпт вынесен из потока в скрытую модал
 
   // В renderScene панель не стоит между бейджами и озвучкой: она вызывается
   // один раз в конце. В поток её не пускает подложка с position: fixed.
-  assert.equal((app.match(/html \+= renderPromptTools\(subject, conspect, scene\);/g) || []).length, 1);
+  assert.equal((app.match(/html \+= A\.renderPromptTools\(subject, conspect, scene\);/g) || []).length, 1);
   assert.doesNotMatch(
     app,
-    /html \+= renderPromptTools\(subject, conspect, scene\);\s*\n\s*html \+= renderNarration\(scene\);/
+    /html \+= A\.renderPromptTools\(subject, conspect, scene\);\s*\n\s*html \+= A\.renderNarration\(scene\);/
   );
   const sceneStart = app.indexOf("function renderScene(subject, conspect, scene) {");
   assert.ok(sceneStart !== -1);
-  const narrationIndex = app.indexOf("html += renderNarration(scene);", sceneStart);
-  const promptIndex = app.indexOf("html += renderPromptTools(subject, conspect, scene);", sceneStart);
+  const narrationIndex = app.indexOf("html += A.renderNarration(scene);", sceneStart);
+  const promptIndex = app.indexOf("html += A.renderPromptTools(subject, conspect, scene);", sceneStart);
   assert.ok(narrationIndex !== -1 && promptIndex !== -1);
   assert.ok(promptIndex > narrationIndex, "панель должна рендериться после потока страницы");
-  assert.match(app, /html \+= renderPromptTools\(subject, conspect, scene\);\s*\n\s*return html;/);
+  assert.match(app, /html \+= A\.renderPromptTools\(subject, conspect, scene\);\s*\n\s*return html;/);
 
   // Панель по-прежнему монтируется на каждый рендер фрагмента.
   assert.match(app, /attachPromptTools\(subject, conspect, scene\);/);
 });
 
 test("кнопка AI — inline SVG в строке #scene-title справа", () => {
-  const app = readSite("app.js");
+  const app = readAppSource();
 
   const sceneStart = app.indexOf("function renderScene(subject, conspect, scene) {");
   const rowIndex = app.indexOf('<div class="scene-title-row">', sceneStart);
@@ -74,14 +75,14 @@ test("кнопка AI — inline SVG в строке #scene-title справа",
   assert.ok(rowIndex > sceneStart && titleIndex > rowIndex && toggleIndex > titleIndex);
   assert.match(
     app,
-    /html \+= '<div class="scene-title-row">';[\s\S]{0,1200}?id="scene-title"[\s\S]{0,700}?html \+= renderPromptToggle\(\);[\s\S]{0,80}?html \+= "<\/div>";/
+    /html \+= '<div class="scene-title-row">';[\s\S]{0,1200}?id="scene-title"[\s\S]{0,700}?html \+= A\.renderPromptToggle\(\);[\s\S]{0,80}?html \+= "<\/div>";/
   );
 
   assert.match(
     app,
     /function renderPromptToggle\(\) \{[\s\S]*?class="icon-button scene-ai-toggle" id="scene-ai-toggle"[\s\S]*?aria-controls="prompt-panel" aria-expanded="false"/
   );
-  assert.match(app, /aria-label="' \+ esc\(PROMPT_PANEL_OPEN_LABEL\) \+ '"/);
+  assert.match(app, /aria-label="' \+ A\.esc\(PROMPT_PANEL_OPEN_LABEL\) \+ '"/);
   assert.match(app, /PROMPT_PANEL_OPEN_LABEL = "Открыть панель промпта для нейросети"/);
   assert.match(app, /PROMPT_PANEL_CLOSE_LABEL = "Закрыть панель промпта для нейросети"/);
 
@@ -97,13 +98,13 @@ test("кнопка AI — inline SVG в строке #scene-title справа",
   // Состояние кнопки: общий .is-active, aria-expanded и смена подписи.
   assert.match(
     app,
-    /function syncPromptPanelToggle\(button, active\) \{[\s\S]*?button\.classList\.toggle\("is-active", active\);[\s\S]*?button\.setAttribute\("aria-expanded", active \? "true" : "false"\);[\s\S]*?active \? PROMPT_PANEL_CLOSE_LABEL : PROMPT_PANEL_OPEN_LABEL/
+    /function syncPromptPanelToggle\(button, active\) \{[\s\S]*?button\.classList\.toggle\("is-active", active\);[\s\S]*?button\.setAttribute\("aria-expanded", active \? "true" : "false"\);[\s\S]*?active \? A\.PROMPT_PANEL_CLOSE_LABEL : A\.PROMPT_PANEL_OPEN_LABEL/
   );
 });
 
 test("подложка центрирует панель, высота подстраивается под содержимое и ограничена вьюпортом", () => {
   const css = readLinkedStyles();
-  const app = readSite("app.js");
+  const app = readAppSource();
   const backdrop = cssRule(css, ".prompt-backdrop");
   const panel = cssRule(css, ".prompt-panel");
   const body = cssRule(css, ".prompt-panel-body");
@@ -272,7 +273,7 @@ test("скроллбар панели тонкий, тематический и 
 });
 
 test("поля, предпросмотр, статус и копирование сохранены внутри панели", () => {
-  const app = readSite("app.js");
+  const app = readAppSource();
   const start = app.indexOf("function renderPromptTools(subject, conspect, scene) {");
   const end = app.indexOf("function attachPromptTools(subject, conspect, scene) {");
   assert.ok(start !== -1 && end > start);
@@ -287,17 +288,17 @@ test("поля, предпросмотр, статус и копирование
   assert.ok(markup.indexOf('class="prompt-panel-body"') < markup.indexOf('class="prompt-wish-field"'));
   assert.ok(markup.indexOf('class="prompt-wish-field"') < markup.indexOf('id="prompt-wish"'));
   assert.ok(markup.indexOf('id="prompt-wish"') < markup.indexOf('id="prompt-preview"'));
-  assert.match(markup, /class="icon-button prompt-panel-close" id="prompt-panel-close" ' \+\s*'aria-label="' \+ esc\(PROMPT_PANEL_CLOSE_LABEL\) \+ '"/);
+  assert.match(markup, /class="icon-button prompt-panel-close" id="prompt-panel-close" ' \+\s*'aria-label="' \+ A\.esc\(PROMPT_PANEL_CLOSE_LABEL\) \+ '"/);
 
   // Живой предпросмотр и копирование не изменились.
-  assert.match(app, /function attachPromptTools\(subject, conspect, scene\) \{\s*attachPromptPanel\(\);/);
+  assert.match(app, /function attachPromptTools\(subject, conspect, scene\) \{\s*A\.attachPromptPanel\(\);/);
   assert.match(app, /preview\.textContent = buildScenePrompt\(subject, conspect, scene, wishInput\.value\);/);
   assert.match(app, /wishInput\.addEventListener\("input", refreshPreview\);/);
   // Пожелание растёт по строкам: перед замером высота сбрасывается, к
   // scrollHeight прибавляется рамка border-box, иначе поле всегда скроллится.
   assert.match(
     app,
-    /wishInput\.addEventListener\("input", function \(\) \{\s*fitPromptWishHeight\(wishInput\);\s*\}\);/
+    /wishInput\.addEventListener\("input", function \(\) \{\s*A\.fitPromptWishHeight\(wishInput\);\s*\}\);/
   );
   assert.match(
     app,
@@ -310,7 +311,7 @@ test("поля, предпросмотр, статус и копирование
 });
 
 test("модальная панель закрывается, держит focus trap и снимает слушатели", () => {
-  const app = readSite("app.js");
+  const app = readAppSource();
 
   assert.match(
     app,
@@ -398,6 +399,6 @@ test("модальная панель закрывается, держит focus
   );
   assert.match(
     app,
-    /destroyCommentsWidget\(\);\s*resetCodeFullscreen\(\);\s*resetPromptPanel\(\);\s*resetCommentCounters\(\);/
+    /A\.destroyCommentsWidget\(\);\s*A\.resetCodeFullscreen\(\);\s*A\.resetPromptPanel\(\);\s*A\.resetCommentCounters\(\);/
   );
 });

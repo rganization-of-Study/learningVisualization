@@ -10,6 +10,7 @@ const identity = require("../identity.js");
 const comments = require("../comments.js");
 const { readLinkedStyles } = require("./helpers/site-styles");
 const { loadPatchApi, patchSources } = require("./helpers/patch-api.js");
+const { readAppSource, appSources } = require("./helpers/app-source.js");
 
 const SITE = path.resolve(__dirname, "..");
 
@@ -94,7 +95,9 @@ test("identity: другое имя и namespace в config меняют види
 });
 
 test("identity: в JS сайта нет литерала имени или старого namespace", () => {
+  const app = appSources();
   const names = ["identity.js", "app.js", "patch.js", "comments.js", "scene-order.js", "code-diff.js"]
+    .concat(app.parts)
     .concat(patchSources().parts);
   for (const name of names) {
     const source = readSite(name);
@@ -336,16 +339,16 @@ test("comments: storagePrefix из config меняет ключи кеша ко�
 });
 
 test("app.js: видимые имена, ключи и патч подключены к config/identity", () => {
-  const app = readSite("app.js");
-  assert.match(app, /var THEME_KEY = storageKey\("theme"\);/);
-  assert.match(app, /var HISTORY_PREFIX = STORAGE_PREFIX \? STORAGE_PREFIX \+ "\." : "";/);
-  assert.match(app, /identity\.pageTitle\(config, text\)/);
-  assert.match(app, /identity\.applyBrand\(document, config\)/);
+  const app = readAppSource();
+  assert.match(app, /var THEME_KEY = A\.storageKey\("theme"\);/);
+  assert.match(app, /var HISTORY_PREFIX = A\.STORAGE_PREFIX \? A\.STORAGE_PREFIX \+ "\." : "";/);
+  assert.match(app, /A\.identity\.pageTitle\(A\.config, text\)/);
+  assert.match(app, /A\.identity\.applyBrand\(document, A\.config\)/);
   assert.match(app, /identity\.patchIdentity\(config\)/);
-  assert.match(app, /\*\*" \+ siteBrand\(\) \+ "\*\*/);
-  assert.match(app, /author: PATCH_IDENTITY \? PATCH_IDENTITY\.name : ""/);
-  assert.match(app, /email: PATCH_IDENTITY \? PATCH_IDENTITY\.email : ""/);
-  assert.match(app, /fileName\(\s*new Date\(\),\s*PATCH_IDENTITY \? PATCH_IDENTITY\.fileNamePrefix : ""\s*\)/);
+  assert.match(app, /\*\*" \+ A\.siteBrand\(\) \+ "\*\*/);
+  assert.match(app, /author: A\.PATCH_IDENTITY \? A\.PATCH_IDENTITY\.name : ""/);
+  assert.match(app, /email: A\.PATCH_IDENTITY \? A\.PATCH_IDENTITY\.email : ""/);
+  assert.match(app, /fileName\(\s*new Date\(\),\s*A\.PATCH_IDENTITY \? A\.PATCH_IDENTITY\.fileNamePrefix : ""\s*\)/);
   assert.match(app, /identity\.remapStorageKey\(config, key\)/);
   assert.match(app, /applySiteBrand\(\);/);
 });
