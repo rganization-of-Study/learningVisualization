@@ -342,8 +342,9 @@ test("viewHtml: id и data-notification-id у Issue и ответа, значе�
     { status: "ready", data: { issues: [viewIssue()] } },
     { isScene: false }
   );
+  assert.ok(html.includes('<li class="comment-issue" data-issue-number="5">'));
   assert.ok(html.includes(
-    '<li class="comment-issue" id="comment-issue-5" data-issue-number="5" data-notification-id="issue:5">'
+    '<div class="comment-issue-body" id="comment-issue-5" data-notification-id="issue:5">'
   ));
   assert.ok(html.includes(
     '<li class="comment-answer" id="comment-11" data-comment-id="11" data-notification-id="comment:11">'
@@ -407,4 +408,28 @@ test("viewHtml: id и data-notification-id у Issue и ответа, значе�
   ));
   assert.equal(evilHtml.includes("<img src=x"), false);
   assert.equal(evilHtml.includes('id="comment-11" onmouseover='), false);
+});
+
+test("viewHtml: якорь Issue охватывает только сам комментарий, а не ответы", () => {
+  const html = comments.viewHtml(
+    { status: "ready", data: { issues: [viewIssue()] } },
+    { isScene: false }
+  );
+  const bodyStart = html.indexOf('<div class="comment-issue-body"');
+  const answersStart = html.indexOf('<div class="comment-answers">');
+  assert.ok(bodyStart !== -1 && answersStart > bodyStart,
+    "верхний комментарий должен быть обёрнут отдельно от списка ответов");
+
+  const issueBody = html.slice(bodyStart, answersStart);
+  assert.match(issueBody, /Текст/);
+  assert.match(issueBody, /data-notification-id="issue:5"/);
+  assert.equal(issueBody.includes("comment-answer"), false);
+  assert.equal(issueBody.includes('data-notification-id="comment:11"'), false,
+    "ответ не входит в наблюдаемый якорь Issue");
+
+  assert.match(html.slice(answersStart), /data-notification-id="comment:11"/,
+    "у ответа остаётся собственный якорь");
+  assert.equal(html.indexOf('data-notification-id="issue:5"') < answersStart, true);
+  assert.equal(html.split('data-notification-id="issue:5"').length - 1, 1,
+    "у Issue ровно один якорь уведомления");
 });

@@ -159,9 +159,12 @@
     var issueUrl = safeHttpUrl(issue.url);
     var title = String(issue.title || "");
     var issueNotification = issueNotificationId(issue.number || "");
-    var html = '<li class="comment-issue" id="' +
+    var html = '<li class="comment-issue" data-issue-number="' +
+      escapeHtml(String(issue.number || "")) + '">';
+    // Якорь уведомления — только сам верхний комментарий: ответы лежат
+    // отдельно и не должны отмечать Issue прочитанным при своём показе.
+    html += '<div class="comment-issue-body" id="' +
       escapeHtml(notificationAnchorId(issueNotification)) +
-      '" data-issue-number="' + escapeHtml(String(issue.number || "")) +
       '" data-notification-id="' + escapeHtml(issueNotification) + '">';
     html += '<header class="comment-head">' + avatarHtml(issue.avatarUrl) +
       '<div class="comment-meta"><div class="comment-byline">' + byline + "</div>" + tagsHtml +
@@ -179,7 +182,7 @@
       html += '<div class="comment-links"><a class="comment-issue-link" href="' + escapeHtml(issueUrl) +
         '" target="_blank" rel="noopener noreferrer">Открыть Issue ↗</a></div>';
     }
-    html += '<div class="comment-answers">';
+    html += '</div><div class="comment-answers">';
     var answers = Array.isArray(issue.comments) ? issue.comments : [];
     html += '<h4 class="comment-answers-title">Ответы (' + answers.length + ")</h4>";
     if (issue.commentsTruncated) {
