@@ -4,109 +4,40 @@
   var A = root.LEARNING_APP = root.LEARNING_APP || {};
   /* ---------- Блок кода: подсветка, редактор, стили ---------- */
 
-  var PY_KEYWORDS = {
-    False: true,
-    None: true,
-    True: true,
-    and: true,
-    as: true,
-    assert: true,
-    async: true,
-    await: true,
-    break: true,
-    class: true,
-    continue: true,
-    def: true,
-    del: true,
-    elif: true,
-    else: true,
-    except: true,
-    finally: true,
-    for: true,
-    from: true,
-    global: true,
-    if: true,
-    import: true,
-    in: true,
-    is: true,
-    lambda: true,
-    nonlocal: true,
-    not: true,
-    or: true,
-    pass: true,
-    raise: true,
-    return: true,
-    try: true,
-    while: true,
-    with: true,
-    yield: true,
-  };
-
-  // Один проход по тексту: альтернативы идут от специфичных к общим.
-  // Строки (тройные, f-строки, префиксы r/b/u) и комментарии забирают свой
-  // текст целиком, поэтому кавычки и `#` внутри них не ломают разметку.
-  var PY_TOKEN_RE = /(?:[rRbBuUfF]{1,2})?(?:'''[\s\S]*?(?:'''|$)|"""[\s\S]*?(?:"""|$)|'(?:\\[\s\S]|[^'\\\n])*'?|"(?:\\[\s\S]|[^"\\\n])*"?)|#[^\n]*|@[A-Za-z_][A-Za-z0-9_.]*|(?:0[xX][0-9a-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|\d[\d_]*(?:\.[\d_]*)?(?:[eE][+-]?\d+)?[jJ]?)|[A-Za-z_][A-Za-z0-9_]*|\s+|[^]/g;
-  var PY_CONST_RE = /^[A-Z][A-Z0-9_]+$/;
-  // <pre> не рисует пустую строку после последнего перевода строки, а
-  // textarea — рисует. Невидимый маркер выравнивает число строк подсветки,
-  // нумерации и редактора.
-  var CODE_EOL_MARK = "\u200b";
-
+  // Токенизатор Python — общий UMD-модуль site/python-highlight.js: им же
+  // пользуются fenced-блоки комментариев (comments/markdown-blocks.js).
+  // В index.html он подключён до comments/ и до app/. Ссылку берём в момент
+  // вызова: части можно загрузить в VM без соседних скриптов, а в браузере
+  // модуль всегда уже есть. Без него остаётся только безопасный текст.
   function isPythonCall(text, index) {
-    var position = index;
-    while (position < text.length && /[ \t]/.test(text.charAt(position))) {
-      position += 1;
-    }
-    return text.charAt(position) === "(";
+    var helper = root.LEARNING_PYTHON_HIGHLIGHT;
+    return helper ? helper.isPythonCall(text, index) : false;
   }
 
   function highlightPythonToken(text, index, token) {
-    var first = token.charAt(0);
-    var className = "";
-    if (first === "#") {
-      className = "tok-comment";
-    } else if (first === "'" || first === '"' || /^[rRbBuUfF]{1,2}['"]/.test(token)) {
-      className = "tok-string";
-    } else if (first === "@") {
-      className = "tok-decorator";
-    } else if (/^[0-9]/.test(token)) {
-      className = "tok-number";
-    } else if (/^[A-Za-z_]/.test(token)) {
-      if (PY_KEYWORDS[token]) {
-        className = "tok-keyword";
-      } else if (token === "self" || token === "cls") {
-        className = "tok-self";
-      } else if (PY_CONST_RE.test(token)) {
-        className = "tok-const";
-      } else if (isPythonCall(text, index + token.length)) {
-        className = "tok-call";
-      }
-    }
-    if (!className) {
+    var helper = root.LEARNING_PYTHON_HIGHLIGHT;
+    if (!helper) {
       return A.esc(token);
     }
-    return '<span class="' + className + '">' + A.esc(token) + "</span>";
+    return helper.highlightPythonToken(text, index, token, A.esc);
   }
 
   function highlightPython(code) {
-    var text = A.normalizeCode(code);
-    var html = "";
-    var match;
-    PY_TOKEN_RE.lastIndex = 0;
-    while ((match = PY_TOKEN_RE.exec(text)) !== null) {
-      if (!match[0]) {
-        PY_TOKEN_RE.lastIndex += 1;
-        continue;
-      }
-      html += highlightPythonToken(text, match.index, match[0]);
+    var helper = root.LEARNING_PYTHON_HIGHLIGHT;
+    if (!helper) {
+      return A.esc(A.normalizeCode(code));
     }
-    return html;
+    return helper.highlightPython(code, A.esc);
   }
 
   function highlightedCodeHtml(code) {
     var text = A.normalizeCode(code);
-    var suffix = text.charAt(text.length - 1) === "\n" ? CODE_EOL_MARK : "";
-    return highlightPython(text) + suffix;
+    var suffix = text.charAt(text.length - 1) === "\n" ? A.CODE_EOL_MARK : "";
+    var helper = root.LEARNING_PYTHON_HIGHLIGHT;
+    if (!helper) {
+      return A.esc(text) + suffix;
+    }
+    return helper.highlightPython(text, A.esc) + suffix;
   }
 
   function codeLineNumbers(count) {
@@ -254,25 +185,60 @@
   }
 
   // --- exports ---
+  // PY_* и CODE_EOL_MARK остаются accessor'ами LEARNING_APP, но читают и
+  // меняют общий модуль: прежний API редактора сохранён, а подмена константы
+  // продолжает влиять на подсветку.
   Object.defineProperty(A, "PY_KEYWORDS", {
     enumerable: true,
-    get: function () { return PY_KEYWORDS; },
-    set: function (value) { PY_KEYWORDS = value; },
+    get: function () {
+      return root.LEARNING_PYTHON_HIGHLIGHT
+        ? root.LEARNING_PYTHON_HIGHLIGHT.PY_KEYWORDS
+        : undefined;
+    },
+    set: function (value) {
+      if (root.LEARNING_PYTHON_HIGHLIGHT) {
+        root.LEARNING_PYTHON_HIGHLIGHT.PY_KEYWORDS = value;
+      }
+    },
   });
   Object.defineProperty(A, "PY_TOKEN_RE", {
     enumerable: true,
-    get: function () { return PY_TOKEN_RE; },
-    set: function (value) { PY_TOKEN_RE = value; },
+    get: function () {
+      return root.LEARNING_PYTHON_HIGHLIGHT
+        ? root.LEARNING_PYTHON_HIGHLIGHT.PY_TOKEN_RE
+        : undefined;
+    },
+    set: function (value) {
+      if (root.LEARNING_PYTHON_HIGHLIGHT) {
+        root.LEARNING_PYTHON_HIGHLIGHT.PY_TOKEN_RE = value;
+      }
+    },
   });
   Object.defineProperty(A, "PY_CONST_RE", {
     enumerable: true,
-    get: function () { return PY_CONST_RE; },
-    set: function (value) { PY_CONST_RE = value; },
+    get: function () {
+      return root.LEARNING_PYTHON_HIGHLIGHT
+        ? root.LEARNING_PYTHON_HIGHLIGHT.PY_CONST_RE
+        : undefined;
+    },
+    set: function (value) {
+      if (root.LEARNING_PYTHON_HIGHLIGHT) {
+        root.LEARNING_PYTHON_HIGHLIGHT.PY_CONST_RE = value;
+      }
+    },
   });
   Object.defineProperty(A, "CODE_EOL_MARK", {
     enumerable: true,
-    get: function () { return CODE_EOL_MARK; },
-    set: function (value) { CODE_EOL_MARK = value; },
+    get: function () {
+      return root.LEARNING_PYTHON_HIGHLIGHT
+        ? root.LEARNING_PYTHON_HIGHLIGHT.CODE_EOL_MARK
+        : undefined;
+    },
+    set: function (value) {
+      if (root.LEARNING_PYTHON_HIGHLIGHT) {
+        root.LEARNING_PYTHON_HIGHLIGHT.CODE_EOL_MARK = value;
+      }
+    },
   });
   A.isPythonCall = isPythonCall;
   A.highlightPythonToken = highlightPythonToken;

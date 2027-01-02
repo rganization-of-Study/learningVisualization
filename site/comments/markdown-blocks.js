@@ -9,13 +9,19 @@
     module.exports = factory(
       require("./markdown.js"),
       require("./text.js"),
-      require("./constants.js")
+      require("./constants.js"),
+      require("../python-highlight.js")
     );
   } else {
     var parts = root.LEARNING_COMMENTS_PARTS || (root.LEARNING_COMMENTS_PARTS = {});
-    parts.markdownBlocks = factory(parts.markdown, parts.text, parts.constants);
+    parts.markdownBlocks = factory(
+      parts.markdown,
+      parts.text,
+      parts.constants,
+      root.LEARNING_PYTHON_HIGHLIGHT
+    );
   }
-})(typeof globalThis !== "undefined" ? globalThis : this, function (markdown, text, constants) {
+})(typeof globalThis !== "undefined" ? globalThis : this, function (markdown, text, constants, pythonHighlight) {
   "use strict";
 
   var escapeHtml = markdown.escapeHtml;
@@ -26,10 +32,31 @@
   var COPY_ICON_SVG = constants.COPY_ICON_SVG;
   var COPY_DONE_SVG = constants.COPY_DONE_SVG;
 
+  // Язык берётся из info string после ```: пустая метка (в комментариях это
+  // обычно Python) и явные python/py/python3/py3 включают общую подсветку.
+  // Остальные языки (bash, json, js, …) остаются экранированным текстом.
+  // Сама метка в разметку не выводится — подписи и заголовка у блока нет.
+  function isPythonFence(info) {
+    var match = /^[ \t]*([^\s`]+)/.exec(String(info == null ? "" : info));
+    var language = match ? match[1].toLowerCase() : "";
+    return !language || language === "py" || language === "python" ||
+      language === "py3" || language === "python3";
+  }
+
+  // Тот же токенизатор, что и в редакторе (LEARNING_PYTHON_HIGHLIGHT), но без
+  // CODE_EOL_MARK: подсветка добавляет только span.tok-* и не меняет
+  // textContent кода — копирование берёт его из DOM.
+  function highlightedCode(code, info) {
+    if (isPythonFence(info) && pythonHighlight &&
+        typeof pythonHighlight.highlightPython === "function") {
+      return pythonHighlight.highlightPython(code);
+    }
+    return escapeHtml(code);
+  }
+
   // Fenced code block комментария/ответа: обёртка нужна для абсолютной
-  // кнопки в правом верхнем углу, <pre><code> остаётся прежним. Язык после
-  // ``` по-прежнему не используется — подписи и заголовка у блока нет.
-  function renderCodeBlock(code) {
+  // кнопки в правом верхнем углу, <pre><code> остаётся прежним.
+  function renderCodeBlock(code, info) {
     return (
       '<div class="comment-code-block">' +
       '<button type="button" class="icon-button copy-button comment-code-copy" ' +
@@ -39,7 +66,7 @@
       COPY_DONE_SVG +
       "</button>" +
       '<span class="visually-hidden" role="status" data-comments-code-status></span>' +
-      "<pre><code>" + escapeHtml(code) + "</code></pre>" +
+      "<pre><code>" + highlightedCode(code, info) + "</code></pre>" +
       "</div>"
     );
   }
@@ -140,7 +167,7 @@
           codeLines.push(lines[cursor]);
           cursor += 1;
         }
-        output.push(renderCodeBlock(codeLines.join("\n")));
+        output.push(renderCodeBlock(codeLines.join("\n"), fence[2]));
         continue;
       }
 

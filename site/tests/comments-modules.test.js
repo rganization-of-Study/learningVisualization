@@ -109,6 +109,19 @@ test("index.html: части comments/ идут перед агрегаторо�
     PARTS,
     "все части comments/ подключены ровно один раз"
   );
+  // markdown-blocks.js берёт общий токенизатор из window.LEARNING_PYTHON_HIGHLIGHT:
+  // python-highlight.js обязан идти до частей comments/ и до их агрегатора.
+  const shared = sources.indexOf("python-highlight.js");
+  assert.ok(shared !== -1, "index.html должен подключать python-highlight.js");
+  assert.equal(
+    sources.filter(function (name) { return name === "python-highlight.js"; }).length,
+    1,
+    "python-highlight.js подключается один раз"
+  );
+  assert.ok(
+    shared < aggregator - PARTS.length,
+    "python-highlight.js должен идти до частей comments/"
+  );
 
   const app = sources.indexOf("app.js");
   assert.ok(app !== -1, "index.html должен подключать app.js");
@@ -153,7 +166,7 @@ test("Node: require(comments.js) отдаёт прежний публичный 
   ]) {
     assert.equal(typeof api[key], "function", key);
   }
-  assert.equal(api.version, "1.0.3");
+  assert.equal(api.version, "1.0.4");
 });
 
 test("браузер без CommonJS: части и агрегатор дают window.LEARNING_COMMENTS", () => {
@@ -163,7 +176,10 @@ test("браузер без CommonJS: части и агрегатор дают 
   sandbox.console = console;
   const sources = scriptSources();
   const aggregator = sources.indexOf("comments.js");
-  for (const name of sources.slice(aggregator - PARTS.length, aggregator + 1)) {
+  const load = ["python-highlight.js"].concat(
+    sources.slice(aggregator - PARTS.length, aggregator + 1)
+  );
+  for (const name of load) {
     vm.runInContext(readSite(name), sandbox, { filename: "site/" + name });
   }
 
@@ -182,4 +198,13 @@ test("браузер без CommonJS: части и агрегатор дают 
   // Чистые функции работают без DOM и без CommonJS.
   assert.equal(api.escapeHtml("<b>"), "&lt;b&gt;");
   assert.equal(api.scenePageId("s", "c", "00_x"), "scene:s/c/00_x");
+
+  // В браузерном режиме (без require) markdown-blocks берёт токенизатор из
+  // глобального общего UMD-модуля и тоже подсвечивает fenced Python.
+  const highlighted = api.renderMarkdown("```python\nprint(1)\n```");
+  assert.match(highlighted, /<span class="tok-call">print<\/span>\(<span class="tok-number">1<\/span>\)/);
+  assert.equal(
+    typeof sandbox.window.LEARNING_PYTHON_HIGHLIGHT.highlightPython,
+    "function"
+  );
 });

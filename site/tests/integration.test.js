@@ -17,7 +17,7 @@ function readSite(name) {
 
 test("JS сайта синтаксически валиден и подключается в правильном порядке", () => {
   const app = appSources();
-  const names = ["comments.js", "scene-order.js", "code-diff.js", "patch.js", "config.js", "identity.js", "data.js"]
+  const names = ["python-highlight.js", "comments.js", "scene-order.js", "code-diff.js", "patch.js", "config.js", "identity.js", "data.js"]
     .concat(app.parts)
     .concat(["app.js"]);
   for (const name of names) {
@@ -30,6 +30,7 @@ test("JS сайта синтаксически валиден и подключ�
   const configIndex = html.indexOf('<script src="config.js"></script>');
   const identityIndex = html.indexOf('<script src="identity.js"></script>');
   const commentsIndex = html.indexOf('<script src="comments.js"></script>');
+  const pythonIndex = html.indexOf('<script src="python-highlight.js"></script>');
   const orderIndex = html.indexOf('<script src="scene-order.js"></script>');
   const diffIndex = html.indexOf('<script src="code-diff.js"></script>');
   const appIndex = html.indexOf('<script src="app.js"></script>');
@@ -38,7 +39,10 @@ test("JS сайта синтаксически валиден и подключ�
   assert.ok(commentsIndex !== -1, "index.html должен подключать comments.js");
   assert.ok(orderIndex !== -1, "index.html должен подключать scene-order.js");
   assert.ok(diffIndex !== -1, "index.html должен подключать code-diff.js");
+  assert.ok(pythonIndex !== -1, "index.html должен подключать python-highlight.js");
   assert.ok(appIndex !== -1, "index.html должен подключать app.js");
+  assert.ok(pythonIndex < commentsIndex, "python-highlight.js должен идти до comments.js");
+  assert.ok(pythonIndex < appIndex, "python-highlight.js должен идти до app.js");
   assert.ok(commentsIndex < appIndex, "comments.js должен идти до app.js");
   assert.ok(orderIndex < appIndex, "scene-order.js должен идти до app.js");
   assert.ok(diffIndex < appIndex, "code-diff.js должен идти до app.js");
@@ -50,11 +54,11 @@ test("JS сайта синтаксически валиден и подключ�
     "config.js подключается один раз");
 });
 
-test("config.js: версия 1.0.3, brand/storagePrefix, метка comment и только публичные настройки", () => {
+test("config.js: версия 1.0.4, brand/storagePrefix, метка comment и только публичные настройки", () => {
   const sandbox = { window: {} };
   vm.runInNewContext(readSite("config.js"), sandbox, { filename: "site/config.js" });
   const config = sandbox.window.SITE_CONFIG;
-  assert.equal(config.version, "1.0.3");
+  assert.equal(config.version, "1.0.4");
   assert.equal(config.brand, "Scenebook");
   assert.equal(config.storagePrefix, "scenebook");
   assert.deepEqual(Array.from(config.legacyStoragePrefixes), ["learningVisualization"]);

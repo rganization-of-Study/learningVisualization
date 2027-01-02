@@ -78,3 +78,19 @@ test("CSS: обычные pre (предпросмотр промпта и код
   assert.equal(/^\s*pre\s*\{[^}]*max-height:\s*none/m.test(css), false);
   assert.equal(/^\s*pre\s*\{[^}]*overflow:\s*visible/m.test(css), false);
 });
+
+test("CSS: токены комментариев используют общие .tok-* и палитру стиля кода", () => {
+  const css = readLinkedStyles();
+  for (const token of [
+    "comment", "string", "keyword", "number", "decorator", "call", "self", "const",
+  ]) {
+    const rule = new RegExp("(?:^|\\n)\\.tok-" + token + "\\s*\\{([^}]*)\\}").exec(css);
+    assert.ok(rule, "нет правила .tok-" + token);
+    assert.match(rule[1], new RegExp("color:\\s*var\\(--tok-" + token + "\\)"));
+  }
+  // Правила не ограничены .code-block: span'ы внутри .comment-md получают те
+  // же цвета, а soft/contrast/тема меняют их через переменные tokens.css.
+  assert.equal(/\.code-block\s+\.tok-/.test(css), false);
+  assert.match(css, /:root\[data-code-style="soft"\]/);
+  assert.match(css, /:root\[data-code-style="contrast"\]/);
+});

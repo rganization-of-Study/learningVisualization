@@ -39,6 +39,7 @@ site/
   data.js             window.LEARNING_DATA; генерируется tools/build_site.py
   scene-order.js      UMD: сравнение текущего и исходного порядка фрагментов
   code-diff.js        UMD: построчный diff для полос редактора
+  python-highlight.js UMD: общий regexp-токенизатор Python для редактора и комментариев
   patch.js             UMD-агрегатор: window.LEARNING_PATCH
   patch/              19 UMD-частей патч-генератора
   comments.js         UMD-агрегатор: window.LEARNING_COMMENTS
@@ -72,11 +73,17 @@ site/
 ```text
 data.js
 19 частей patch/ → patch.js
+python-highlight.js
 15 частей comments/ → comments.js
 scene-order.js
 code-diff.js
 56 частей app/ → app.js
 ```
+
+`python-highlight.js` — общий UMD-модуль (`window.LEARNING_PYTHON_HIGHLIGHT`):
+его читают `comments/markdown-blocks.js` и `app/code-highlight.js`, поэтому он
+идёт до частей `comments/` и до `app/`. Токенизатор не дублируется ни в
+комментариях, ни в приложении.
 
 `app.js` — последний classic script. Он не объявляет новых API: только
 запускает страницу после загрузки частей. Если `document` недоступен
@@ -157,7 +164,7 @@ code-diff.js
 
 | Поле | Значение и смысл |
 | --- | --- |
-| `version` | `1.0.3`; версия только сайта |
+| `version` | `1.0.4`; версия только сайта |
 | `brand` | `Scenebook`; заголовок вкладки, шапка, подвал, промпт, подпись патча |
 | `storagePrefix` | `scenebook`; префикс ключей `localStorage`/`sessionStorage` |
 | `legacyStoragePrefixes` | `["learningVisualization"]` — только исторические имена для миграции |
@@ -453,7 +460,7 @@ truthy: `getCodeEdit()` возвращает строку, в том числе 
 
 | Файл | Ответственность |
 | --- | --- |
-| `code-highlight.js` | regexp-подсветка Python, стили `classic`/`soft`/`contrast`, `effectiveCodeStyle`, `renderCodeStyleSwitch`, `renderCodeLocalNotice`, `codeMarksHtml` |
+| `code-highlight.js` | обёртка над общим `site/python-highlight.js` (`highlightPython`, `highlightPythonToken`, `highlightedCodeHtml`, `isPythonCall`, accessor'ы `PY_*`), стили `classic`/`soft`/`contrast`, `effectiveCodeStyle`, `renderCodeStyleSwitch`, `renderCodeLocalNotice`, `codeMarksHtml` |
 | `code-render.js` | разметка `renderSceneCode`, иконки и `renderCopyIconButton`, кнопка fullscreen, `codeLineStart`, `insertCodeNewline` |
 | `code-fullscreen.js` | `enterCodeFullscreen`, `exitCodeFullscreen`, `resetCodeFullscreen`, `onCodeFullscreenKeydown`, `indentCodeSelection`, измерение скроллбара |
 | `code-editor.js` | `attachSceneCode`, `attachCodeEditing`, `isCodeScrollbarHit`; textarea поверх подсвеченного `<pre>`, сохранение/отмена |
@@ -509,6 +516,11 @@ index-reader → mount`. В браузере части собираются в
 `clientScene`, `client`, `html`, `clipboard`, `indexReader`, `mount`), в
 Node агрегатор `require`-ит их сам. Части не трогают DOM при загрузке;
 `fetch`, `storage`, часы и `root` передаются параметрами.
+
+Python-токенизатор в части не дублируется: `markdown-blocks.js` получает
+`window.LEARNING_PYTHON_HIGHLIGHT` (в Node — `require("../python-highlight.js")`).
+`python-highlight.js` подключается в `index.html` до `comments/constants.js`;
+это проверяют `comments-modules.test.js` и `integration.test.js`.
 
 Публичный объект: `version`, константы (`COMMENT_LABEL_DEFAULT`,
 `DEFAULT_CACHE_TTL_MS`, `COMMENT_PLACEHOLDER`, `REACTION_TYPES`),
@@ -591,6 +603,20 @@ role="status"`. Верхний padding под кнопку не резервир
 Поэтому текст начинается с самого верха, а перенесённые строки не заходят
 под кнопку. Inline code кнопки не получает.
 
+Язык берётся из info string fence (`renderBlocks` передаёт `fence[2]` в
+`renderCodeBlock`): пустая метка и `python`/`py`/`python3`/`py3` (без учёта
+регистра) подсвечиваются общим `python-highlight.js` через
+`highlightPython(code)`; `CODE_EOL_MARK` при этом не добавляется. Другие явные
+языки (`bash`, `json`, `js`, …) остаются экранированным `escapeHtml(code)` без
+`tok-*`. Метка языка в разметку не выводится. Подсветка добавляет только
+`<span class="tok-…">` и не меняет текст: `code.textContent` совпадает с тем,
+что раньше попадало в `<code>` (Markdown до разбора fence уже нормализует
+переводы строк и раскрывает ведущие табы). Классы токенов только фиксированные
+(`tok-keyword`, `tok-string`, `tok-comment`, `tok-number`, `tok-decorator`,
+`tok-call`, `tok-self`, `tok-const`); цвета задают глобальные `.tok-*` в
+`code.css` и переменные `--tok-*` в `tokens.css`, поэтому работают тема и
+`data-code-style`.
+
 Внутреннего скролла у `.comment-code-block > pre` нет:
 `max-height: none; overflow: visible` перекрывают глобальные
 `pre { max-height: 560px; overflow: auto }` и
@@ -609,7 +635,8 @@ role="status"`. Верхний padding под кнопку не резервир
 `copyText`/`clipboard`/`copyFeedbackMs`; `copyTextToClipboard` (и
 `legacyCopy`/`promptCopy` в его options) экспортирован. Виджет при
 копировании не перерисовывается. Постоянные тесты —
-`comment-code-copy.test.js`, `comment-code-css.test.js`.
+`comment-code-copy.test.js`, `comment-code-css.test.js`,
+`comment-code-highlight.test.js`.
 
 ### Общий индекс счётчиков
 
@@ -922,18 +949,26 @@ textarea поверх. `app/code-editor.js` вешает `attachSceneCode`; `A.c
   выделении нескольких строк — отступ/снятие у всех). `Ctrl+Enter` или
   клик вне — сохранить, `Escape` — отменить. `role="button"` на
   `.code-block` содержит вложенные `button` и textarea.
-- Подсветка Python — самописный regexp-токенизатор (`highlightPython` в
-  `app/code-highlight.js`), не парсер: `UPPER_CASE` и имя перед `(`
-  выделяются эвристикой. Вся подсветка пересчитывается на каждый ввод без
+- Подсветка Python — самописный regexp-токенизатор, не парсер: `UPPER_CASE`
+  и имя перед `(` выделяются эвристикой. Токенизатор живёт в общем UMD-модуле
+  `site/python-highlight.js` (`window.LEARNING_PYTHON_HIGHLIGHT`; в Node —
+  `require`), а `app/code-highlight.js` делегирует ему `highlightPythonToken`,
+  `highlightPython`, `highlightedCodeHtml` и `isPythonCall`. Публичный API
+  `LEARNING_APP` сохранён: `PY_KEYWORDS`, `PY_TOKEN_RE`, `PY_CONST_RE`,
+  `CODE_EOL_MARK` остались accessor'ами и читают/меняют свойства общего
+  модуля. Тем же токенизатором подсвечиваются fenced-блоки комментариев, но
+  без U+200B (§6). Вся подсветка редактора пересчитывается на каждый ввод без
   debounce. Три стиля (`classic`, `soft`, `contrast`) задаются атрибутом
   `data-code-style` на `<html>` и переключателем `renderCodeStyleSwitch`;
-  другие блоки кода (например, предпросмотр промпта) не подсвечиваются и
-  не следуют выбранному стилю.
-- В конец подсвеченного кода при завершающем переводе строки добавляется
-  невидимый U+200B (`CODE_EOL_MARK`), чтобы `<pre>` и textarea показывали
-  одинаковое число строк. Он попадает в `textContent` блока и при ручном
-  выделении/копировании; кнопка копирования кода (`#code-copy`) его не
-  содержит, поэтому ручное копирование может отличаться.
+  предпросмотр промпта и прочие `pre` не подсвечиваются. Fenced-блоки
+  комментариев используют те же `.tok-*` и следуют `data-code-style`, но
+  своего переключателя у них нет.
+- В конец подсвеченного кода редактора при завершающем переводе строки
+  добавляется невидимый U+200B (`CODE_EOL_MARK`), чтобы `<pre>` и textarea
+  показывали одинаковое число строк. Он попадает в `textContent` блока и при
+  ручном выделении/копировании; кнопка копирования кода (`#code-copy`) его не
+  содержит, поэтому ручное копирование может отличаться. Комментарии этот
+  маркер не добавляют: там копирование берёт `code.textContent` как есть.
 - Редактор — прозрачная textarea поверх подсвеченного `<pre>`: совпадение
   шрифта, `line-height`, отступов и масштаба критично, иначе каретка и текст
   разъедутся. У textarea `overflow: hidden`, поэтому каретка за пределами
@@ -1172,6 +1207,11 @@ CSS, и JS.
   `.code-scroll` (0.75rem) не увеличен, кнопки лежат в правом резерве
   `.code-block.has-copy`/`.is-editing`. Не возвращайте верхнюю полосу под
   кнопки ни там, ни там.
+- Токены подсветки `.tok-*` — глобальные правила `code.css` (не под
+  `.code-block`), а цвета — переменные `--tok-*` из `tokens.css` (тема и
+  `data-code-style`). Поэтому fenced-блоки комментариев получают ту же палитру
+  без правил в `comment-content.css`; `.comment-md pre code` цвет не задаёт,
+  а `white-space: pre-wrap` наследуется span'ами.
 - Длинные подсказки — `data-longhint`, один `.long-hint` (z-index 1000,
   `pointer-events: none`) в `overlays.css`; логика в `app/long-hints.js`.
   На touch после показа подсказки первый click гасится (capture,
@@ -1192,7 +1232,7 @@ CSS, и JS.
 это `node --test`). CI (`.github/workflows/ci.yml`) выполняет
 `python tools/check_data.py`, `python tools/build_site.py --check` и
 `npm test` на Node 20; `.github/workflows/pages.yml` собирает и публикует
-сайт. Сейчас 163 теста.
+сайт. Сейчас 169 тестов.
 
 Структурные тесты:
 
@@ -1200,9 +1240,11 @@ CSS, и JS.
   `app/*.js` достижимы и наоборот, IIFE/`"use strict"`/namespace, синтаксис
   `vm.Script`, `/site` <500 строк, загрузка без DOM, каждый объявленный
   `function`/`var` есть в `LEARNING_APP`, getter-состояние, безопасность
-  `require("../app.js")`;
+  `require("../app.js")`, наличие общего `python-highlight.js` до app-частей;
 - `comments-modules.test.js` — порядок 15 частей, все файлы с диска, лимит
-  строк, точный публичный API, Node и браузерный режимы без DOM;
+  строк, точный публичный API, Node и браузерный режимы без DOM,
+  `python-highlight.js` до частей `comments/` и подсветка через глобальный
+  общий модуль;
 - `patch-modules.test.js` — порядок 19 частей, все файлы с диска, лимит
   строк, публичный API/константы/типы, ошибка о недостающей части,
   `formatSubject`/`normalizeScope`/`sceneInfo`/`fileName`;
@@ -1210,12 +1252,13 @@ CSS, и JS.
   без `@import`, целые правила, CSS-контракт счётчика комментариев;
 - `integration.test.js` — синтаксис и порядок скриптов, `config.js`,
   согласованность версии с `package.json`/`comments.js`/`CHANGELOG`,
-  отсутствие старой системы comments.json и старых счётчиков в `data.js`.
+  `python-highlight.js` до `comments.js` и `app.js`, отсутствие старой
+  системы comments.json и старых счётчиков в `data.js`.
 
 Функциональные тесты покрывают: `identity` (миграция, бренд, ключи,
 подпись патча), `code-diff`, `code-copy`, `code-fullscreen`, `code-gutter`,
-`code-top`,
-`comment-code-copy/css`, `issue`, `markdown`, `mount`, `view`, `cta`,
+`code-top`, `comment-code-copy/css/highlight`, `issue`, `markdown`, `mount`,
+`view`, `cta`,
 `client-cache`, `client-requests`, `counts`, `page`, `prompt-panel`,
 `scene-order`, `commit-drafts`, `commit-local`. Многие UI-проверки —
 статический regex по исходникам/DOM-строкам, а не запуск браузера.
@@ -1226,9 +1269,10 @@ Helpers:
   `<script src>` из `index.html` в порядке документа), `appSources`
   (`{bootstrap:"app.js", parts:[...]}`), `readAppSource` (части +
   bootstrap), `loadAppParts` (VM-контекст без DOM, `window === globalThis`,
-  выполняет части по порядку), `loadAppSource` (плюс bootstrap). Каждый
-  вызов даёт свежий контекст; тесты не тащат состояние друг из друга. Им
-  пользуются `app-modules`, `integration` и большинство UI-тестов.
+  сначала выполняет общий `python-highlight.js`, затем части по порядку),
+  `loadAppSource` (плюс bootstrap). Каждый вызов даёт свежий контекст; тесты
+  не тащат состояние друг из друга. Им пользуются `app-modules`,
+  `integration` и большинство UI-тестов.
 - `tests/helpers/site-styles.js` — `stylesheetHrefs`, `stylesheetFiles`,
   `readLinkedStyles`; читает `<link rel=stylesheet>` из `index.html`,
   отклоняет внешние/выходящие за `site/` ссылки, склеивает модули ровно с
@@ -1737,9 +1781,12 @@ Helpers:
   ключа/версия меняются, старые записи могут остаться мусором и не читаться.
 - `comment-code-block` перекрывает общие `pre`-правила и переносит строки —
   это намеренно; не распространяйте перекрытие на остальные `pre`.
-  Копирование комментария берёт `code.textContent`: будущая подсветка или
-  номера строк попадут в копию. Для кнопки комментария `forced-colors`
-  отдельно не проверялся.
+  Копирование комментария берёт `code.textContent`: подсветка добавляет
+  только `span.tok-*` и текст не меняет (без U+200B), но номера строк или
+  другие служебные символы внутри `<code>` попадут в копию. Markdown до
+  разбора fence по-прежнему нормализует переводы строк и раскрывает ведущие
+  табы — это не подсветка. Для кнопки комментария `forced-colors` отдельно не
+  проверялся.
 
 ### 12.8 Редактор кода, diff и подсветка
 
@@ -1777,10 +1824,11 @@ Helpers:
   `.code-numbers` остаются прежними. Правило проверяется статически в
   `code-gutter.test.js`; фактические прямоугольники — временным
   headless-Chrome харнессом.
-- Подсветка — regexp, не парсер; `UPPER_CASE` и имя перед `(` — эвристика;
-  вся подсветка и полосы пересчитываются на каждый ввод. U+200B в конце
-  подсвеченного кода попадает в `textContent` при ручном копировании; кнопка
-  копирования его не содержит.
+- Подсветка — regexp, не парсер (общий `site/python-highlight.js`);
+  `UPPER_CASE` и имя перед `(` — эвристика; вся подсветка и полосы
+  пересчитываются на каждый ввод. U+200B в конце подсвеченного кода редактора
+  попадает в `textContent` при ручном копировании; кнопка копирования его не
+  содержит.
 - Textarea с `overflow: hidden` может не прокручивать `.code-scroll` за
   кареткой. `role="button"` на `.code-block` содержит вложенные `button` и
   textarea. `Tab` не покидает textarea; выйти можно `Ctrl+Enter`, `Escape`
@@ -1837,8 +1885,9 @@ Helpers:
   `prompt-build.js`/`code-render.js`) и `comments/constants.js` (копирование
   — `comments/clipboard.js`), сигнатуры `copyTextToClipboard` разные. У
   каждого кодового блока свой `role="status"`, touch-target кнопок —
-  24×24px. Копирование комментария берёт `code.textContent`: будущая
-  подсветка/номера строк попадут в копию. Тестовые точки: `mount` принимает
+  24×24px. Копирование комментария берёт `code.textContent`: подсветка уже
+  использует только `span.tok-*` и текст не меняет; номера строк или другие
+  служебные символы в `<code>` попадут в копию. Тестовые точки: `mount` принимает
   `copyText`/`clipboard`/`copyFeedbackMs`; `copyTextToClipboard` —
   `clipboard`/`legacyCopy`/`promptCopy`. `forced-colors` для кнопки
   комментария не проверялся. Повторные клики копирования в app-кнопках

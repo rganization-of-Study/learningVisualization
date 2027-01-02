@@ -54,6 +54,12 @@ function loadAppParts(options) {
   });
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  // python-highlight.js подключён в index.html до comments/ и app/;
+  // app/code-highlight.js зовёт его через window.LEARNING_PYTHON_HIGHLIGHT.
+  // Повторяем эту зависимость в VM, иначе A.highlightPython вернёт текст.
+  vm.runInContext(readSite("python-highlight.js"), sandbox, {
+    filename: "site/python-highlight.js",
+  });
   for (const name of appSources().parts) {
     vm.runInContext(readSite(name), sandbox, { filename: "site/" + name });
   }
