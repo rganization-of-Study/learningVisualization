@@ -150,7 +150,7 @@ BSD-3-Clause) с UMD-экспортом `window.hljs` и CommonJS для Node. �
   образовывать циклы (например, рендер ↔ действия). Это осознанный
   компромисс classic-скриптов, а не циклы загрузки. Загрузочные зависимости
   всё равно должны идти сверху вниз по `index.html`.
-- **`LEARNING_APP` — большой общий namespace (сейчас 638 enumerable
+- **`LEARNING_APP` — большой общий namespace (сейчас 639 enumerable
   ключей, из них 148 accessor'ов).** Изменяемое состояние владельца
   публикуется через `Object.defineProperty` с `get`/`set`, а не копируется в
   API. Нельзя один раз прочитать `var x = A.someState` и дальше считать это
@@ -166,7 +166,7 @@ BSD-3-Clause) с UMD-экспортом `window.hljs` и CommonJS для Node. �
   строк; это проверяет `app-modules.test.js` (CSS — ещё и `styles.test.js`).
   Ограничение не распространяется на документацию и `CHANGELOG.md`.
   Текущие «горячие» по размеру файлы — `tests/counts.test.js` (489 строк),
-  `app/notifications.js` (478), `app/notifications-view.js` (446),
+  `app/notifications.js` (478), `app/notifications-view.js` (470),
   `tests/notifications-feed.test.js` (435) и `tests/commit-drafts.test.js`
   (411): перед ростом их нужно разрезать (подробнее в §12).
 
@@ -179,7 +179,7 @@ BSD-3-Clause) с UMD-экспортом `window.hljs` и CommonJS для Node. �
 
 | Поле | Значение и смысл |
 | --- | --- |
-| `version` | `1.1.1`; версия только сайта |
+| `version` | `1.1.2`; версия только сайта |
 | `brand` | `Scenebook`; заголовок вкладки, шапка, подвал, промпт, подпись патча |
 | `storagePrefix` | `scenebook`; префикс ключей `localStorage`/`sessionStorage` |
 | `legacyStoragePrefixes` | `["learningVisualization"]` — только исторические имена для миграции |
@@ -511,7 +511,7 @@ fresh)`: она прокручивает к pending-цели, заново со�
 | Файл | Ответственность |
 | --- | --- |
 | `notifications-state.js` | `notificationState`: нормализация, `readNotificationState`/`writeNotificationState`, `notificationIsRead`/`notificationIsDismissed`/`notificationIsUnread`, `visibleNotificationItems`, `notificationUnreadCount`, `markNotificationRead`, `dismissNotification`; разбор `page_id` и поиск фрагмента (`parseNotificationPageId`, `findNotificationSceneByPageId`, `findNotificationSceneByFile`, `resolveNotificationTarget`); `notificationsReaderClient`, `findNotificationItem`, `notificationErrorText` |
-| `notifications-view.js` | чистая разметка панели (`renderNotificationsBody`, `notificationItemHtml`, превью `NOTIFICATION_PREVIEW_LIMIT`, `notificationDateTimeText`), подписи кнопки, `findNotificationAnchor`, `scrollToPendingNotification`, подсветка `is-notification-target` (`NOTIFICATION_HIGHLIGHT_MS`), наблюдатель видимости `observeCommentNotifications` и `resetNotificationsObserver`, fallback `notificationsElementInViewport` |
+| `notifications-view.js` | чистая разметка панели (`renderNotificationsBody`, `notificationItemHtml`, превью `NOTIFICATION_PREVIEW_LIMIT`, `notificationDateTimeText`), подписи кнопки, `findNotificationAnchor`, `notificationHighlightTarget`, `scrollToPendingNotification`, подсветка `is-notification-target` (`NOTIFICATION_HIGHLIGHT_MS`), наблюдатель видимости `observeCommentNotifications` и `resetNotificationsObserver`, fallback `notificationsElementInViewport` |
 | `notifications.js` | состояние панели (`notificationsOpen`, `notificationsFeed`, `notificationsStatus`, `notificationsError`, `notificationsPending`), `attachNotifications`, `loadNotifications`, `renderNotificationsPanel`/`syncNotificationsView`, `openNotificationsPanel`/`closeNotificationsPanel`, Esc и клик вне, фокус после перерисовки, `resetNotificationsForRoute`, `handleNotificationsAfterCommentsUpdate` |
 
 ### Промпт, озвучка, раскладка и утилиты
@@ -790,6 +790,9 @@ DOM-якоря: `comment-issue-<number>` — на
 `<li class="comment-answer" id="comment-<id>" data-notification-id="comment:<id>">`.
 Обёртка Issue охватывает только сам верхний комментарий: блок ответов
 лежит вне её, поэтому показ ответа не отмечает Issue прочитанным.
+Визуальная цель подсветки шире якоря: для `issue:<number>` класс получает
+ближайшая карточка `.comment-issue` (вместе с `.comment-answers`), а для
+`comment:<id>` — сама строка `.comment-answer`.
 
 **Поведение UI.** Кнопка `#notifications-toggle` — иконка без видимой
 подписи между `#commit-toggle` и `#theme-toggle`, видна всегда (в разметке
@@ -835,11 +838,19 @@ dropdown в `.header-tools` (`position: absolute`, `z-index: 60`), не
 по legacy `sceneFile`; тот же hash не перезагружает страницу. Цель
 запоминается в `notificationsPending` и прокручивается
 `scrollIntoView({block: "center", behavior: "auto"})` после загрузки
-виджета. После успешной прокрутки — короткая подсветка
-`is-notification-target` на 1400 мс (`NOTIFICATION_HIGHLIGHT_MS`; CSS
-`@keyframes notification-target-highlight` 1.4s, при
-`prefers-reduced-motion` — статичная). Класс и таймер снимаются, при смене
-маршрута подсветка очищается; read подсветка не ставит.
+виджета. Прокручивается якорь верхнего комментария (его верх); после
+успешной прокрутки — короткая подсветка `is-notification-target` на 1400 мс
+(`NOTIFICATION_HIGHLIGHT_MS`; CSS `@keyframes notification-target-highlight`
+1.4s, при `prefers-reduced-motion` — статичная). Подсвечивается визуальная
+цель, а не обязательно якорь: `notificationHighlightTarget` берёт ближайшую
+`.comment-issue` для `.comment-issue-body` (с безопасным fallback на сам
+якорь, если `closest` нет) и оставляет строку `.comment-answer` как есть.
+Поэтому кольцо и заливка идут по периметру всей карточки с ответами; радиус
+берётся у цели (`var(--radius)` у карточки, 8px у ответа), а фон
+`.comment-answer` на время подсветки прозрачен, иначе `--bg` строк перекрыл бы
+заливку карточки. Меняются только `background-color` и `box-shadow`, поэтому
+вёрстка не прыгает. Класс и таймер снимаются, при смене маршрута подсветка
+очищается; read подсветка не ставит.
 
 **Модули.** `app/notifications-state.js` — состояние и разрешение цели,
 `notifications-view.js` — разметка, наблюдатель, прокрутка и подсветка,
@@ -1361,7 +1372,7 @@ CSS, и JS.
 | `code-editor.css` | типографика textarea/pre, gutter, `.code-marks`, fullscreen-правила, `.button*`, `.code-style` |
 | `comments.css` | виджет: шапка, состояния, карточки, скелетоны, ответы |
 | `comment-content.css` | `.comment-md`, fenced-блоки, `.hljs-*`, реакции, ссылки, CTA, мобильная подстройка |
-| `notifications.css` | кнопка-колокольчик и точка непрочитанных, панель-дропдаун, список и его состояния, плашка строки на всю ширину панели и крестик-оверлей, подсветка `is-notification-target`, `≤560`, `prefers-reduced-motion` |
+| `notifications.css` | кнопка-колокольчик и точка непрочитанных, панель-дропдаун, список и его состояния, плашка строки на всю ширину панели и крестик-оверлей, подсветка `is-notification-target` (вся карточка Issue или строка ответа, прозрачный фон ответов), `≤560`, `prefers-reduced-motion` |
 | `history.css` | overflow-wrap-группа, футер/версия, история, тост, notice, view-transition темы |
 | `responsive.css` | `@media` 860/720/560: layout, header, history |
 | `overlays.css` | `.card-pinned*`, `.badge-pinned`, `.long-hint` |
@@ -1472,7 +1483,7 @@ CSS, и JS.
 это `node --test`). CI (`.github/workflows/ci.yml`) выполняет
 `python tools/check_data.py`, `python tools/build_site.py --check` и
 `npm test` на Node 20; `.github/workflows/pages.yml` собирает и публикует
-сайт. Сейчас 204 теста.
+сайт. Сейчас 205 тестов.
 
 Структурные тесты:
 
@@ -1521,7 +1532,9 @@ legacy `sceneFile`, IntersectionObserver и fallback, «клик не стави
 `notification-plate.test.js` (CSS плашки: полная ширина панели, крестик-
 оверлей, недоступная строка без плашки, зазор точки и текста, правила ≤560px)
 и `notification-highlight.test.js` (таймер и повторный запуск, снятие при
-смене маршрута, CSS `@keyframes`/reduced-motion). Реальные браузерные
+смене маршрута, подсветка всей карточки `.comment-issue` для `issue:N` и
+строки `.comment-answer` для `comment:<id>`, неизменность якорей и read,
+CSS `@keyframes`/reduced-motion). Реальные браузерные
 сценарии (настоящая сеть, пять уведомлений, панель и подсветка) проверялись
 временным CDP-харнессом, который в репозиторий не входит.
 
@@ -1576,7 +1589,7 @@ Helpers:
   подключения не загрузится, а лишний файл на диске ломает структурный
   тест. Для `comments/`/`patch/` нужно ещё имя в namespace, `REQUIRED` и
   Node-`require` агрегатора. `app`-части не UMD; `comments`/`patch` — UMD.
-- **`LEARNING_APP` экспортирует 638 ключей.** Изменяемое состояние
+- **`LEARNING_APP` экспортирует 639 ключей.** Изменяемое состояние
   доступно через enumerable getter/setter; копировать мутабельные значения
   (`var x = A.someState`) нельзя, иначе получите устаревший снимок. Ленивые
   DOM-getter'ы нельзя вызывать до появления DOM. Рантайм-граф вызовов
@@ -2293,3 +2306,14 @@ Helpers:
   Забыть один из них при новой ветке разметки легко; `:has()` не
   используется намеренно. Плашка показывается только по hover: фокус с
   клавиатуры (`:focus-within`) её не подсвечивает, как и до 1.1.1.
+- **Подсветка карточки — компенсация фонов ответов.** Якорь видимости и
+  визуальная цель разведены: у `issue:N` подсвечивается `.comment-issue`, но
+  прокрутка по-прежнему идёт к `.comment-issue-body`. У высокой карточки с
+  ответами кольцо уходит за вьюпорт (виден только его видимый участок), а
+  фон `.comment-answer` на время подсветки принудительно прозрачен; вложенные
+  блоки кода сохраняют `--code-bg`. Кольцо — `box-shadow`, поэтому предок с
+  `overflow: hidden` (сейчас таких у `.comments` нет) обрежет его по краям.
+  Радиусы заданы отдельно у карточки (`var(--radius)`) и ответа (8px): при
+  смене радиусов синхронизируйте оба правила, иначе кольцо разойдётся с
+  рамкой. `closest()` — современный DOM API; без него (или в VM-песочнице)
+  подсветка безопасно остаётся на самом якоре.

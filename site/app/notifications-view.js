@@ -229,6 +229,29 @@
     return null;
   }
 
+  // Якорь видимости (`data-notification-id`) и визуальная цель подсветки — не
+  // всегда один узел. У верхнего комментария якорь — .comment-issue-body, но
+  // подсвечивать нужно всю карточку .comment-issue вместе с ответами; у
+  // ответа цель совпадает с якорем. Без closest() (VM-песочница, старый DOM)
+  // остаётся сам якорь — подсветка не теряется.
+  function notificationHighlightTarget(node) {
+    if (!node) {
+      return null;
+    }
+    try {
+      var classList = node.classList;
+      if (classList && typeof classList.contains === "function" &&
+          classList.contains("comment-issue-body") &&
+          typeof node.closest === "function") {
+        var card = node.closest(".comment-issue");
+        if (card) {
+          return card;
+        }
+      }
+    } catch (error) {}
+    return node;
+  }
+
   // Подсветка ровно той цели, к которой привёл клик по уведомлению. Это не
   // отметка о прочтении: read по-прежнему ставит только наблюдатель
   // видимости. Класс живёт на одном узле и снимается таймером, поэтому он
@@ -311,7 +334,7 @@
         node.scrollIntoView();
       } catch (ignored) {}
     }
-    highlightNotificationTarget(node);
+    highlightNotificationTarget(notificationHighlightTarget(node));
     return true;
   }
 
@@ -415,6 +438,7 @@
   A.notificationHashMatches = notificationHashMatches;
   A.isNotificationFragmentRoute = isNotificationFragmentRoute;
   A.findNotificationAnchor = findNotificationAnchor;
+  A.notificationHighlightTarget = notificationHighlightTarget;
   A.removeNotificationHighlightClass = removeNotificationHighlightClass;
   A.clearNotificationHighlight = clearNotificationHighlight;
   A.highlightNotificationTarget = highlightNotificationTarget;

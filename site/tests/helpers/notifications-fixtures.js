@@ -134,9 +134,10 @@ function makeObserverNode(id) {
 }
 
 // Узел-цель уведомления для проверок подсветки: classList и пересчёт стилей
-// есть, но DOM не нужен.
-function makeHighlightNode(id) {
-  const classes = [];
+// есть, но DOM не нужен. classNames — начальные классы (например,
+// comment-issue-body у якоря).
+function makeHighlightNode(id, classNames) {
+  const classes = Array.isArray(classNames) ? classNames.slice() : [];
   return {
     _id: id,
     _classes: classes,
