@@ -98,10 +98,15 @@
       opener = '<span class="notification-open is-unavailable"' +
         ' data-notification-id="' + A.esc(id) + '">' + content + "</span>";
     }
+    // Кнопка закрытия — оверлей внутри строки (CSS), поэтому в разметке она
+    // идёт после ссылки и остаётся следующей в порядке табуляции. Класс на
+    // <li> отключает hover-плашку у недоступного уведомления.
     var dismiss = '<button type="button" class="notification-dismiss"' +
       ' data-notification-action="dismiss" data-notification-id="' + A.esc(id) + '"' +
       ' aria-label="Скрыть уведомление">' + NOTIFICATION_DISMISS_ICON + "</button>";
-    return '<li class="notification-item' + (unread ? " is-unread" : "") + '"' +
+    var itemClass = "notification-item" + (unread ? " is-unread" : "") +
+      (href ? "" : " is-unavailable");
+    return '<li class="' + itemClass + '"' +
       ' data-notification-item="' + A.esc(id) + '">' + opener + dismiss + "</li>";
   }
 

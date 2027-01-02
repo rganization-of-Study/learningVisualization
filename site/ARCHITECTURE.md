@@ -166,9 +166,9 @@ BSD-3-Clause) с UMD-экспортом `window.hljs` и CommonJS для Node. �
   строк; это проверяет `app-modules.test.js` (CSS — ещё и `styles.test.js`).
   Ограничение не распространяется на документацию и `CHANGELOG.md`.
   Текущие «горячие» по размеру файлы — `tests/counts.test.js` (489 строк),
-  `app/notifications.js` (478), `app/notifications-view.js` (441),
-  `tests/notifications-feed.test.js` (435) и `patch/plan-scenes.js` (372):
-  перед ростом их нужно разрезать (подробнее в §12).
+  `app/notifications.js` (478), `app/notifications-view.js` (446),
+  `tests/notifications-feed.test.js` (435) и `tests/commit-drafts.test.js`
+  (411): перед ростом их нужно разрезать (подробнее в §12).
 
 ---
 
@@ -179,7 +179,7 @@ BSD-3-Clause) с UMD-экспортом `window.hljs` и CommonJS для Node. �
 
 | Поле | Значение и смысл |
 | --- | --- |
-| `version` | `1.1.0`; версия только сайта |
+| `version` | `1.1.1`; версия только сайта |
 | `brand` | `Scenebook`; заголовок вкладки, шапка, подвал, промпт, подпись патча |
 | `storagePrefix` | `scenebook`; префикс ключей `localStorage`/`sessionStorage` |
 | `legacyStoragePrefixes` | `["learningVisualization"]` — только исторические имена для миграции |
@@ -800,10 +800,25 @@ dropdown в `.header-tools` (`position: absolute`, `z-index: 60`), не
 `aria-expanded` на кнопке. В панели есть шапка с ручным «Обновить», а тело
 `#notifications-body` показывает загрузку, пустое состояние, ошибку с
 «Повторить», предупреждение о неполной ленте и список. Список — все
-не скрытые уведомления, включая прочитанные; у непрочитанных точка, у
-каждого справа отдельная кнопка скрытия. Esc и клик вне закрывают панель,
-но фокус возвращается на кнопку только по Esc (и по повторному клику);
-после перерисовки фокус восстанавливается по
+не скрытые уведомления, включая прочитанные; у непрочитанных точка.
+Строка списка — сама плашка: hover-заливка `--accent-soft` лежит на `<li>`,
+поэтому занимает всю ширину панели (`.notifications-list` вытянут
+отрицательным `margin` на горизонтальный padding тела,
+`--notifications-pad-x`), а кнопка скрытия — абсолютный оверлей внутри
+строки (`top/right`, `z-index: 1`), а не отдельная колонка справа. Место под
+неё резервирует правый padding ссылки (2.5rem), поэтому текст не уходит под
+крестик. Левый padding ссылки —
+`calc(var(--notifications-pad-x) + 1.5rem)` (на ≤560px `+ 1.35rem`): он
+компенсирует вынос списка, поэтому текст и точка
+(`left: calc(var(--notifications-pad-x) + 0.45rem)`, на ≤560px `+ 0.35rem`)
+остаются на прежних местах, а между точкой и текстом сохраняется зазор
+0.55rem.
+Недоступная строка (`.notification-item.is-unavailable`, класс
+ставит `notificationItemHtml`) плашку не получает. В разметке крестик идёт
+после ссылки, поэтому Tab идёт «уведомление → скрыть», а
+`aria-label="Скрыть уведомление"` не менялся. Esc и клик вне закрывают
+панель, но фокус возвращается на кнопку только по Esc (и по повторному
+клику); после перерисовки фокус восстанавливается по
 `data-notification-action`/`data-notification-id`.
 
 **Read и dismiss.** Состояние — `notificationState` в `localStorage`
@@ -1346,7 +1361,7 @@ CSS, и JS.
 | `code-editor.css` | типографика textarea/pre, gutter, `.code-marks`, fullscreen-правила, `.button*`, `.code-style` |
 | `comments.css` | виджет: шапка, состояния, карточки, скелетоны, ответы |
 | `comment-content.css` | `.comment-md`, fenced-блоки, `.hljs-*`, реакции, ссылки, CTA, мобильная подстройка |
-| `notifications.css` | кнопка-колокольчик и точка непрочитанных, панель-дропдаун, список и его состояния, подсветка `is-notification-target`, `≤560`, `prefers-reduced-motion` |
+| `notifications.css` | кнопка-колокольчик и точка непрочитанных, панель-дропдаун, список и его состояния, плашка строки на всю ширину панели и крестик-оверлей, подсветка `is-notification-target`, `≤560`, `prefers-reduced-motion` |
 | `history.css` | overflow-wrap-группа, футер/версия, история, тост, notice, view-transition темы |
 | `responsive.css` | `@media` 860/720/560: layout, header, history |
 | `overlays.css` | `.card-pinned*`, `.badge-pinned`, `.long-hint` |
@@ -1387,7 +1402,16 @@ CSS, и JS.
   `min(34rem, calc(100vh - 6rem))`; единственный скроллер —
   `.notifications-body` (`overflow-y: auto; overscroll-behavior: contain`),
   он же в Firefox-списке `base.css`. На ≤560px отступы и предел высоты
-  меньше. Точка непрочитанных абсолютна и не меняет размер кнопки.
+  меньше. Точка непрочитанных абсолютна и не меняет размер кнопки. Плашка
+  строки — на всю ширину панели: `.notifications-body` задаёт
+  `--notifications-pad-x` (0.75rem, на ≤560px 0.5rem), `.notifications-list`
+  вытягивается на неё `margin: 0 calc(-1 * var(--notifications-pad-x))`, а
+  hover-фон живёт на `.notification-item:not(.is-unavailable):hover`. Кнопка
+  скрытия — абсолютный оверлей внутри строки; правый padding
+  `.notification-open` (2.5rem) резервирует под неё место, а левый —
+  `calc(var(--notifications-pad-x) + 1.5rem)` — возвращает текст на прежнее
+  место (точка стоит на `calc(var(--notifications-pad-x) + 0.45rem)`).
+  Геометрия панели от этого не зависит, поэтому скачков вёрстки нет.
 - Общая группа переноса длинных слов (`overflow-wrap: anywhere`) — в
   `history.css`: `.scene-item`, `.breadcrumbs`, `.scene-nav`, `.comments`,
   `.comment-md`, `.comment-byline`, `.comment-title`, `.comment-tag`,
@@ -1448,7 +1472,7 @@ CSS, и JS.
 это `node --test`). CI (`.github/workflows/ci.yml`) выполняет
 `python tools/check_data.py`, `python tools/build_site.py --check` и
 `npm test` на Node 20; `.github/workflows/pages.yml` собирает и публикует
-сайт. Сейчас 202 теста.
+сайт. Сейчас 204 теста.
 
 Структурные тесты:
 
@@ -1480,10 +1504,10 @@ CSS, и JS.
 `client-cache`, `client-requests`, `counts`, `page`, `prompt-panel`,
 `long-hints`, `scene-order`, `commit-drafts`, `commit-local`,
 `notifications-feed`, `notifications-index`, `notifications`,
-`notification-highlight`. Многие UI-проверки — статический regex по
-исходникам/DOM-строкам, а не запуск браузера.
+`notification-highlight`, `notification-plate`. Многие UI-проверки —
+статический regex по исходникам/DOM-строкам, а не запуск браузера.
 
-Уведомления покрыты четырьмя файлами: `notifications-feed.test.js` (лента из
+Уведомления покрыты пятью файлами: `notifications-feed.test.js` (лента из
 `items` индекса и repository-wide комментариев, фильтр чужих Issue,
 сортировка и поля, TTL/fresh/ошибки/AbortError, дедупликация параллельных
 запросов, лимит страниц и `commentsComplete`, неполный индекс, точные id и
@@ -1493,8 +1517,10 @@ CSS, и JS.
 лимит из конфига), `notifications.test.js` (read/dismiss/unread, нормализация
 и ключ вне истории, разметка пункта и панели, разрешение цели по `page_id` и
 legacy `sceneFile`, IntersectionObserver и fallback, «клик не ставит read»,
-`scrollIntoView`, интеграция с шапкой/bootstrap/роутером) и
-`notification-highlight.test.js` (таймер и повторный запуск, снятие при
+`scrollIntoView`, интеграция с шапкой/bootstrap/роутером),
+`notification-plate.test.js` (CSS плашки: полная ширина панели, крестик-
+оверлей, недоступная строка без плашки, зазор точки и текста, правила ≤560px)
+и `notification-highlight.test.js` (таймер и повторный запуск, снятие при
 смене маршрута, CSS `@keyframes`/reduced-motion). Реальные браузерные
 сценарии (настоящая сеть, пять уведомлений, панель и подсветка) проверялись
 временным CDP-харнессом, который в репозиторий не входит.
@@ -2248,3 +2274,22 @@ Helpers:
 - **Ошибка не стирает прошлую ленту:** при неудачном обновлении старая
   запись остаётся на экране, а сообщение об ошибке с «Повторить»
   показывается над ней.
+- **Полная ширина плашки держится на переменной и литералах.**
+  `--notifications-pad-x` объявлена на `.notifications-body` и продублирована
+  в мобильном блоке ≤560px; горизонтальный padding тела записан только через
+  неё, а `.notifications-list` компенсирует её отрицательным `margin`. Если
+  задать padding тела мимо переменной, по бокам плашки снова появятся поля.
+  Отступы крестика (`right: 0.5rem`) и правый padding ссылки (`2.5rem`) —
+  литералы: при смене размера кнопки (1.75rem) или её позиции текст снова
+  уйдёт под кнопку. «Вся ширина» — это ширина padding-box тела, поэтому при
+  появлении классического скроллбара плашка заканчивается у его левого края.
+  Левый padding ссылки и `left` точки — два независимых `calc` от одной
+  переменной: текст стоит на `+ 1.5rem`, точка — на `+ 0.45rem` при ширине
+  0.5rem, зазор 0.55rem. Меняя любой из отступов, проверяйте, что текст не
+  наезжает на точку (на ≤560px — `+ 1.35rem` и `+ 0.35rem`).
+- **Недоступная строка требует двух классов.** `notificationItemHtml` пишет
+  `is-unavailable` и на `<li>` (отключает hover-плашку через
+  `:not(.is-unavailable)`), и на `.notification-open` (цвет и `cursor`).
+  Забыть один из них при новой ветке разметки легко; `:has()` не
+  используется намеренно. Плашка показывается только по hover: фокус с
+  клавиатуры (`:focus-within`) её не подсвечивает, как и до 1.1.1.

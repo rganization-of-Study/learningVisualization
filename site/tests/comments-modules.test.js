@@ -173,7 +173,7 @@ test("Node: require(comments.js) отдаёт прежний публичный 
   ]) {
     assert.equal(typeof api[key], "function", key);
   }
-  assert.equal(api.version, "1.1.0");
+  assert.equal(api.version, "1.1.1");
 });
 
 test("браузер без CommonJS: части и агрегатор дают window.LEARNING_COMMENTS", () => {

@@ -78,13 +78,17 @@
   border-color: var(--accent);
 }
 
-/* Список — единственный вертикальный скроллер панели. */
+/* Список — единственный вертикальный скроллер панели. Горизонтальный padding
+   тела вынесен в переменную: .notifications-list вытягивается на неё
+   отрицательным margin, поэтому плашка строки занимает всю ширину панели без
+   боковых полей. Значение обязано совпадать с padding-inline. */
 .notifications-body {
+  --notifications-pad-x: 0.75rem;
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 0.5rem 0.75rem 0.75rem;
+  padding: 0.5rem var(--notifications-pad-x) 0.75rem;
 }
 
 .notifications-loading,
@@ -131,17 +135,18 @@
   font-size: 0.82rem;
 }
 
+/* Минус padding тела: строки и их плашка доходят до краёв панели. */
 .notifications-list {
-  margin: 0;
+  margin: 0 calc(-1 * var(--notifications-pad-x));
   padding: 0;
   list-style: none;
 }
 
+/* Плашка — фон строки целиком, а не ссылки: она занимает всю ширину панели и
+   не гаснет, когда указатель уходит на крестик. Недоступная строка помечена
+   классом is-unavailable и плашку не получает. */
 .notification-item {
   position: relative;
-  display: flex;
-  align-items: flex-start;
-  gap: 0.25rem;
   border-bottom: 1px solid var(--line);
 }
 
@@ -149,19 +154,23 @@
   border-bottom: 0;
 }
 
+.notification-item:not(.is-unavailable):hover {
+  background: var(--accent-soft);
+}
+
+/* Ссылка занимает всю строку. Левый отступ тоже компенсирует вынос списка на
+   padding тела, поэтому текст стоит на прежнем месте относительно панели:
+   точка занимает 0.45–0.95rem, до текста остаётся 0.55rem. Правый padding
+   резервирует место под крестик (1.75rem) и его отступ справа, чтобы текст
+   не уходил под кнопку. */
 .notification-open {
-  display: flex;
-  align-items: flex-start;
-  flex: 1 1 auto;
-  min-width: 0;
-  padding: 0.65rem 0.25rem 0.65rem 1.5rem;
-  border-radius: 8px;
+  display: block;
+  padding: 0.65rem 2.5rem 0.65rem calc(var(--notifications-pad-x) + 1.5rem);
   color: var(--fg);
   font-size: 0.86rem;
 }
 
 .notification-open:hover {
-  background: var(--accent-soft);
   text-decoration: none;
 }
 
@@ -175,14 +184,10 @@
   cursor: default;
 }
 
-.notification-open.is-unavailable:hover {
-  background: transparent;
-}
-
 .notification-dot {
   position: absolute;
   top: 0.95rem;
-  left: 0.45rem;
+  left: calc(var(--notifications-pad-x) + 0.45rem);
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 50%;
@@ -233,15 +238,19 @@
   color: #b45309;
 }
 
-/* Кнопка скрытия — отдельный элемент правее ссылки, не вложена в неё. */
+/* Кнопка скрытия — абсолютный оверлей внутри строки, а не отдельная колонка
+   справа: она не участвует в раскладке и не сужает плашку. */
 .notification-dismiss {
+  position: absolute;
+  top: 0.55rem;
+  right: 0.5rem;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  flex: 0 0 auto;
   width: 1.75rem;
   height: 1.75rem;
-  margin: 0.55rem 0.1rem 0 auto;
+  margin: 0;
   padding: 0;
   border: 1px solid transparent;
   border-radius: 999px;
@@ -313,14 +322,15 @@
   }
 
   .notifications-body {
-    padding: 0.35rem 0.5rem 0.5rem;
+    --notifications-pad-x: 0.5rem;
+    padding: 0.35rem var(--notifications-pad-x) 0.5rem;
   }
 
   .notification-open {
-    padding-left: 1.35rem;
+    padding-left: calc(var(--notifications-pad-x) + 1.35rem);
   }
 
   .notification-dot {
-    left: 0.35rem;
+    left: calc(var(--notifications-pad-x) + 0.35rem);
   }
 }

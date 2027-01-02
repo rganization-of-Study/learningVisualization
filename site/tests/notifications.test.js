@@ -107,7 +107,9 @@ test("разметка уведомления: экранирование, то�
   assert.equal(/notification-dismiss|data-notification-action="dismiss"/.test(anchor[0]), false,
     "кнопка скрытия не вложена в ссылку");
   assert.ok(unread.indexOf("</a>") < unread.indexOf('data-notification-action="dismiss"'),
-    "кнопка скрытия идёт после ссылки — справа в строке");
+    "кнопка скрытия идёт после ссылки — это порядок табуляции для оверлея");
+  assert.doesNotMatch(unread, /<li class="[^"]*is-unavailable/,
+    "доступная строка не помечается недоступной");
 
   const read = A.notificationItemHtml(item, { unread: false, href });
   assert.doesNotMatch(read, /notification-dot/);
@@ -115,6 +117,8 @@ test("разметка уведомления: экранирование, то�
   assert.match(read, /aria-label="Скрыть уведомление"/, "прочитанное всё ещё можно скрыть");
 
   const unavailable = A.notificationItemHtml(item, { unread: false, href: "" });
+  assert.match(unavailable, /<li class="notification-item is-unavailable"/,
+    "класс на <li> отключает hover-плашку недоступной строки");
   assert.match(unavailable, /notification-open is-unavailable/);
   assert.doesNotMatch(unavailable, /data-notification-action="open"/);
   assert.match(unavailable, /data-notification-action="dismiss"/);
@@ -383,7 +387,6 @@ test("интеграция: кнопка между коммитом и темо
   assert.match(css, /\.notifications-panel \{[\s\S]*?position:\s*absolute/);
   assert.match(css, /\.notifications-panel \{[\s\S]*?max-height:/);
   assert.match(css, /\.notifications-body \{[\s\S]*?overflow-y:\s*auto/);
-  assert.match(css, /\.notification-dismiss \{[\s\S]*?margin:[^}]*\bauto/);
 });
 
 test("интеграция: bootstrap, роутер и виджет комментариев подключают уведомления", () => {
