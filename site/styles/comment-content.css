@@ -85,15 +85,14 @@
   overflow-wrap: normal;
 }
 
-/* Кодовый блок комментария или ответа: кнопка копирования в правом верхнем
-   углу. Обёртка держит прежний внешний отступ (у <pre> он снят), верхний
-   padding остаётся обычным (0.75rem из .comment-md pre), поэтому код
-   начинается с самого верха. Под кнопку 1.5rem + right 0.5rem + зазор
-   0.25rem резервируется padding-right: 2.25rem, и перенесённые строки не
-   заходят под неё. Внутреннего скролла у блока нет: глобальные
-   pre { max-height: 560px; overflow: auto } и .comment-md pre { overflow-x:
-   auto } здесь перекрыты, блок растёт по содержимому, а длинные строки
-   переносятся. */
+/* Кодовый блок комментария или ответа: кнопка копирования — оверлей в правом
+   верхнем углу обёртки. У <pre> нет бокового резерва: он занимает всю ширину
+   .comment-code-block. Верхний padding остаётся обычным (0.75rem из
+   .comment-md pre), поэтому код начинается с самого верха. Кнопка имеет
+   непрозрачный фон, чтобы текст, оказавшийся под ней, не просвечивал.
+   Внутреннего скролла у блока нет: глобальные pre { max-height: 560px;
+   overflow: auto } и .comment-md pre { overflow-x: auto } здесь перекрыты,
+   блок растёт по содержимому, а длинные строки переносятся. */
 .comment-code-block {
   position: relative;
   max-width: 100%;
@@ -102,7 +101,6 @@
 
 .comment-code-block > pre {
   margin: 0;
-  padding-right: 2.25rem;
   max-height: none;
   overflow: visible;
 }
@@ -120,6 +118,13 @@
   top: 0.25rem;
   right: 0.5rem;
   z-index: 2;
+  background: var(--code-bg);
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+.comment-code-block .comment-code-copy:hover,
+.comment-code-block .comment-code-copy:focus-visible {
+  background: var(--card-bg);
 }
 
 .comment-md a {

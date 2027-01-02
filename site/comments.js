@@ -69,7 +69,7 @@
   var mountPart = parts.mount;
 
   return {
-    version: "1.0.5",
+    version: "1.0.6",
     COMMENT_LABEL_DEFAULT: constants.COMMENT_LABEL_DEFAULT,
     DEFAULT_CACHE_TTL_MS: constants.DEFAULT_CACHE_TTL_MS,
     COMMENT_PLACEHOLDER: constants.COMMENT_PLACEHOLDER,

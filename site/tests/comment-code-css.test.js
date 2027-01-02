@@ -26,15 +26,13 @@ test("CSS комментария: код-блок растёт по содерж
   // padding-top .comment-md pre (0.75rem), который блок не перекрывает.
   assert.doesNotMatch(block, /(?:^|[\s;])padding-top\s*:/);
   assert.doesNotMatch(block, /(?:^|[\s;])padding\s*:/);
+  // Бокового резерва под кнопку тоже нет: <pre> занимает всю ширину
+  // .comment-code-block, как и обычный блок кода.
+  assert.doesNotMatch(block, /padding/, "у <pre> не должно быть padding-резерва под кнопку");
+  assert.doesNotMatch(block, /(?:^|[\s;])(?:width|max-width|margin-left|margin-right)\s*:/);
   const basePre = cssRule(css, ".comment-md pre");
   assert.ok(basePre, "нет правила .comment-md pre");
   assert.match(basePre, /padding:\s*0\.75rem 1rem\s*;/);
-
-  // Место под кнопку 1.5rem + right 0.5rem + зазор резервируется справа,
-  // поэтому код начинается сверху, а перенесённые строки не идут под кнопку.
-  const reserve = /(?:^|[\s;])padding-right:\s*([0-9.]+)rem\s*;/.exec(block);
-  assert.ok(reserve, "нет горизонтального резерва .comment-code-block > pre");
-  assert.ok(Number(reserve[1]) >= 2.25);
 
   const code = cssRule(css, ".comment-code-block > pre code");
   assert.ok(code, "нет правила .comment-code-block > pre code");
@@ -53,6 +51,12 @@ test("CSS комментария: код-блок растёт по содерж
   assert.match(button, /position:\s*absolute\s*;/);
   assert.match(button, /top:\s*0\.25rem\s*;/);
   assert.match(button, /right:\s*0\.5rem\s*;/);
+
+  // Кнопка — непрозрачный оверлей поверх <pre>: текст под ней не читается
+  // сквозь фон; контур отделяет кнопку от кода.
+  assert.match(button, /background:\s*var\(--code-bg\)\s*;/);
+  assert.doesNotMatch(button, /background[^;]*\b(?:transparent|none)\b/);
+  assert.match(button, /box-shadow:\s*0 0 0 1px var\(--line\)\s*;/);
 
   const iconButton = cssRule(css, ".icon-button");
   assert.ok(iconButton, "нет общего правила .icon-button");

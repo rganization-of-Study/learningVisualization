@@ -57,17 +57,6 @@ pre code {
   background: var(--code-bg);
 }
 
-/* Кнопки — оверлей в правом верхнем углу, а не отдельная шапка. Верхний
-   padding под них не резервируется: код начинается с обычного padding
-   .code-scroll (0.75rem), а место под кнопки освобождается справа.
-   Резерв: right 0.5rem + две кнопки по 1.5rem + gap 0.25rem + 0.25rem зазора
-   до текста = 4rem. Он сужает вьюпорт .code-scroll, поэтому длинные строки
-   прокручиваются под ним, а не под кнопками. */
-.code-block.has-copy,
-.code-block.is-editing {
-  padding-right: 4rem;
-}
-
 .code-block:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -138,6 +127,12 @@ pre code {
   color: #16a34a;
 }
 
+/* Кнопки действий — оверлей поверх правого верхнего угла кода, а не шапка
+   над ним и не отдельная колонка. Блок и .code-scroll не получают бокового
+   padding: поле кода занимает всю внутреннюю ширину, а скроллбар остаётся
+   у правого края .code-block. Верхний padding тоже обычный (.code-scroll
+   0.75rem). Непрозрачный фон под кнопками скрывает текст, который
+   оказывается под ними, чтобы его нельзя было прочитать сквозь оверлей. */
 .code-actions {
   position: absolute;
   top: 0.25rem;
@@ -146,6 +141,10 @@ pre code {
   display: flex;
   align-items: center;
   gap: 0.25rem;
+  padding: 0.125rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--code-bg);
 }
 
 .code-block.is-editing .code-copy {
