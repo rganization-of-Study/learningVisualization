@@ -12,3 +12,6 @@
 *.webm binary
 *.pdf binary
 
+# В highlight.min.js конец строки 5 — пробел внутри шаблонного литерала
+# (регулярное выражение одного из языков highlight.js), не мусор отступов.
+site/vendor/highlight.min.js whitespace=-trailing-space

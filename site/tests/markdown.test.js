@@ -40,7 +40,7 @@ test("Markdown: fenced code, списки, цитаты и заголовки", 
   assert.match(html, /<ul><li>один<\/li><li>два<\/li><\/ul>/);
   assert.match(html, /<ol><li>первый<\/li><li>второй<\/li><\/ol>/);
   assert.match(html, /<blockquote><p>цитата с <strong>выделением<\/strong><\/p><\/blockquote>/);
-  assert.match(html, /<pre><code>const x = &#39;&lt;script&gt;alert\(1\)&lt;\/script&gt;&#39;;<\/code><\/pre>/);
+  assert.match(html, /<pre><code><span class="hljs-keyword">const<\/span> x = <span class="hljs-string">&#x27;&lt;script&gt;alert\(1\)&lt;\/script&gt;&#x27;<\/span>;<\/code><\/pre>/);
   assert.equal(html.includes("<script>"), false);
 });
 

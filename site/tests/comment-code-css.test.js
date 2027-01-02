@@ -83,18 +83,50 @@ test("CSS: обычные pre (предпросмотр промпта и код
   assert.equal(/^\s*pre\s*\{[^}]*overflow:\s*visible/m.test(css), false);
 });
 
-test("CSS: токены комментариев используют общие .tok-* и палитру стиля кода", () => {
-  const css = readLinkedStyles();
-  for (const token of [
-    "comment", "string", "keyword", "number", "decorator", "call", "self", "const",
-  ]) {
-    const rule = new RegExp("(?:^|\\n)\\.tok-" + token + "\\s*\\{([^}]*)\\}").exec(css);
-    assert.ok(rule, "нет правила .tok-" + token);
-    assert.match(rule[1], new RegExp("color:\\s*var\\(--tok-" + token + "\\)"));
+// Цвет hljs-класса из правила, где он перечислен вместе с другими селекторами.
+// Тело правила не содержит вложенных блоков, поэтому простого regex достаточно.
+function hljsColor(css, className) {
+  const selector = ".comment-md .hljs-" + className;
+  const ruleRe = /([^{}]+)\{([^{}]*)\}/g;
+  const clean = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  let match;
+  while ((match = ruleRe.exec(clean))) {
+    const selectors = match[1].split(",").map(function (part) { return part.trim(); });
+    if (selectors.indexOf(selector) === -1) {
+      continue;
+    }
+    const color = /color:\s*var\((--tok-[a-z]+)\)/.exec(match[2]);
+    if (color) {
+      return color[1];
+    }
   }
-  // Правила не ограничены .code-block: span'ы внутри .comment-md получают те
-  // же цвета, а soft/contrast/тема меняют их через переменные tokens.css.
-  assert.equal(/\.code-block\s+\.tok-/.test(css), false);
+  return null;
+}
+
+test("CSS: hljs-* комментариев используют палитру --tok-* и тему", () => {
+  const css = readLinkedStyles();
+  const expected = {
+    comment: "--tok-comment",
+    code: "--tok-comment",
+    keyword: "--tok-keyword",
+    string: "--tok-string",
+    number: "--tok-number",
+    title: "--tok-call",
+    built_in: "--tok-call",
+    attr: "--tok-number",
+    property: "--tok-number",
+    addition: "--tok-string",
+    meta: "--tok-comment",
+    params: "--tok-self",
+  };
+  for (const [className, variable] of Object.entries(expected)) {
+    assert.equal(hljsColor(css, className), variable, "неверный цвет .hljs-" + className);
+  }
+  // Правила ограничены .comment-md и берут цвета из переменных tokens.css,
+  // поэтому тема и data-code-style меняют палитру без отдельных правил.
   assert.match(css, /:root\[data-code-style="soft"\]/);
   assert.match(css, /:root\[data-code-style="contrast"\]/);
+  assert.match(css, /:root\[data-theme="dark"\]/);
+  // hljs-* не подменяет редакторские .tok-*.
+  assert.equal(/\.comment-md\s+\.tok-/.test(css), false);
 });

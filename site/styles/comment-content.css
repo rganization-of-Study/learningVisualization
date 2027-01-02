@@ -85,6 +85,77 @@
   overflow-wrap: normal;
 }
 
+/* highlight.js: fenced-блоки комментариев и ответов используют его классы
+   hljs-*. Цвета берутся из той же палитры --tok-* (tokens.css), что и у
+   редактора, поэтому data-theme и data-code-style работают и здесь. Селекторы
+   ограничены .comment-md, чтобы не задевать код сцены и другие pre. */
+.comment-md .hljs-comment,
+.comment-md .hljs-code,
+.comment-md .hljs-formula,
+.comment-md .hljs-quote {
+  color: var(--tok-comment);
+  font-style: italic;
+}
+
+.comment-md .hljs-doctag,
+.comment-md .hljs-keyword,
+.comment-md .hljs-meta .hljs-keyword,
+.comment-md .hljs-template-tag,
+.comment-md .hljs-type,
+.comment-md .hljs-variable.language_,
+.comment-md .hljs-name,
+.comment-md .hljs-selector-tag,
+.comment-md .hljs-selector-pseudo,
+.comment-md .hljs-section,
+.comment-md .hljs-link,
+.comment-md .hljs-deletion {
+  color: var(--tok-keyword);
+}
+
+.comment-md .hljs-title,
+.comment-md .hljs-built_in,
+.comment-md .hljs-symbol {
+  color: var(--tok-call);
+}
+
+.comment-md .hljs-attr,
+.comment-md .hljs-attribute,
+.comment-md .hljs-literal,
+.comment-md .hljs-number,
+.comment-md .hljs-operator,
+.comment-md .hljs-variable,
+.comment-md .hljs-template-variable,
+.comment-md .hljs-selector-attr,
+.comment-md .hljs-selector-class,
+.comment-md .hljs-selector-id,
+.comment-md .hljs-property,
+.comment-md .hljs-subst {
+  color: var(--tok-number);
+}
+
+.comment-md .hljs-regexp,
+.comment-md .hljs-string,
+.comment-md .hljs-meta .hljs-string,
+.comment-md .hljs-addition {
+  color: var(--tok-string);
+}
+
+.comment-md .hljs-meta {
+  color: var(--tok-comment);
+}
+
+.comment-md .hljs-params {
+  color: var(--tok-self);
+}
+
+.comment-md .hljs-emphasis {
+  font-style: italic;
+}
+
+.comment-md .hljs-strong {
+  font-weight: 600;
+}
+
 /* Кодовый блок комментария или ответа: кнопка копирования — оверлей в правом
    верхнем углу обёртки. У <pre> нет бокового резерва: он занимает всю ширину
    .comment-code-block. Верхний padding остаётся обычным (0.75rem из

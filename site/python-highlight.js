@@ -1,17 +1,16 @@
 /*
- * Общий токенизатор Python для сайта: редактор кода (app/code-highlight.js)
- * и fenced-блоки комментариев (comments/markdown-blocks.js).
+ * Токенизатор Python для редактора кода сайта (app/code-highlight.js).
+ * Fenced-блоки комментариев подсвечивает отдельный highlight.js
+ * (comments/markdown-blocks.js); этот модуль комментариями не используется.
  *
  * UMD: в браузере кладёт API в window.LEARNING_PYTHON_HIGHLIGHT, в Node —
- * module.exports. Подключается в index.html до частей comments/ и app/.
+ * module.exports. Подключается в index.html после comments.js и до частей app/.
  * DOM не нужен; текст экранируется, классы токенов только фиксированные
  * tok-keyword/tok-string/tok-comment/tok-number/tok-decorator/tok-call/
  * tok-self/tok-const.
  *
  * Подсветка — regexp, не парсер: строки и комментарии забирают свой текст
- * целиком, UPPER_CASE и имя перед "(" выделяются эвристикой. В отличие от
- * редактора (highlightedCodeHtml), комментарии не используют CODE_EOL_MARK:
- * textContent кода должен остаться ровно исходным.
+ * целиком, UPPER_CASE и имя перед "(" выделяются эвристикой.
  */
 
 (function (root, factory) {

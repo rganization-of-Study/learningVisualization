@@ -4,11 +4,12 @@
   var A = root.LEARNING_APP = root.LEARNING_APP || {};
   /* ---------- Блок кода: подсветка, редактор, стили ---------- */
 
-  // Токенизатор Python — общий UMD-модуль site/python-highlight.js: им же
-  // пользуются fenced-блоки комментариев (comments/markdown-blocks.js).
-  // В index.html он подключён до comments/ и до app/. Ссылку берём в момент
-  // вызова: части можно загрузить в VM без соседних скриптов, а в браузере
-  // модуль всегда уже есть. Без него остаётся только безопасный текст.
+  // Токенизатор Python редактора — UMD-модуль site/python-highlight.js.
+  // Комментарии его не используют: их fenced-блоки подсвечивает highlight.js
+  // (comments/markdown-blocks.js). В index.html модуль подключён до
+  // app-частей. Ссылку берём в момент вызова: части можно загрузить в VM без
+  // соседних скриптов, а в браузере модуль всегда уже есть. Без него остаётся
+  // только безопасный текст.
   function isPythonCall(text, index) {
     var helper = root.LEARNING_PYTHON_HIGHLIGHT;
     return helper ? helper.isPythonCall(text, index) : false;

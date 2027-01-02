@@ -10,7 +10,7 @@
       require("./markdown.js"),
       require("./text.js"),
       require("./constants.js"),
-      require("../python-highlight.js")
+      require("../vendor/highlight.min.js")
     );
   } else {
     var parts = root.LEARNING_COMMENTS_PARTS || (root.LEARNING_COMMENTS_PARTS = {});
@@ -18,10 +18,10 @@
       parts.markdown,
       parts.text,
       parts.constants,
-      root.LEARNING_PYTHON_HIGHLIGHT
+      root.hljs
     );
   }
-})(typeof globalThis !== "undefined" ? globalThis : this, function (markdown, text, constants, pythonHighlight) {
+})(typeof globalThis !== "undefined" ? globalThis : this, function (markdown, text, constants, highlightjs) {
   "use strict";
 
   var escapeHtml = markdown.escapeHtml;
@@ -32,24 +32,51 @@
   var COPY_ICON_SVG = constants.COPY_ICON_SVG;
   var COPY_DONE_SVG = constants.COPY_DONE_SVG;
 
-  // Язык берётся из info string после ```: пустая метка (в комментариях это
-  // обычно Python) и явные python/py/python3/py3 включают общую подсветку.
-  // Остальные языки (bash, json, js, …) остаются экранированным текстом.
-  // Сама метка в разметку не выводится — подписи и заголовка у блока нет.
-  function isPythonFence(info) {
+  // highlight.js 11.13.0 (полный набор, 194 языка) подключается в index.html
+  // до частей comments/; в Node его require-ит UMD-обёртка выше. Для пустой
+  // или неизвестной метки highlightAuto перебирает не все языки, а неболь-
+  // шое подмножество: полный перебор заметно медленнее и чаще ошибается на
+  // коротких блоках. Явная метка работает для любого зарегистрированного
+  // highlight.js языка (включая алиасы вроде js, ts, sh, c++, c#).
+  var AUTO_LANGUAGES = [
+    "python", "javascript", "typescript", "json", "bash", "xml", "css",
+    "sql", "java", "cpp", "csharp", "go", "rust", "php",
+  ];
+  var LANGUAGE_ALIASES = {
+    python3: "python",
+    py3: "python",
+  };
+
+  function fenceLanguage(info) {
     var match = /^[ \t]*([^\s`]+)/.exec(String(info == null ? "" : info));
-    var language = match ? match[1].toLowerCase() : "";
-    return !language || language === "py" || language === "python" ||
-      language === "py3" || language === "python3";
+    return match ? match[1].toLowerCase() : "";
   }
 
-  // Тот же токенизатор, что и в редакторе (LEARNING_PYTHON_HIGHLIGHT), но без
-  // CODE_EOL_MARK: подсветка добавляет только span.tok-* и не меняет
-  // textContent кода — копирование берёт его из DOM.
+  // Язык из info string никогда не попадает в разметку: он используется
+  // только как ключ для getLanguage. Текст экранирует highlight.js; при
+  // сбое или отсутствии библиотеки остаётся безопасный escapeHtml.
   function highlightedCode(code, info) {
-    if (isPythonFence(info) && pythonHighlight &&
-        typeof pythonHighlight.highlightPython === "function") {
-      return pythonHighlight.highlightPython(code);
+    if (!highlightjs || typeof highlightjs.highlight !== "function") {
+      return escapeHtml(code);
+    }
+    var language = fenceLanguage(info);
+    language = LANGUAGE_ALIASES[language] || language;
+    try {
+      if (language && highlightjs.getLanguage(language)) {
+        return highlightjs.highlight(code, {
+          language: language,
+          ignoreIllegals: true,
+        }).value;
+      }
+      if (typeof highlightjs.highlightAuto === "function") {
+        var auto = highlightjs.highlightAuto(code, AUTO_LANGUAGES);
+        if (auto && auto.language && auto.language !== "plaintext" &&
+            typeof auto.value === "string") {
+          return auto.value;
+        }
+      }
+    } catch (error) {
+      /* подсветка не должна ломать рендер комментария */
     }
     return escapeHtml(code);
   }

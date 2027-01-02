@@ -25,7 +25,7 @@ test("Markdown: fenced block получает обёртку и кнопку, in
   );
   assert.match(
     html,
-    /<pre><code><span class="tok-call">print<\/span>\(<span class="tok-string">&#39;&lt;script&gt;&amp;&#39;<\/span>\)\n<span class="tok-call">print<\/span>\(<span class="tok-number">1<\/span>\)<\/code><\/pre><\/div><p><code>inline<\/code><\/p>$/
+    /<pre><code><span class="hljs-built_in">print<\/span>\(<span class="hljs-string">&#x27;&lt;script&gt;&amp;&#x27;<\/span>\)\n<span class="hljs-built_in">print<\/span>\(<span class="hljs-number">1<\/span>\)<\/code><\/pre><\/div><p><code>inline<\/code><\/p>$/
   );
   assert.equal(html.includes("<script>"), false);
   assert.equal(/<button[^>]*\sid=/.test(html), false);
@@ -88,8 +88,8 @@ test("viewHtml: кнопка есть и у верхнего комментар�
   );
 
   assert.equal((html.match(/data-comments-action="copy-code"/g) || []).length, 2);
-  assert.match(html, /<pre><code><span class="tok-call">print<\/span>\(<span class="tok-string">&#39;issue&#39;<\/span>\)<\/code><\/pre>/);
-  assert.match(html, /<pre><code><span class="tok-call">print<\/span>\(<span class="tok-string">&#39;answer&#39;<\/span>\)<\/code><\/pre>/);
+  assert.match(html, /<pre><code><span class="hljs-built_in">print<\/span>\(<span class="hljs-string">&#x27;issue&#x27;<\/span>\)<\/code><\/pre>/);
+  assert.match(html, /<pre><code><span class="hljs-built_in">print<\/span>\(<span class="hljs-string">&#x27;answer&#x27;<\/span>\)<\/code><\/pre>/);
 
   const answersTitle = html.indexOf('<h4 class="comment-answers-title">');
   const issueButton = html.indexOf('data-comments-action="copy-code"');

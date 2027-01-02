@@ -121,7 +121,7 @@ test("index.html: части app/ идут перед bootstrap в порядк�
   // Всё, что нужно bootstrap, загружается раньше app-частей.
   const firstApp = bootstrap - PARTS.length;
   for (const name of ["config.js", "identity.js", "data.js", "patch.js", "comments.js",
-    "python-highlight.js", "scene-order.js", "code-diff.js"]) {
+    "vendor/highlight.min.js", "python-highlight.js", "scene-order.js", "code-diff.js"]) {
     const index = sources.indexOf(name);
     assert.ok(index !== -1, "index.html должен подключать " + name);
     assert.ok(index < firstApp, name + " должен идти до app-частей");

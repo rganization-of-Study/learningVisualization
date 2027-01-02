@@ -6,11 +6,14 @@
 репозитория и форматы учебных материалов остаются в `AI_PROMPT.md`,
 `data/README.md` и `tools/README.md`.
 
-Сайт полностью статический: HTML, CSS и classic-script JavaScript без
-сборщика, транспиляции, внешних CDN и npm-зависимостей. Его можно открыть
-как `site/index.html` напрямую или через GitHub Pages. Серверных запросов
-сайт не делает; единственная сеть — публичное GET-чтение GitHub Issues для
-комментариев и `raw.githubusercontent.com` при сборке патча.
+Сайт полностью статический: HTML, CSS и classic-script JavaScript; сборка
+сайта не использует сборщик, транспиляцию, внешние CDN и npm-зависимости.
+Единственная сторонняя JS-библиотека — заранее собранный локальный
+highlight.js для комментариев (`site/vendor/`, §6); его сборка описана в
+`site/vendor/README.md`. Сайт можно открыть как `site/index.html` напрямую
+или через GitHub Pages. Серверных запросов сайт не делает; единственная
+сеть — публичное GET-чтение GitHub Issues для комментариев и
+`raw.githubusercontent.com` при сборке патча.
 
 ## Оглавление
 
@@ -39,7 +42,8 @@ site/
   data.js             window.LEARNING_DATA; генерируется tools/build_site.py
   scene-order.js      UMD: сравнение текущего и исходного порядка фрагментов
   code-diff.js        UMD: построчный diff для полос редактора
-  python-highlight.js UMD: общий regexp-токенизатор Python для редактора и комментариев
+  python-highlight.js UMD: regexp-токенизатор Python для редактора (не комментариев)
+  vendor/             highlight.js 11.13.0: highlight.min.js, лицензия, README (см. §6)
   patch.js             UMD-агрегатор: window.LEARNING_PATCH
   patch/              19 UMD-частей патч-генератора
   comments.js         UMD-агрегатор: window.LEARNING_COMMENTS
@@ -73,17 +77,24 @@ site/
 ```text
 data.js
 19 частей patch/ → patch.js
-python-highlight.js
+vendor/highlight.min.js
 15 частей comments/ → comments.js
 scene-order.js
 code-diff.js
+python-highlight.js
 56 частей app/ → app.js
 ```
 
-`python-highlight.js` — общий UMD-модуль (`window.LEARNING_PYTHON_HIGHLIGHT`):
-его читают `comments/markdown-blocks.js` и `app/code-highlight.js`, поэтому он
-идёт до частей `comments/` и до `app/`. Токенизатор не дублируется ни в
-комментариях, ни в приложении.
+`vendor/highlight.min.js` — локальный highlight.js 11.13.0 (194 языка,
+BSD-3-Clause) с UMD-экспортом `window.hljs` и CommonJS для Node. Его читает
+`comments/markdown-blocks.js`, поэтому он идёт до частей `comments/`.
+Подробности и лицензия — `site/vendor/README.md` и
+`site/vendor/highlight.js.LICENSE.txt`.
+
+`python-highlight.js` — UMD-токенизатор Python (`window.LEARNING_PYTHON_HIGHLIGHT`)
+только для редактора сцены: его читает `app/code-highlight.js`. Комментарии
+его больше не используют; он подключается после `code-diff.js` и до частей
+`app/`.
 
 `app.js` — последний classic script. Он не объявляет новых API: только
 запускает страницу после загрузки частей. Если `document` недоступен
@@ -164,7 +175,7 @@ code-diff.js
 
 | Поле | Значение и смысл |
 | --- | --- |
-| `version` | `1.0.7`; версия только сайта |
+| `version` | `1.0.8`; версия только сайта |
 | `brand` | `Scenebook`; заголовок вкладки, шапка, подвал, промпт, подпись патча |
 | `storagePrefix` | `scenebook`; префикс ключей `localStorage`/`sessionStorage` |
 | `legacyStoragePrefixes` | `["learningVisualization"]` — только исторические имена для миграции |
@@ -460,7 +471,7 @@ truthy: `getCodeEdit()` возвращает строку, в том числе 
 
 | Файл | Ответственность |
 | --- | --- |
-| `code-highlight.js` | обёртка над общим `site/python-highlight.js` (`highlightPython`, `highlightPythonToken`, `highlightedCodeHtml`, `isPythonCall`, accessor'ы `PY_*`), стили `classic`/`soft`/`contrast`, `effectiveCodeStyle`, `renderCodeStyleSwitch`, `renderCodeLocalNotice`, `codeMarksHtml` |
+| `code-highlight.js` | обёртка редактора над `site/python-highlight.js` (`highlightPython`, `highlightPythonToken`, `highlightedCodeHtml`, `isPythonCall`, accessor'ы `PY_*`), стили `classic`/`soft`/`contrast`, `effectiveCodeStyle`, `renderCodeStyleSwitch`, `renderCodeLocalNotice`, `codeMarksHtml` |
 | `code-render.js` | разметка `renderSceneCode`, иконки и `renderCopyIconButton`, кнопка fullscreen, `codeLineStart`, `insertCodeNewline` |
 | `code-fullscreen.js` | `enterCodeFullscreen`, `exitCodeFullscreen`, `resetCodeFullscreen`, `onCodeFullscreenKeydown`, `indentCodeSelection`, измерение скроллбара |
 | `code-editor.js` | `attachSceneCode`, `attachCodeEditing`, `isCodeScrollbarHit`; textarea поверх подсвеченного `<pre>`, сохранение/отмена |
@@ -517,10 +528,12 @@ index-reader → mount`. В браузере части собираются в
 Node агрегатор `require`-ит их сам. Части не трогают DOM при загрузке;
 `fetch`, `storage`, часы и `root` передаются параметрами.
 
-Python-токенизатор в части не дублируется: `markdown-blocks.js` получает
-`window.LEARNING_PYTHON_HIGHLIGHT` (в Node — `require("../python-highlight.js")`).
-`python-highlight.js` подключается в `index.html` до `comments/constants.js`;
-это проверяют `comments-modules.test.js` и `integration.test.js`.
+Fenced-подсветка в части не дублируется: `markdown-blocks.js` получает
+`window.hljs` (в Node — `require("../vendor/highlight.min.js")`). Локальный
+highlight.js 11.13.0 (194 языка, BSD-3-Clause) подключается в `index.html`
+до `comments/constants.js`; в Node тот же файл работает как CommonJS-модуль.
+`python-highlight.js` остался только у редактора сцены. Это проверяют
+`comments-modules.test.js` и `integration.test.js`.
 
 Публичный объект: `version`, константы (`COMMENT_LABEL_DEFAULT`,
 `DEFAULT_CACHE_TTL_MS`, `COMMENT_PLACEHOLDER`, `REACTION_TYPES`),
@@ -609,18 +622,24 @@ var(--line)`, поэтому текст, оказавшийся под кноп�
 фоном; внутреннего скролла у `<pre>` нет. Inline code кнопки не получает.
 
 Язык берётся из info string fence (`renderBlocks` передаёт `fence[2]` в
-`renderCodeBlock`): пустая метка и `python`/`py`/`python3`/`py3` (без учёта
-регистра) подсвечиваются общим `python-highlight.js` через
-`highlightPython(code)`; `CODE_EOL_MARK` при этом не добавляется. Другие явные
-языки (`bash`, `json`, `js`, …) остаются экранированным `escapeHtml(code)` без
-`tok-*`. Метка языка в разметку не выводится. Подсветка добавляет только
-`<span class="tok-…">` и не меняет текст: `code.textContent` совпадает с тем,
-что раньше попадало в `<code>` (Markdown до разбора fence уже нормализует
-переводы строк и раскрывает ведущие табы). Классы токенов только фиксированные
-(`tok-keyword`, `tok-string`, `tok-comment`, `tok-number`, `tok-decorator`,
-`tok-call`, `tok-self`, `tok-const`); цвета задают глобальные `.tok-*` в
-`code.css` и переменные `--tok-*` в `tokens.css`, поэтому работают тема и
-`data-code-style`.
+`renderCodeBlock`): первый токен после ``` приводится к нижнему регистру и
+ищется через `hljs.getLanguage`; работают все 194 языка highlight.js и их
+алиасы (`js`, `ts`, `sh`, `c++`, `c#`, `html` → xml, …), а `python3`/`py3`
+дополнительно отображаются на Python. Явная метка всегда важнее
+автоопределения. Пустая или неизвестная метка не ломает рендер:
+`highlightAuto(code, AUTO_LANGUAGES)` перебирает 14 популярных языков, а при
+отсутствии результата, исключении или без загруженной библиотеки
+возвращается `escapeHtml(code)`. Метка языка служит только ключом и в
+разметку не выводится.
+
+Подсветка возвращает `hljs.highlight(...).value` с фиксированными классами
+`hljs-*` и вложенными span'ами highlight.js; `CODE_EOL_MARK` не добавляется.
+highlight.js экранирует текст, поэтому XSS из кода и info string не проходит.
+`code.textContent` совпадает с прежним содержимым `<code>` (Markdown до
+разбора fence уже нормализует переводы строк и раскрывает ведущие табы).
+Цвета `.comment-md .hljs-*` заданы в `comment-content.css` через переменные
+`--tok-*` из `tokens.css`, поэтому работают `data-theme` и `data-code-style`;
+`.tok-*` в `code.css` остаются палитрой редактора.
 
 Внутреннего скролла у `.comment-code-block > pre` нет:
 `max-height: none; overflow: visible` перекрывают глобальные
@@ -970,20 +989,20 @@ textarea поверх. `app/code-editor.js` вешает `attachSceneCode`; `A.c
   выделении нескольких строк — отступ/снятие у всех). `Ctrl+Enter` или
   клик вне — сохранить, `Escape` — отменить. `role="button"` на
   `.code-block` содержит вложенные `button` и textarea.
-- Подсветка Python — самописный regexp-токенизатор, не парсер: `UPPER_CASE`
-  и имя перед `(` выделяются эвристикой. Токенизатор живёт в общем UMD-модуле
+- Подсветка Python редактора — самописный regexp-токенизатор, не парсер:
+  `UPPER_CASE` и имя перед `(` выделяются эвристикой. Токенизатор живёт в
   `site/python-highlight.js` (`window.LEARNING_PYTHON_HIGHLIGHT`; в Node —
   `require`), а `app/code-highlight.js` делегирует ему `highlightPythonToken`,
   `highlightPython`, `highlightedCodeHtml` и `isPythonCall`. Публичный API
   `LEARNING_APP` сохранён: `PY_KEYWORDS`, `PY_TOKEN_RE`, `PY_CONST_RE`,
-  `CODE_EOL_MARK` остались accessor'ами и читают/меняют свойства общего
-  модуля. Тем же токенизатором подсвечиваются fenced-блоки комментариев, но
-  без U+200B (§6). Вся подсветка редактора пересчитывается на каждый ввод без
+  `CODE_EOL_MARK` остались accessor'ами и читают/меняют свойства этого
+  модуля. Вся подсветка редактора пересчитывается на каждый ввод без
   debounce. Три стиля (`classic`, `soft`, `contrast`) задаются атрибутом
   `data-code-style` на `<html>` и переключателем `renderCodeStyleSwitch`;
   предпросмотр промпта и прочие `pre` не подсвечиваются. Fenced-блоки
-  комментариев используют те же `.tok-*` и следуют `data-code-style`, но
-  своего переключателя у них нет.
+  комментариев теперь подсвечивает отдельный highlight.js (§6) классами
+  `hljs-*`; он тоже следует `data-code-style`, но своего переключателя у
+  комментариев нет.
 - В конец подсвеченного кода редактора при завершающем переводе строки
   добавляется невидимый U+200B (`CODE_EOL_MARK`), чтобы `<pre>` и textarea
   показывали одинаковое число строк. Он попадает в `textContent` блока и при
@@ -1182,7 +1201,7 @@ CSS, и JS.
 | `code.css` | `pre`, `.tok-*`, `.code-block`, `.icon-button*`, fullscreen-каркас, `.code-scroll` |
 | `code-editor.css` | типографика textarea/pre, gutter, `.code-marks`, fullscreen-правила, `.button*`, `.code-style` |
 | `comments.css` | виджет: шапка, состояния, карточки, скелетоны, ответы |
-| `comment-content.css` | `.comment-md`, fenced-блоки, реакции, ссылки, CTA, мобильная подстройка |
+| `comment-content.css` | `.comment-md`, fenced-блоки, `.hljs-*`, реакции, ссылки, CTA, мобильная подстройка |
 | `history.css` | overflow-wrap-группа, футер/версия, история, тост, notice, view-transition темы |
 | `responsive.css` | `@media` 860/720/560: layout, header, history |
 | `overlays.css` | `.card-pinned*`, `.badge-pinned`, `.long-hint` |
@@ -1238,11 +1257,13 @@ CSS, и JS.
   блока сцены зарезервирован
   `--code-content-gap: 2rem` (`padding-left` `.code-main`, повторённый в
   `.code-input`); к комментариям он не относится.
-- Токены подсветки `.tok-*` — глобальные правила `code.css` (не под
-  `.code-block`), а цвета — переменные `--tok-*` из `tokens.css` (тема и
-  `data-code-style`). Поэтому fenced-блоки комментариев получают ту же палитру
-  без правил в `comment-content.css`; `.comment-md pre code` цвет не задаёт,
-  а `white-space: pre-wrap` наследуется span'ами.
+- Токены редактора `.tok-*` — глобальные правила `code.css` (не под
+  `.code-block`), цвета — переменные `--tok-*` из `tokens.css`. Fenced-блоки
+  комментариев используют отдельные классы `hljs-*`; правила
+  `.comment-md .hljs-*` лежат в `comment-content.css` и для основных групп
+  ссылаются на те же `--tok-*`. Поэтому тема и `data-code-style` меняют и
+  комментарии. `.comment-md pre code` цвет не задаёт, а `white-space:
+  pre-wrap` наследуется span'ами.
 - Длинные подсказки — `data-longhint`, один `.long-hint` (z-index 1000,
   `pointer-events: none`) в `overlays.css`; логика в `app/long-hints.js`.
   Инвариант: у элемента с `data-longhint` не должно быть нативного `title` —
@@ -1270,7 +1291,7 @@ CSS, и JS.
 это `node --test`). CI (`.github/workflows/ci.yml`) выполняет
 `python tools/check_data.py`, `python tools/build_site.py --check` и
 `npm test` на Node 20; `.github/workflows/pages.yml` собирает и публикует
-сайт. Сейчас 174 теста.
+сайт. Сейчас 176 тестов.
 
 Структурные тесты:
 
@@ -1278,11 +1299,12 @@ CSS, и JS.
   `app/*.js` достижимы и наоборот, IIFE/`"use strict"`/namespace, синтаксис
   `vm.Script`, `/site` <500 строк, загрузка без DOM, каждый объявленный
   `function`/`var` есть в `LEARNING_APP`, getter-состояние, безопасность
-  `require("../app.js")`, наличие общего `python-highlight.js` до app-частей;
+  `require("../app.js")`, наличие `python-highlight.js` и
+  `vendor/highlight.min.js` до app-частей;
 - `comments-modules.test.js` — порядок 15 частей, все файлы с диска, лимит
   строк, точный публичный API, Node и браузерный режимы без DOM,
-  `python-highlight.js` до частей `comments/` и подсветка через глобальный
-  общий модуль;
+  `vendor/highlight.min.js` до частей `comments/` и подсветка через
+  глобальный `hljs`;
 - `patch-modules.test.js` — порядок 19 частей, все файлы с диска, лимит
   строк, публичный API/константы/типы, ошибка о недостающей части,
   `formatSubject`/`normalizeScope`/`sceneInfo`/`fileName`;
@@ -1290,8 +1312,9 @@ CSS, и JS.
   без `@import`, целые правила, CSS-контракт счётчика комментариев;
 - `integration.test.js` — синтаксис и порядок скриптов, `config.js`,
   согласованность версии с `package.json`/`comments.js`/`CHANGELOG`,
-  `python-highlight.js` до `comments.js` и `app.js`, отсутствие старой
-  системы comments.json и старых счётчиков в `data.js`.
+  `vendor/highlight.min.js` до `comments.js`, `python-highlight.js` до
+  `app.js`, отсутствие старой системы comments.json и старых счётчиков в
+  `data.js`.
 
 Функциональные тесты покрывают: `identity` (миграция, бренд, ключи,
 подпись патча), `code-diff`, `code-copy`, `code-fullscreen`, `code-gutter`,
@@ -1308,7 +1331,7 @@ Helpers:
   `<script src>` из `index.html` в порядке документа), `appSources`
   (`{bootstrap:"app.js", parts:[...]}`), `readAppSource` (части +
   bootstrap), `loadAppParts` (VM-контекст без DOM, `window === globalThis`,
-  сначала выполняет общий `python-highlight.js`, затем части по порядку),
+  сначала выполняет `python-highlight.js` редактора, затем части по порядку),
   `loadAppSource` (плюс bootstrap). Каждый вызов даёт свежий контекст; тесты
   не тащат состояние друг из друга. Им пользуются `app-modules`,
   `integration` и большинство UI-тестов.
@@ -1823,11 +1846,24 @@ Helpers:
 - `comment-code-block` перекрывает общие `pre`-правила и переносит строки —
   это намеренно; не распространяйте перекрытие на остальные `pre`.
   Копирование комментария берёт `code.textContent`: подсветка добавляет
-  только `span.tok-*` и текст не меняет (без U+200B), но номера строк или
+  только `span.hljs-*` и текст не меняет (без U+200B), но номера строк или
   другие служебные символы внутри `<code>` попадут в копию. Markdown до
   разбора fence по-прежнему нормализует переводы строк и раскрывает ведущие
   табы — это не подсветка. Для кнопки комментария `forced-colors` отдельно не
   проверялся.
+- Fenced-подсветка идёт через локальный highlight.js 11.13.0 (194 языка,
+  BSD-3-Clause): `site/vendor/highlight.min.js` — 1 118 433 байта minified
+  (≈325 КБ gzip), 14 строк, плюс `highlight.js.LICENSE.txt` и README;
+  атрибуция — в корневом `NOTICE`. Бандл собран вне репозитория через
+  esbuild; обновление highlight.js требует пересборки и обновления
+  лицензии/README и теста с числом языков. Подсветка синхронная, без кеша:
+  `renderMarkdown` заново вызывает highlight.js на каждом рендере
+  комментария. Для пустой/неизвестной метки `highlightAuto` перебирает
+  только 14 популярных языков: на коротких блоках возможна неверная
+  автоидентификация (например, TypeScript/Java/Rust может определиться как
+  CSS/TypeScript), явная метка надёжнее. Неизвестная метка не откатывается к
+  тексту, если автоопределение что-то нашло; безопасный `escapeHtml`
+  остаётся при отсутствии результата, сбое или без библиотеки.
 
 ### 12.8 Редактор кода, diff и подсветка
 
@@ -1880,12 +1916,10 @@ Helpers:
   textarea; менять их нужно вместе. Правило проверяется статически в
   `code-gutter.test.js`; фактические прямоугольники — временным
   headless-Chrome харнессом.
-- Подсветка — regexp, не парсер (общий `site/python-highlight.js`);
-  `UPPER_CASE` и имя перед `(` — эвристика. В fenced-блоках комментариев
-  подсвечивается только Python (пустая метка и `python`/`py`/`python3`/`py3`);
-  прочие явные языки остаются экранированным текстом, а без загруженного
-  общего модуля `highlightedCode` молча откатывается к `escapeHtml`. Вся
-  подсветка и полосы пересчитываются на каждый ввод. U+200B в конце
+- Подсветка редактора — regexp, не парсер (`site/python-highlight.js`):
+  `UPPER_CASE` и имя перед `(` — эвристика. Fenced-блоки комментариев
+  используют отдельный highlight.js (§6, §12.7), а не этот токенизатор. Вся
+  подсветка и полосы редактора пересчитываются на каждый ввод. U+200B в конце
   подсвеченного кода редактора попадает в `textContent` при ручном копировании;
   кнопка копирования его не содержит.
 - Textarea с `overflow: hidden` может не прокручивать `.code-scroll` за
@@ -1945,7 +1979,7 @@ Helpers:
   — `comments/clipboard.js`), сигнатуры `copyTextToClipboard` разные. У
   каждого кодового блока свой `role="status"`, touch-target кнопок —
   24×24px. Копирование комментария берёт `code.textContent`: подсветка уже
-  использует только `span.tok-*` и текст не меняет; номера строк или другие
+  использует только `span.hljs-*` и текст не меняет; номера строк или другие
   служебные символы в `<code>` попадут в копию. Тестовые точки: `mount` принимает
   `copyText`/`clipboard`/`copyFeedbackMs`; `copyTextToClipboard` —
   `clipboard`/`legacyCopy`/`promptCopy`. `forced-colors` для кнопки

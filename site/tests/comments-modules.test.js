@@ -109,18 +109,18 @@ test("index.html: части comments/ идут перед агрегаторо�
     PARTS,
     "все части comments/ подключены ровно один раз"
   );
-  // markdown-blocks.js берёт общий токенизатор из window.LEARNING_PYTHON_HIGHLIGHT:
-  // python-highlight.js обязан идти до частей comments/ и до их агрегатора.
-  const shared = sources.indexOf("python-highlight.js");
-  assert.ok(shared !== -1, "index.html должен подключать python-highlight.js");
+  // markdown-blocks.js берёт highlight.js из window.hljs: вендоренный
+  // highlight.min.js обязан идти до частей comments/ и до их агрегатора.
+  const vendor = sources.indexOf("vendor/highlight.min.js");
+  assert.ok(vendor !== -1, "index.html должен подключать vendor/highlight.min.js");
   assert.equal(
-    sources.filter(function (name) { return name === "python-highlight.js"; }).length,
+    sources.filter(function (name) { return name === "vendor/highlight.min.js"; }).length,
     1,
-    "python-highlight.js подключается один раз"
+    "vendor/highlight.min.js подключается один раз"
   );
   assert.ok(
-    shared < aggregator - PARTS.length,
-    "python-highlight.js должен идти до частей comments/"
+    vendor < aggregator - PARTS.length,
+    "vendor/highlight.min.js должен идти до частей comments/"
   );
 
   const app = sources.indexOf("app.js");
@@ -166,7 +166,7 @@ test("Node: require(comments.js) отдаёт прежний публичный 
   ]) {
     assert.equal(typeof api[key], "function", key);
   }
-  assert.equal(api.version, "1.0.7");
+  assert.equal(api.version, "1.0.8");
 });
 
 test("браузер без CommonJS: части и агрегатор дают window.LEARNING_COMMENTS", () => {
@@ -176,7 +176,7 @@ test("браузер без CommonJS: части и агрегатор дают 
   sandbox.console = console;
   const sources = scriptSources();
   const aggregator = sources.indexOf("comments.js");
-  const load = ["python-highlight.js"].concat(
+  const load = ["vendor/highlight.min.js"].concat(
     sources.slice(aggregator - PARTS.length, aggregator + 1)
   );
   for (const name of load) {
@@ -199,12 +199,11 @@ test("браузер без CommonJS: части и агрегатор дают 
   assert.equal(api.escapeHtml("<b>"), "&lt;b&gt;");
   assert.equal(api.scenePageId("s", "c", "00_x"), "scene:s/c/00_x");
 
-  // В браузерном режиме (без require) markdown-blocks берёт токенизатор из
-  // глобального общего UMD-модуля и тоже подсвечивает fenced Python.
-  const highlighted = api.renderMarkdown("```python\nprint(1)\n```");
-  assert.match(highlighted, /<span class="tok-call">print<\/span>\(<span class="tok-number">1<\/span>\)/);
-  assert.equal(
-    typeof sandbox.window.LEARNING_PYTHON_HIGHLIGHT.highlightPython,
-    "function"
-  );
+  // В браузерном режиме (без require) markdown-blocks берёт highlight.js из
+  // глобального window.hljs и подсвечивает язык из info string.
+  const highlighted = api.renderMarkdown("```javascript\nconst x = 1;\n```");
+  assert.match(highlighted, /<span class="hljs-keyword">const<\/span>/);
+  assert.match(highlighted, /<span class="hljs-number">1<\/span>/);
+  assert.equal(typeof sandbox.window.hljs.highlight, "function");
+  assert.equal(sandbox.window.hljs.versionString, "11.13.0");
 });
