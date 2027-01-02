@@ -64,6 +64,9 @@
   // возвращала и удалённые ключи, и пустые объекты без искажений.
   var HISTORY_KEY = A.storageKey("actionHistory");
   var REDO_KEY = A.storageKey("actionRedo");
+  // Прочитанные и скрытые уведомления — состояние просмотра, а не правка
+  // данных: в историю действий оно не входит и отменой не меняется.
+  var NOTIFICATION_STATE_KEY = A.storageKey("notificationState");
   var HISTORY_PREFIX = A.STORAGE_PREFIX ? A.STORAGE_PREFIX + "." : "";
   var HISTORY_LIMIT = 100;
   var REDO_LIMIT = 50;
@@ -78,6 +81,7 @@
     CODE_STYLE_KEY,
     HISTORY_KEY,
     REDO_KEY,
+    NOTIFICATION_STATE_KEY,
   ];
 
   // --- exports ---
@@ -285,6 +289,11 @@
     enumerable: true,
     get: function () { return REDO_KEY; },
     set: function (value) { REDO_KEY = value; },
+  });
+  Object.defineProperty(A, "NOTIFICATION_STATE_KEY", {
+    enumerable: true,
+    get: function () { return NOTIFICATION_STATE_KEY; },
+    set: function (value) { NOTIFICATION_STATE_KEY = value; },
   });
   Object.defineProperty(A, "HISTORY_PREFIX", {
     enumerable: true,

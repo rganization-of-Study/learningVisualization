@@ -33,12 +33,14 @@
   A.attachLongHints();
   A.attachHistoryShortcuts();
   A.attachCommitPanel();
+  A.attachNotifications();
 
   // Изменения из другой вкладки не синхронизируют данные, но кэш не должен
   // показывать устаревшие значения до перезагрузки.
   window.addEventListener("storage", function () {
     A.clearStoreCache();
     A.scheduleCommitSync();
+    A.syncNotificationsView();
   });
 
   window.addEventListener("hashchange", function () {

@@ -34,6 +34,8 @@ html {
   .commit-dialog,
   /* Тело панели промпта — её единственный вертикальный скроллер. */
   .prompt-panel-body,
+  /* Тело выпадающей панели уведомлений — её единственный скроллер. */
+  .notifications-body,
   pre,
   textarea {
     scrollbar-width: thin;

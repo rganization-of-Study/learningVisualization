@@ -59,6 +59,7 @@
    у кнопок нет собственного margin-left, иначе свободное место делилось бы
    между двумя auto-отступами. */
 .header-tools {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;

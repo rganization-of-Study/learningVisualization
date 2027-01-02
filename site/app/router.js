@@ -10,6 +10,7 @@
     A.resetCodeFullscreen();
     A.resetPromptPanel();
     A.resetCommentCounters();
+    A.resetNotificationsForRoute();
     A.activeDragContext = null;
     var parts = A.parseHash();
     var state = { subject: null, conspect: null, scene: null, history: false };

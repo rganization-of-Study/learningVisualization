@@ -42,6 +42,7 @@
   }
 
   function destroyCommentsWidget() {
+    A.resetNotificationsObserver();
     if (!A.commentsWidget) {
       return;
     }
@@ -203,6 +204,9 @@
   // «Обновить») обновляет и общий индекс, чтобы агрегаты на других страницах
   // не отставали; ответ из кеша виджета индекс не трогает.
   function handleCommentsUpdate(result, error, fresh) {
+    // Состояние уведомлений живёт отдельно от счётчиков: прокрутка к цели и
+    // наблюдатель видимости нужны и при ошибке (тогда наблюдатель снимается).
+    A.handleNotificationsAfterCommentsUpdate(result, error, fresh);
     if (!result || !window.LEARNING_COMMENTS || typeof window.LEARNING_COMMENTS.issueCount !== "function") {
       return;
     }

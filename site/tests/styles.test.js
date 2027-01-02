@@ -80,6 +80,7 @@ test("порядок CSS-модулей — исходный каскад, пе�
     "styles/code-editor.css",
     "styles/comments.css",
     "styles/comment-content.css",
+    "styles/notifications.css",
     "styles/history.css",
     "styles/responsive.css",
     "styles/overlays.css",

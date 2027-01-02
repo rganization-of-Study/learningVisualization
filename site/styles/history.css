@@ -22,7 +22,8 @@
 .comment-head,
 .card,
 .removed-scenes,
-.history-item {
+.history-item,
+.notifications-panel {
   overflow-wrap: anywhere;
 }
 
