@@ -224,6 +224,62 @@
     return null;
   }
 
+  // Подсветка ровно той цели, к которой привёл клик по уведомлению. Это не
+  // отметка о прочтении: read по-прежнему ставит только наблюдатель
+  // видимости. Класс живёт на одном узле и снимается таймером, поэтому он
+  // не переживает повторный выбор, смену маршрута и перерисовку виджета.
+  var NOTIFICATION_HIGHLIGHT_CLASS = "is-notification-target";
+  var NOTIFICATION_HIGHLIGHT_MS = 1400;
+  var notificationHighlightNode = null;
+  var notificationHighlightTimer = null;
+
+  function removeNotificationHighlightClass(node) {
+    if (!node || !node.classList || typeof node.classList.remove !== "function") {
+      return;
+    }
+    try {
+      node.classList.remove(NOTIFICATION_HIGHLIGHT_CLASS);
+    } catch (error) {}
+  }
+
+  function clearNotificationHighlight() {
+    if (notificationHighlightTimer !== null) {
+      if (typeof window.clearTimeout === "function") {
+        window.clearTimeout(notificationHighlightTimer);
+      }
+      notificationHighlightTimer = null;
+    }
+    var node = notificationHighlightNode;
+    notificationHighlightNode = null;
+    removeNotificationHighlightClass(node);
+  }
+
+  // Перезапуск анимации на том же узле: без снятия и принудительного
+  // пересчёта стилей браузер не начнёт @keyframes заново.
+  function highlightNotificationTarget(node) {
+    if (!node || !node.classList || typeof node.classList.add !== "function") {
+      return false;
+    }
+    clearNotificationHighlight();
+    try {
+      node.classList.remove(NOTIFICATION_HIGHLIGHT_CLASS);
+      void node.offsetWidth;
+      node.classList.add(NOTIFICATION_HIGHLIGHT_CLASS);
+    } catch (error) {
+      return false;
+    }
+    notificationHighlightNode = node;
+    if (typeof window.setTimeout === "function") {
+      notificationHighlightTimer = window.setTimeout(function () {
+        notificationHighlightTimer = null;
+        var current = notificationHighlightNode;
+        notificationHighlightNode = null;
+        removeNotificationHighlightClass(current);
+      }, NOTIFICATION_HIGHLIGHT_MS);
+    }
+    return true;
+  }
+
   function scrollToPendingNotification() {
     var pending = A.notificationsPending;
     if (!pending) {
@@ -250,6 +306,7 @@
         node.scrollIntoView();
       } catch (ignored) {}
     }
+    highlightNotificationTarget(node);
     return true;
   }
 
@@ -353,9 +410,32 @@
   A.notificationHashMatches = notificationHashMatches;
   A.isNotificationFragmentRoute = isNotificationFragmentRoute;
   A.findNotificationAnchor = findNotificationAnchor;
+  A.removeNotificationHighlightClass = removeNotificationHighlightClass;
+  A.clearNotificationHighlight = clearNotificationHighlight;
+  A.highlightNotificationTarget = highlightNotificationTarget;
   A.scrollToPendingNotification = scrollToPendingNotification;
   A.resetNotificationsObserver = resetNotificationsObserver;
   A.notificationsElementInViewport = notificationsElementInViewport;
   A.markNotificationReadFromObserver = markNotificationReadFromObserver;
   A.observeCommentNotifications = observeCommentNotifications;
+  Object.defineProperty(A, "NOTIFICATION_HIGHLIGHT_CLASS", {
+    enumerable: true,
+    get: function () { return NOTIFICATION_HIGHLIGHT_CLASS; },
+    set: function (value) { NOTIFICATION_HIGHLIGHT_CLASS = value; },
+  });
+  Object.defineProperty(A, "NOTIFICATION_HIGHLIGHT_MS", {
+    enumerable: true,
+    get: function () { return NOTIFICATION_HIGHLIGHT_MS; },
+    set: function (value) { NOTIFICATION_HIGHLIGHT_MS = value; },
+  });
+  Object.defineProperty(A, "notificationHighlightNode", {
+    enumerable: true,
+    get: function () { return notificationHighlightNode; },
+    set: function (value) { notificationHighlightNode = value; },
+  });
+  Object.defineProperty(A, "notificationHighlightTimer", {
+    enumerable: true,
+    get: function () { return notificationHighlightTimer; },
+    set: function (value) { notificationHighlightTimer = value; },
+  });
 })(window);

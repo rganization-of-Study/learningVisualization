@@ -261,6 +261,47 @@
   display: block;
 }
 
+/* Подсветка ровно той цели, к которой привёл клик по уведомлению: короткая
+   заливка accent-soft и акцентное кольцо, плавно затухающие за 1.4 c.
+   box-shadow и background-color не меняют размеров, поэтому вёрстка не
+   прыгает. Конец заливки совпадает с фоном цели: у .comment-issue-body он
+   прозрачен поверх карточки (--card-bg), у .comment-answer — --bg.
+   Класс снимает таймер в app/notifications-view.js. */
+@keyframes notification-target-highlight {
+  from {
+    background-color: var(--accent-soft);
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+
+  to {
+    background-color: var(--notification-target-base, transparent);
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+.is-notification-target {
+  animation: notification-target-highlight 1.4s ease-out both;
+  border-radius: 8px;
+}
+
+.comment-issue-body.is-notification-target {
+  --notification-target-base: var(--card-bg);
+}
+
+.comment-answer.is-notification-target {
+  --notification-target-base: var(--bg);
+}
+
+/* Без движения: та же заметная подсветка, но статичная; класс снимается по
+   таймеру, поэтому подсветка не остаётся навсегда. */
+@media (prefers-reduced-motion: reduce) {
+  .is-notification-target {
+    animation: none;
+    background-color: var(--accent-soft);
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+}
+
 @media (max-width: 560px) {
   .notifications-panel {
     top: calc(100% + 0.4rem);

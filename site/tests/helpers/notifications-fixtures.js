@@ -26,12 +26,40 @@ function makeStorage(initial) {
 function makeSandbox(options) {
   const settings = options || {};
   const storage = settings.storage || makeStorage(settings.initialStorage);
+  const timers = settings.timers || null;
   const sandbox = loadAppParts({
     localStorage: storage,
-    setTimeout() { return 1; },
-    clearTimeout() {},
+    setTimeout: timers ? timers.setTimeout : function () { return 1; },
+    clearTimeout: timers ? timers.clearTimeout : function () {},
   });
-  return { sandbox, A: sandbox.LEARNING_APP, storage };
+  return { sandbox, A: sandbox.LEARNING_APP, storage, timers };
+}
+
+// Управляемые таймеры: тест сам решает, когда истекла подсветка.
+function makeTimers() {
+  const pending = [];
+  const cleared = [];
+  let nextId = 1;
+  return {
+    setTimeout(callback, delay) {
+      const id = nextId++;
+      pending.push({ id, callback, delay });
+      return id;
+    },
+    clearTimeout(id) {
+      cleared.push(id);
+      const index = pending.findIndex(function (timer) { return timer.id === id; });
+      if (index !== -1) {
+        pending.splice(index, 1);
+      }
+    },
+    runAll() {
+      const timers = pending.splice(0);
+      timers.forEach(function (timer) { timer.callback(); });
+    },
+    pending,
+    cleared,
+  };
 }
 
 function makeData() {
@@ -105,6 +133,43 @@ function makeObserverNode(id) {
   };
 }
 
+// Узел-цель уведомления для проверок подсветки: classList и пересчёт стилей
+// есть, но DOM не нужен.
+function makeHighlightNode(id) {
+  const classes = [];
+  return {
+    _id: id,
+    _classes: classes,
+    _scrollCalls: [],
+    offsetWidth: 10,
+    classList: {
+      add(name) {
+        if (classes.indexOf(name) === -1) {
+          classes.push(name);
+        }
+      },
+      remove(name) {
+        const index = classes.indexOf(name);
+        if (index !== -1) {
+          classes.splice(index, 1);
+        }
+      },
+      contains(name) {
+        return classes.indexOf(name) !== -1;
+      },
+    },
+    getAttribute(name) {
+      return name === "data-notification-id" ? this._id : null;
+    },
+    getBoundingClientRect() {
+      return { top: 10, bottom: 30, left: 10, right: 200, width: 190, height: 20 };
+    },
+    scrollIntoView(options) {
+      this._scrollCalls.push(options);
+    },
+  };
+}
+
 function makeFakeObserverClass() {
   const instances = [];
   class FakeIntersectionObserver {
@@ -159,9 +224,11 @@ function plain(value) {
 module.exports = {
   makeStorage,
   makeSandbox,
+  makeTimers,
   makeData,
   makeNotification,
   makeObserverNode,
+  makeHighlightNode,
   makeFakeObserverClass,
   installWidget,
   plain,

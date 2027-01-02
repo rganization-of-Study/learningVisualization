@@ -12,6 +12,7 @@ const {
   makeData,
   makeNotification,
   makeObserverNode,
+  makeHighlightNode,
   makeFakeObserverClass,
   installWidget,
   plain,
@@ -310,15 +311,7 @@ test("клик не ставит read, pending переживает целево
 
 test("прокрутка к якорю: scrollIntoView({block:center, behavior:auto}), затем pending снят", () => {
   const { sandbox, A } = makeSandbox();
-  const calls = [];
-  const anchor = {
-    getAttribute(name) {
-      return name === "data-notification-id" ? "issue:5" : null;
-    },
-    scrollIntoView(options) {
-      calls.push(options);
-    },
-  };
+  const anchor = makeHighlightNode("issue:5");
   const widget = { contains(node) { return node === anchor; } };
   sandbox.document = {
     getElementById(id) {
@@ -336,7 +329,12 @@ test("прокрутка к якорю: scrollIntoView({block:center, behavior:a
   A.notificationsPending = { id: "issue:5", href: "#/subject/math/limits/00_intro" };
   assert.equal(A.scrollToPendingNotification(), true);
   assert.equal(A.notificationsPending, null);
-  assert.deepEqual(plain(calls), [{ block: "center", behavior: "auto" }]);
+  assert.deepEqual(plain(anchor._scrollCalls), [{ block: "center", behavior: "auto" }]);
+  assert.equal(A.NOTIFICATION_HIGHLIGHT_CLASS, "is-notification-target");
+  assert.equal(A.NOTIFICATION_HIGHLIGHT_MS, 1400);
+  assert.equal(anchor.classList.contains("is-notification-target"), true,
+    "выбранная цель подсвечивается сразу после прокрутки");
+  assert.equal(A.notificationHighlightNode, anchor);
   assert.deepEqual(plain(A.readNotificationState()), { read: {}, dismissed: {} },
     "прокрутка не заменяет наблюдатель видимости");
 });

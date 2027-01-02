@@ -290,6 +290,7 @@
   // но pending сохраняется, если мы уже на целевом маршруте.
   function resetNotificationsForRoute() {
     A.resetNotificationsObserver();
+    A.clearNotificationHighlight();
     if (notificationsOpen) {
       closeNotificationsPanel({ focus: false });
     }
